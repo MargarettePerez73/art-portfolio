@@ -17,7 +17,10 @@ let subcats = [];                 // sub-categories (e.g. "Minecraft OCs"), disp
 const { FRAMING_LABEL, CATEGORIES } = Rette;
 const subcatName = (id) => subcats.find((s) => s.id === id)?.name;
 let site = Rette.mergeSite(null); // site text
-let editingArt = null, pendingFile = null;
+let editingArt = null;
+let pics = [];                    // pictures of the post being edited, cover first: { key, description, path } or { key, description, file, url }
+let hasMulti = true;              // false until the database has the photos column
+const photosIn = (a) => (a.photos?.length > 1 ? a.photos : [{ path: a.image_path, description: "" }]);
 let editingSvc = null;            // service row, or {} while creating a new one
 
 /* ---------------- small helpers ---------------- */
@@ -90,6 +93,11 @@ async function enterEditor() {
     artQuery = e.target.value.trim().toLowerCase();
     renderArts();
   });
+  new Sortable($("#art-pics"), { ...common, filter: "button, textarea", preventOnFilter: false, onEnd: () => {
+    const keys = $$("#art-pics .art-pic").map((el) => el.dataset.key);
+    pics.sort((x, y) => keys.indexOf(x.key) - keys.indexOf(y.key));
+    renderPics();
+  } });
   new Sortable($("#proofs-grid"), { ...common, filter: "input, button", preventOnFilter: false,
     onEnd: (ev) => ev.oldIndex !== ev.newIndex && saveProofOrder() });
   new Sortable($("#svc-grid"), { ...common, onEnd: (ev) => ev.oldIndex !== ev.newIndex && saveServiceOrder() });
@@ -97,13 +105,15 @@ async function enterEditor() {
 }
 
 async function loadAll() {
-  const [a, s, c, sub, probe] = await Promise.all([
+  const [a, s, c, sub, probe, probeMulti] = await Promise.all([
     sb.from("artworks").select("*").order("position").order("created_at", { ascending: false }),
     sb.from("services").select("*").order("position"),
     sb.from("site_content").select("value").eq("key", "site").maybeSingle(),
     sb.from("subcategories").select("*").order("position"),
     sb.from("artworks").select("tone,cta_service").limit(1),
+    sb.from("artworks").select("photos").limit(1),
   ]);
+  hasMulti = !probeMulti.error;
   hasNewFields = !probe.error;
   if (a.error) return fail(a.error, "Couldn't load artworks: ");
   if (s.error) return fail(s.error, "Couldn't load services. Did you re-run supabase-setup.sql? ");
@@ -134,7 +144,7 @@ let artQuery = "";
 let artSortable = null;
 const artMatches = (a) => !artQuery || artQuery.split(/\s+/).every((w) =>
   [a.title, a.description, a.year, CAT_LABEL[a.category], subcatName(a.subcategory_id), FRAMING_LABEL[a.framing],
-   a.tone === "light" ? "light" : "dull", a.client_name, services.find((s) => s.id === a.service_id)?.name].filter(Boolean).join(" ").toLowerCase().includes(w));
+   ...photosIn(a).map((p) => p.description), a.tone === "light" ? "light" : "dull", a.client_name, services.find((s) => s.id === a.service_id)?.name].filter(Boolean).join(" ").toLowerCase().includes(w));
 
 function renderArts() {
   const svcName = (id) => services.find((s) => s.id === id)?.name;
@@ -148,6 +158,7 @@ function renderArts() {
       <div class="ed-thumb">
         <img src="${Rette.publicUrl(a.image_path)}" alt="" loading="lazy" draggable="false" />
         <span class="ed-handle" aria-hidden="true">⠿</span>
+        ${photosIn(a).length > 1 ? `<span class="ed-multi" title="${photosIn(a).length} pictures in this post">❐ ${photosIn(a).length}</span>` : ""}
         ${featured.includes(a) ? `<span class="ed-featured">★ Featured</span>` : ""}
         ${a.tone === "light" ? `<span class="ed-light">☀ Light</span>` : ""}
         ${!a.show_in_gallery ? `<span class="ed-featured off">Hidden from gallery</span>`
@@ -241,9 +252,50 @@ function progressRow(listSel, label) {
 }
 
 /* ---------------- post new artwork ---------------- */
+/** Several files chosen: one carousel post, or separate posts? Resolves to "one", "separate" or "" (cancelled). */
+function askHow(files) {
+  const d = $("#how-modal");
+  const urls = files.map((f) => URL.createObjectURL(f));
+  $("#how-title").textContent = `Post ${files.length} pictures`;
+  $("#how-thumbs").innerHTML = urls.slice(0, 6).map((u) => `<img src="${u}" alt="" />`).join("") + (urls.length > 6 ? `<b>+${urls.length - 6}</b>` : "");
+  $$("[data-how]", d).forEach((b) => (b.onclick = () => d.close(b.dataset.how)));
+  d.returnValue = "";
+  d.showModal();
+  return new Promise((done) => d.addEventListener("close", () => { urls.forEach((u) => URL.revokeObjectURL(u)); done(d.returnValue); }, { once: true }));
+}
+/** All files become one post: the first is the cover. Nothing is posted unless every picture uploads. */
+async function postAsOne(files) {
+  const row = progressRow("#ed-uploads", `${files.length} pictures, one post`);
+  const extra = [];
+  try {
+    for (const f of files.slice(1)) extra.push(await uploadImage(f));
+    let post = await createArtwork(files[0]);
+    const photos = [post.image_path, ...extra].map((path) => ({ path, description: "" }));
+    const { data, error } = await sb.from("artworks").update({ photos }).eq("id", post.id).select().single();
+    if (error) { // don't leave a half-made post behind
+      await sb.from("artworks").delete().eq("id", post.id);
+      removeFile(post.image_path);
+      arts = arts.filter((a) => a.id !== post.id);
+      throw error;
+    }
+    arts = arts.map((a) => (a.id === data.id ? data : a));
+    post = data;
+    renderArts(); row.done();
+    openArt(post, true);
+  } catch (err) {
+    extra.forEach(removeFile);
+    row.fail(err.message || "Upload failed");
+  }
+}
+
 async function postFiles(fileList) {
   const files = [...fileList].filter((f) => f.type.startsWith("image/"));
   if (!files.length) return toast("Those aren't images.", true);
+  if (files.length > 1 && hasMulti) {
+    const how = await askHow(files);
+    if (!how) return;
+    if (how === "one") return postAsOne(files);
+  }
   const posted = [];
   for (const file of files) {
     const row = progressRow("#ed-uploads", file.name);
@@ -320,9 +372,9 @@ $("#f-service").addEventListener("change", () => fillCtaOptions($("#f-cta").valu
 
 function openArt(item, isNew = false) {
   editingArt = item;
-  pendingFile = null;
+  pics = photosIn(item).map((p) => ({ key: uid(), path: p.path, description: p.description || "" }));
   $("#art-modal-title").textContent = isNew ? "Add details" : "Edit artwork";
-  $("#art-preview").src = Rette.publicUrl(item.image_path);
+  renderPics();
   $("#f-title").value = item.title;
   $("#f-year").value = item.year ?? THIS_YEAR;
   $("#f-cat").value = item.category;
@@ -345,10 +397,46 @@ function openArt(item, isNew = false) {
   artModal.showModal();
   $("#f-title").select();
 }
+/* pictures of the post: nothing is uploaded or removed until Save */
+const picSrc = (p) => p.url || Rette.publicUrl(p.path);
+function renderPics() {
+  $("#art-preview").src = picSrc(pics[0]);
+  $("#art-replace-label").textContent = pics.length > 1 ? "Replace cover" : "Replace image";
+  $("#art-pics").innerHTML = pics.length < 2 ? "" : pics.map((p, i) => `
+    <div class="art-pic" data-key="${p.key}" title="Drag to reorder">
+      <img src="${picSrc(p)}" alt="Picture ${i + 1}" draggable="false" />
+      <textarea data-pic-desc rows="2" maxlength="500" placeholder="Description of this picture (optional)" aria-label="Description of picture ${i + 1}">${esc(p.description)}</textarea>
+      ${i === 0 ? `<span class="art-pic-cover">Cover</span>` : `<button type="button" class="lb-btn pic-star" data-pic-cover aria-label="Make cover" title="Make cover">★</button>`}
+      <button type="button" class="lb-btn pic-del" data-pic-del aria-label="Remove picture" title="Remove picture">✕</button>
+    </div>`).join("");
+  $("#art-add").disabled = !hasMulti;
+  $("#art-add-label").classList.toggle("is-disabled", !hasMulti);
+  $("#art-pics-hint").textContent = !hasMulti ? "Posts with several pictures need one more database field. Run the short SQL in Supabase, then reload this page."
+    : pics.length > 1 ? `${pics.length} pictures. Drag a picture to reorder, ★ makes it the cover. Press Save to keep changes.` : "";
+}
+const newPic = (file, description = "") => ({ key: uid(), description, file, url: URL.createObjectURL(file) });
+const dropPic = (p) => p.url && URL.revokeObjectURL(p.url);
+$("#art-add").addEventListener("change", (e) => {
+  pics.push(...[...e.target.files].filter((f) => f.type.startsWith("image/")).map((f) => newPic(f)));
+  e.target.value = "";
+  renderPics();
+});
+$("#art-pics").addEventListener("input", (e) => {
+  const p = pics.find((x) => x.key === e.target.closest(".art-pic")?.dataset.key);
+  if (p && e.target.matches("[data-pic-desc]")) p.description = e.target.value;
+});
+$("#art-pics").addEventListener("click", (e) => {
+  const i = pics.findIndex((p) => p.key === e.target.closest(".art-pic")?.dataset.key);
+  if (i < 0) return;
+  if (e.target.closest("[data-pic-cover]")) pics.unshift(...pics.splice(i, 1));
+  else if (e.target.closest("[data-pic-del]")) dropPic(pics.splice(i, 1)[0]);
+  else return;
+  renderPics();
+});
 function closeArt() {
-  if ($("#art-preview").src.startsWith("blob:")) URL.revokeObjectURL($("#art-preview").src);
+  pics.forEach(dropPic);
   artModal.close();
-  editingArt = null; pendingFile = null;
+  editingArt = null; pics = [];
 }
 const cardOpen = (e) => {
   const card = e.target.closest(".ed-card");
@@ -361,8 +449,9 @@ $("#art-replace").addEventListener("change", (e) => {
   const f = e.target.files[0];
   e.target.value = "";
   if (!f || !f.type.startsWith("image/")) return;
-  pendingFile = f;
-  $("#art-preview").src = URL.createObjectURL(f);
+  dropPic(pics[0]);
+  pics[0] = newPic(f, pics[0].description);
+  renderPics();
 });
 
 $("#art-form").addEventListener("submit", async (e) => {
@@ -385,19 +474,30 @@ $("#art-form").addEventListener("submit", async (e) => {
     has_background: $("#f-bg").checked,
     ...(hasNewFields ? { tone: $("#f-tone").value, cta_service: $("#f-cta").value } : {}),
   };
-  if (serviceId && serviceId !== editingArt.service_id) changes.service_position = photosOf(serviceId).length + 1;
-  let newPath = null;
+  const item = editingArt, chosen = [...pics];
+  if (serviceId && serviceId !== item.service_id) changes.service_position = photosOf(serviceId).length + 1;
+  const uploaded = [];
   try {
-    if (pendingFile) { newPath = await uploadImage(pendingFile); changes.image_path = newPath; }
-    const { data, error } = await sb.from("artworks").update(changes).eq("id", editingArt.id).select().single();
+    const paths = [], total = chosen.filter((p) => p.file).length;
+    for (const p of chosen) {
+      if (p.file) {
+        btn.textContent = total > 1 ? `Uploading ${uploaded.length + 1}/${total}…` : "Uploading…";
+        uploaded.push(await uploadImage(p.file));
+        paths.push(uploaded.at(-1));
+      } else paths.push(p.path);
+    }
+    btn.textContent = "Saving…";
+    changes.image_path = paths[0];
+    if (hasMulti) changes.photos = paths.length > 1 ? paths.map((path, i) => ({ path, description: chosen[i].description.trim() })) : [];
+    const { data, error } = await sb.from("artworks").update(changes).eq("id", item.id).select().single();
     if (error) throw error;
-    if (newPath) removeFile(editingArt.image_path);
+    photosIn(item).map((p) => p.path).filter((p) => !paths.includes(p)).forEach(removeFile);
     arts = arts.map((a) => (a.id === data.id ? data : a));
     renderArts(); renderServices(); refreshSvcPhotos(); renderSubcats();
-    closeArt();
+    if (editingArt === item) closeArt();
     toast("Saved");
   } catch (ex) {
-    if (newPath) removeFile(newPath);
+    uploaded.forEach(removeFile);
     err.textContent = ex.message || "Couldn't save."; err.hidden = false;
   } finally {
     btn.disabled = false; btn.textContent = "Save";
@@ -408,7 +508,7 @@ $("#art-delete").addEventListener("click", async () => {
   if (!editingArt || !confirm(`Delete “${editingArt.title}”? This removes it from the site and can't be undone.`)) return;
   const { error } = await sb.from("artworks").delete().eq("id", editingArt.id);
   if (error) { $("#art-error").textContent = error.message; $("#art-error").hidden = false; return; }
-  removeFile(editingArt.image_path);
+  photosIn(editingArt).forEach((p) => removeFile(p.path));
   arts = arts.filter((a) => a.id !== editingArt.id);
   renderArts(); renderServices(); refreshSvcPhotos(); renderSubcats();
   closeArt();

@@ -292,10 +292,10 @@ function renderServiceDetail(id) {
     <div class="svc-top">
     <div class="svc-media">
       <button class="svc-main gloss" type="button" data-photo="0" ${s.photos.length ? "" : "disabled"}>
-        ${s.photos.length ? `<img src="${s.photos[0].url}" alt="${esc(s.photos[0].title)}" />` : `<span class="no-img">No photos yet</span>`}
+        ${s.photos.length ? `<img src="${s.photos[0].url}" alt="${esc(s.photos[0].title)}" />${multiIcon(s.photos[0])}` : `<span class="no-img">No photos yet</span>`}
       </button>
       ${s.photos.length > 1 ? `<div class="svc-thumbs">${s.photos.map((p, i) => `
-        <button class="svc-thumb gloss" type="button" data-photo="${i}" aria-label="View ${esc(p.title)}"><img src="${p.url}" alt="" loading="lazy" /></button>`).join("")}</div>` : ""}
+        <button class="svc-thumb gloss" type="button" data-photo="${i}" aria-label="View ${esc(p.title)}"><img src="${p.url}" alt="" loading="lazy" />${multiIcon(p)}</button>`).join("")}</div>` : ""}
     </div>
 
     <div class="svc-info">
@@ -443,24 +443,42 @@ const refineActive = () => refineCount() > 0;
 const passesRefine = (a) => (!refine.framing.size || refine.framing.has(a.framing)) && (!refine.bg || a.has_background)
   && (!refine.subs.size || refine.subs.has(a.subcategory_id));
 
-/* search: every word must appear somewhere in the artwork's details */
-const haystack = (a) => [a.title, a.description, a.year, CAT_LABEL[a.cat], TAB_LABEL[a.cat], subName(a.subcategory_id),
+/* search: every word must appear somewhere in the artwork's details or in one of its pictures' descriptions */
+const postText = (a) => [a.title, a.description, a.year, CAT_LABEL[a.cat], TAB_LABEL[a.cat], subName(a.subcategory_id),
   FRAMING_LABEL[a.framing], a.has_background ? "background" : "", a.tone === "light" ? "light" : "dull", a.client_type === "named" ? a.client_name : "",
   DATA.services.find((s) => s.id === a.service_id)?.name].filter(Boolean).join(" ").toLowerCase();
-const passesSearch = (a) => !searchQ || searchQ.split(/\s+/).every((w) => haystack(a).includes(w));
+const haystack = (a) => [postText(a), ...(a.images || []).map((p) => p.description.toLowerCase())].join(" ");
+const passesSearch = (a) => { const h = haystack(a); return !searchQ || searchQ.split(/\s+/).every((w) => h.includes(w)); };
+/** Which picture of the post a search found through its own description, or -1 if the post itself already matches. */
+function searchHit(a) {
+  if (!searchQ || !a.images) return -1;
+  const post = postText(a);
+  const words = searchQ.split(/\s+/).filter((w) => !post.includes(w));
+  if (!words.length) return -1;
+  const score = (p) => words.filter((w) => p.description.toLowerCase().includes(w)).length;
+  const best = a.images.reduce((b, p, j) => (score(p) > score(a.images[b]) ? j : b), 0);
+  return score(a.images[best]) ? best : -1;
+}
 
-function artFigure(a, i, tag) {
+const imagesOf = (a) => (a.images?.length ? a.images : [{ url: a.url, description: "" }]);
+/** Stacked-squares icon for posts with more than one picture. */
+const multiIcon = (a) => imagesOf(a).length < 2 ? "" : `<span class="multi" title="${imagesOf(a).length} pictures in this post">
+  <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><rect x="2" y="6" width="12" height="12" rx="2.5" fill="currentColor"/><path d="M7 2.8h8A2.2 2.2 0 0 1 17.2 5v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>${imagesOf(a).length}</span>`;
+
+function artFigure(a, i, tag, hit = -1) {
+  const pic = hit >= 0 ? a.images[hit] : null; // search found one picture of the album: show that one
   return `
-    <figure class="art gloss" tabindex="0" data-index="${i}" style="animation-delay:${Math.min(i, 20) * 45}ms">
-      <img src="${a.url}" alt="${esc(a.title)} (${CAT_LABEL[a.cat]})" loading="lazy" onerror="this.closest('.art').remove()" />
-      <figcaption><span><b>${esc(a.title)}</b>${a.year ? `<small>${a.year}</small>` : ""}</span>${tag ? `<span class="tag ${a.cat}">${esc(tag)}</span>` : ""}</figcaption>
+    <figure class="art gloss ${pic ? "has-hit" : ""}" tabindex="0" data-index="${i}" data-pic="${Math.max(hit, 0)}" style="animation-delay:${Math.min(i, 20) * 45}ms">
+      <img src="${pic ? pic.url : a.url}" alt="${esc(a.title)} (${CAT_LABEL[a.cat]})" loading="lazy" onerror="this.closest('.art').remove()" />
+      ${multiIcon(a)}
+      <figcaption><span><b>${esc(a.title)}</b>${pic ? `<small class="hit">${esc(pic.description)}</small>` : a.year ? `<small>${a.year}</small>` : ""}</span>${tag ? `<span class="tag ${a.cat}">${esc(tag)}</span>` : ""}</figcaption>
     </figure>`;
 }
 function wireGallery(container, list) {
-  container.onclick = (e) => { const f = e.target.closest(".art"); if (f) openLightbox(list, +f.dataset.index); };
+  container.onclick = (e) => { const f = e.target.closest(".art"); if (f) openLightbox(list, +f.dataset.index, +f.dataset.pic); };
   container.onkeydown = (e) => {
     const f = e.target.closest(".art");
-    if (f && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openLightbox(list, +f.dataset.index); }
+    if (f && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openLightbox(list, +f.dataset.index, +f.dataset.pic); }
   };
 }
 
@@ -496,7 +514,7 @@ function renderGallery() {
         <span class="sub-chev" aria-hidden="true"><svg viewBox="0 0 12 8" width="12" height="8"><path d="M1 1.5l5 5 5-5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       </button></h2>` : ""}
       <div class="gallery">${g.items.map((a) => artFigure(a, i++,
-        galleryFilter === "all" ? CAT_LABEL[a.cat] : FRAMING_LABEL[a.framing])).join("")}</div>
+        galleryFilter === "all" ? CAT_LABEL[a.cat] : FRAMING_LABEL[a.framing], searchHit(a))).join("")}</div>
     </section>`;
   }).join("")
     : `<div class="empty-state"><p class="muted">${searchQ ? `Nothing matches “${esc(searchQ)}”${refineActive() ? " with these filters" : ""}.`
@@ -623,8 +641,8 @@ $("#gallery").addEventListener("click", (e) => { if (e.target.closest("[data-cle
 
 /* ---------------- lightbox (scrolls through a list) ---------------- */
 const lb = $("#lightbox");
-let lbList = [], lbIndex = 0;
-function openLightbox(list, i) {
+let lbList = [], lbIndex = 0, lbPic = 0;
+function openLightbox(list, i, pic = 0) {
   if (!list.length) return;
   if (list !== lbList) {
     lbList = list;
@@ -633,8 +651,18 @@ function openLightbox(list, i) {
   }
   lbIndex = (i + list.length) % list.length;
   const a = list[lbIndex];
-  $("#lb-img").src = a.url;
-  $("#lb-img").alt = a.title;
+  const pics = imagesOf(a);
+  lbPic = pic < 0 ? pics.length - 1 : Math.min(pic, pics.length - 1);
+  $("#lb-img").src = pics[lbPic].url;
+  $("#lb-img").alt = pics.length > 1 ? `${a.title} (${lbPic + 1} of ${pics.length})` : a.title;
+  const multi = pics.length > 1;
+  lb.classList.toggle("has-multi", multi);
+  $("#lb-count").hidden = $("#lb-dots").hidden = !multi;
+  $("#lb-count").textContent = `${lbPic + 1} / ${pics.length}`;
+  $("#lb-dots").innerHTML = multi ? pics.map((_, j) =>
+    `<button type="button" data-pic="${j}" class="${j === lbPic ? "is-active" : ""}" aria-label="Picture ${j + 1} of ${pics.length}"></button>`).join("") : "";
+  $("#lb-pic-desc").textContent = pics[lbPic].description; $("#lb-pic-desc").hidden = !pics[lbPic].description;
+  if (multi && pics[lbPic + 1]) new Image().src = pics[lbPic + 1].url; // get the next picture ready
   $("#lb-title").textContent = a.title;
   $("#lb-meta").textContent = [a.year, CAT_LABEL[a.cat], subName(a.subcategory_id), FRAMING_LABEL[a.framing],
     a.has_background ? "With background" : "", a.tone === "light" ? "Light colored" : ""].filter(Boolean).join(" · ");
@@ -647,7 +675,7 @@ function openLightbox(list, i) {
   $("#lb-desc").textContent = a.description; $("#lb-desc").hidden = !a.description;
   $$("#lb-strip button").forEach((b, j) => b.classList.toggle("is-active", j === lbIndex));
   $(`#lb-strip button[data-j="${lbIndex}"]`)?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
-  $(".lb-prev").hidden = $(".lb-next").hidden = list.length < 2;
+  $(".lb-prev").hidden = $(".lb-next").hidden = list.length < 2 && !multi;
   if (!lb.open) lb.showModal();
 }
 /** Where "Commission something like this" goes: the service picked in the editor, else the one it's an example of, else all services. */
@@ -665,19 +693,28 @@ $("#lb-cta").addEventListener("click", (e) => {
 });
 $("#lb-strip").addEventListener("click", (e) => { const b = e.target.closest("[data-j]"); if (b) openLightbox(lbList, +b.dataset.j); });
 $(".lb-close").onclick = () => lb.close();
-$(".lb-prev").onclick = () => openLightbox(lbList, lbIndex - 1);
-$(".lb-next").onclick = () => openLightbox(lbList, lbIndex + 1);
+/** Next / previous: through the pictures of this post first, then on to the next artwork. */
+function stepLightbox(d) {
+  const next = lbPic + d;
+  if (next >= 0 && next < imagesOf(lbList[lbIndex]).length) openLightbox(lbList, lbIndex, next);
+  else openLightbox(lbList, lbIndex + d, d < 0 ? -1 : 0);
+}
+$("#lb-dots").addEventListener("click", (e) => { const b = e.target.closest("[data-pic]"); if (b) openLightbox(lbList, lbIndex, +b.dataset.pic); });
+$(".lb-prev").onclick = () => stepLightbox(-1);
+$(".lb-next").onclick = () => stepLightbox(1);
 lb.addEventListener("click", (e) => { if (e.target === lb) lb.close(); });
 lb.addEventListener("keydown", (e) => {
-  if (e.key === "ArrowLeft") openLightbox(lbList, lbIndex - 1);
-  if (e.key === "ArrowRight") openLightbox(lbList, lbIndex + 1);
+  if (e.key === "ArrowLeft") stepLightbox(-1);
+  if (e.key === "ArrowRight") stepLightbox(1);
 });
 let touchX = null; // swipe on phones
-lb.addEventListener("touchstart", (e) => (touchX = e.touches[0].clientX), { passive: true });
+lb.addEventListener("touchstart", (e) => { // scrolling the thumbnails or pinch-zooming is not a swipe
+  touchX = e.touches.length > 1 || e.target.closest(".lb-strip, .lb-dots") ? null : e.touches[0].clientX;
+}, { passive: true });
 lb.addEventListener("touchend", (e) => {
   if (touchX == null) return;
   const dx = e.changedTouches[0].clientX - touchX;
-  if (Math.abs(dx) > 50) openLightbox(lbList, lbIndex + (dx < 0 ? 1 : -1));
+  if (Math.abs(dx) > 50 && !$(".lb-next").hidden) stepLightbox(dx < 0 ? 1 : -1);
   touchX = null;
 });
 

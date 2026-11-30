@@ -243,9 +243,14 @@
       <div class="ed-form-body">
         <div class="ed-preview">
           <img id="art-preview" alt="" />
-          <label class="btn btn-ghost gloss ed-replace">Replace image
+          <label class="btn btn-ghost gloss ed-replace"><span id="art-replace-label">Replace image</span>
             <input type="file" id="art-replace" accept="image/png, image/jpeg, image/webp, image/gif" hidden />
           </label>
+          <div class="art-pics" id="art-pics"></div>
+          <label class="btn btn-ghost gloss ed-replace" id="art-add-label">＋ Add pictures to this post
+            <input type="file" id="art-add" accept="image/png, image/jpeg, image/webp, image/gif" multiple hidden />
+          </label>
+          <p class="muted small" id="art-pics-hint"></p>
         </div>
         <div class="ed-fields">
           <label>Title<input type="text" id="f-title" required maxlength="120" /></label>
@@ -294,7 +299,7 @@
             </div>
             <p class="muted small" id="client-hint"></p>
           </div>
-          <label>Description<textarea id="f-desc" rows="5" maxlength="2000" placeholder="Story, character, tools…"></textarea></label>
+          <label>Description <small class="muted">(for the whole post)</small><textarea id="f-desc" rows="5" maxlength="2000" placeholder="Story, character, tools…"></textarea></label>
           <div class="row">
             <label>Service example for
               <select id="f-service"></select>
@@ -371,6 +376,20 @@
         <button class="btn btn-primary gloss" type="submit" id="svc-save">Save</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- ============ SEVERAL FILES: ONE POST OR SEPARATE? ============ -->
+  <dialog class="modal how-modal" id="how-modal" aria-labelledby="how-title">
+    <div class="inq-form">
+      <div class="modal-head">
+        <h2 id="how-title">Post pictures</h2>
+        <button class="lb-btn modal-close" type="button" data-close aria-label="Cancel">✕</button>
+      </div>
+      <div class="how-thumbs" id="how-thumbs"></div>
+      <button class="btn btn-primary gloss" type="button" data-how="one">One post (carousel)</button>
+      <button class="btn btn-ghost gloss" type="button" data-how="separate">Separate posts</button>
+      <p class="muted small">In one post, the first picture is the cover. You can change the order and cover afterwards.</p>
+    </div>
   </dialog>
 
   <!-- ============ PICK FROM GALLERY ============ -->

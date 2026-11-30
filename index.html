@@ -244,11 +244,13 @@
     <button class="lb-btn lb-close" type="button" aria-label="Close">✕</button>
     <button class="lb-btn lb-prev" type="button" aria-label="Previous">‹</button>
     <figure>
-      <img id="lb-img" alt="" />
+      <div class="lb-stage"><img id="lb-img" alt="" /><span class="lb-count" id="lb-count" hidden></span></div>
+      <div class="lb-dots" id="lb-dots" hidden></div>
       <figcaption class="lb-post">
         <b id="lb-title"></b>
         <span id="lb-meta"></span>
         <em id="lb-client" hidden></em>
+        <p id="lb-pic-desc" hidden></p>
         <p id="lb-desc" hidden></p>
       </figcaption>
       <a class="btn btn-primary gloss lb-cta" id="lb-cta" href="#commission" hidden>Commission something like this</a>

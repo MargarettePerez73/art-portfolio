@@ -1072,3 +1072,37 @@ select option:checked { background: #3a2a2a; color: #f0e4d0; }
   .lightbox img#lb-img { max-height: calc(100dvh - 335px); }
   .lb-cta { padding: .8rem 1rem; }
 }
+
+/* ---------- v9: posts with several pictures ---------- */
+.multi {
+  position: absolute; top: .6rem; right: .6rem; z-index: 4; display: inline-flex; align-items: center; gap: .35rem; padding: .38rem .55rem;
+  border-radius: 999px; font: 800 .78rem/1 var(--body); color: #fff; pointer-events: none;
+  background: rgba(11,11,12,.78); border: 1px solid rgba(255,255,255,.18); box-shadow: 0 4px 14px rgba(0,0,0,.45);
+}
+.svc-thumb .multi { top: .25rem; right: .25rem; padding: .25rem; font-size: 0; gap: 0; }
+.svc-thumb .multi svg { width: 12px; height: 12px; }
+
+.lb-stage { position: relative; display: flex; justify-content: center; }
+.lb-count {
+  position: absolute; top: .7rem; right: .7rem; padding: .4rem .65rem; border-radius: 999px;
+  font: 800 .8rem/1 var(--body); color: #fff; background: rgba(11,11,12,.78); border: 1px solid rgba(255,255,255,.16);
+}
+.lb-dots { display: flex; justify-content: center; flex-wrap: wrap; max-width: 90vw; }
+.lb-dots button { width: 22px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+.lb-dots button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #55565d; transition: background .2s, transform .2s; }
+.lb-dots button.is-active::before { background: var(--gold); transform: scale(1.35); }
+.lightbox.has-multi img#lb-img { max-height: calc(100vh - 345px); }
+
+@media (max-width: 640px) {
+  .multi { top: .4rem; right: .4rem; padding: .3rem .45rem; font-size: .7rem; }
+  .lightbox.has-multi img#lb-img { max-height: calc(100dvh - 370px); }
+}
+
+/* a search that found one picture inside an album */
+.art.has-hit figcaption { opacity: 1; transform: none; }
+.art.has-hit { border-color: var(--gold-dim); }
+.art figcaption .hit { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--gold); letter-spacing: 0; font-size: .82rem; line-height: 1.3; }
+#lb-pic-desc { color: var(--bone); }
+.lightbox.has-multi .lb-post p { max-height: 3.1em; }
+@media (max-width: 640px) { .lightbox.has-multi img#lb-img { max-height: calc(100dvh - 440px); } }
+@media (min-width: 641px) { .lightbox.has-multi img#lb-img { max-height: calc(100vh - 400px); } }

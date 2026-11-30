@@ -350,3 +350,28 @@
 
 .ed-light { position: absolute; left: .5rem; bottom: .5rem; z-index: 3; padding: .3rem .55rem; border-radius: 999px; font: 700 .66rem/1 var(--body); letter-spacing: .08em; text-transform: uppercase; background: rgba(244,238,229,.92); color: #1a1b1e; }
 select:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ---------- v9: posts with several pictures ---------- */
+.ed-multi {
+  position: absolute; right: .5rem; bottom: .5rem; z-index: 3; padding: .3rem .55rem; border-radius: 999px;
+  font: 800 .72rem/1 var(--body); color: #fff; background: rgba(11,11,12,.82); border: 1px solid rgba(255,255,255,.18);
+}
+.art-pics { display: grid; gap: .5rem; max-height: 46vh; overflow-y: auto; }
+.art-pics:empty { display: none; }
+.art-pic { position: relative; display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: .5rem; padding: .4rem; border-radius: 10px; cursor: grab; border: 1px solid var(--line); background: var(--ink); }
+.art-pic:first-child { border-color: var(--gold-dim); }
+.art-pic.is-ghost { opacity: .35; }
+.ed-preview .art-pic img { width: 78px; height: 78px; max-height: none; object-fit: cover; object-position: top; border: 0; border-radius: 7px; pointer-events: none; }
+.inq-form .art-pic textarea { min-height: 78px; padding: .5rem 2.3rem .5rem .6rem; font-size: .84rem; resize: none; cursor: text; }
+.art-pic .lb-btn { position: absolute; width: 28px; height: 28px; font-size: .72rem; background: rgba(34,35,40,.95); }
+.pic-del { top: .65rem; right: .65rem; }
+.pic-star { bottom: .65rem; right: .65rem; color: var(--gold); }
+.art-pic-cover { position: absolute; bottom: .65rem; left: .65rem; padding: .22rem .4rem; border-radius: 999px; font: 700 .58rem/1 var(--body); letter-spacing: .08em; text-transform: uppercase; background: rgba(11,11,12,.85); color: var(--gold); }
+@media (max-width: 640px) { .inq-form .art-pic textarea { font-size: 16px; } }
+#art-pics-hint { margin: 0; text-transform: none; }
+
+.how-modal { width: min(460px, 94vw); }
+.how-thumbs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .4rem; align-items: center; }
+.how-thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; object-position: top; border-radius: 8px; border: 1px solid var(--line); }
+.how-thumbs b { grid-column: 1 / -1; color: var(--bone-dim); font-size: .85rem; }
+.how-modal p { margin: 0; }
