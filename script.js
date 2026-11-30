@@ -59,7 +59,7 @@ function toast(msg) {
 }
 
 /* ---------------- routing ---------------- */
-const ROUTES = ["home", "commission", "service", "artwork", "rules", "payment", "contact"];
+const ROUTES = ["home", "commission", "service", "proofs", "artwork", "rules", "payment", "contact"];
 function currentRoute() {
   let [route, arg] = location.hash.slice(1).split("/");
   if (route === "arts") route = "artwork"; // old links keep working
@@ -70,7 +70,7 @@ function showRoute() {
   if (route === "service" && !renderServiceDetail(arg)) { location.replace("#commission"); return; }
   if (route === "artwork") { galleryFilter = CATEGORIES.includes(arg) ? arg : "all"; pruneSubs(); renderGallery(); }
   $$(".page").forEach((p) => (p.hidden = p.dataset.page !== route));
-  const navRoute = route === "service" ? "commission" : route;
+  const navRoute = ["service", "proofs"].includes(route) ? "commission" : route;
   $$(".tab").forEach((t) => {
     const on = t.dataset.route === navRoute;
     t.classList.toggle("is-active", on);
@@ -79,7 +79,7 @@ function showRoute() {
   const page = $(`[data-page="${route}"]`);
   page.style.animation = "none"; page.offsetHeight; page.style.animation = "";
   window.scrollTo({ top: 0 });
-  $("#edit-fab").dataset.tab = { commission: "services", service: "services", artwork: "artworks" }[route] || "site";
+  $("#edit-fab").dataset.tab = { commission: "services", service: "services", proofs: "proofs", artwork: "artworks" }[route] || "site";
 }
 window.addEventListener("hashchange", showRoute);
 
@@ -231,23 +231,17 @@ $("#qr-download").addEventListener("click", async () => {
   btn.disabled = false; btn.textContent = "Download QR";
 });
 
-/* ---------- client proofs (Commission page) ---------- */
-const PROOF_PREVIEW = 8;
-let showAllProofs = false;
+/* ---------- client proofs (own page, opened from Home and Commission) ---------- */
 function renderProofs() {
   const list = (DATA.site.proofs?.items || []).filter((p) => p.image_path)
     .map((p) => ({ title: p.caption || "Client proof", caption: p.caption, url: Rette.publicUrl(p.image_path), description: "" }));
-  $("#proofs-wrap").hidden = !list.length;
-  const shown = showAllProofs ? list : list.slice(0, PROOF_PREVIEW);
-  $("#proofs").innerHTML = shown.map((p, i) => `
+  $$("[data-proofs-link]").forEach((a) => { a.hidden = !list.length; a.textContent = DATA.site.proofs?.title || "Client proofs"; });
+  $("#proofs").innerHTML = list.map((p, i) => `
     <button class="proof gloss" type="button" data-proof="${i}" aria-label="View ${esc(p.title)}">
       <img src="${p.url}" alt="" loading="lazy" />${p.caption ? `<span>${esc(p.caption)}</span>` : ""}
-    </button>`).join("");
+    </button>`).join("") || `<p class="muted">No proofs posted yet.</p>`;
   $("#proofs").onclick = (e) => { const b = e.target.closest("[data-proof]"); if (b) openLightbox(list, +b.dataset.proof); };
-  $("#proofs-more").parentElement.hidden = list.length <= PROOF_PREVIEW;
-  $("#proofs-more").textContent = showAllProofs ? "Show fewer" : `Show all ${list.length} proofs`;
 }
-$("#proofs-more").addEventListener("click", () => { showAllProofs = !showAllProofs; renderProofs(); });
 
 /* ---------------- render: services ---------------- */
 const badge = (s) => `<span class="badge ${s.status}">${STATUS_LABEL[s.status] || s.status}</span>`;
@@ -265,7 +259,7 @@ const previewCards = (list) => `<div class="svc-previews">${list.map((s, i) => `
     <span class="sp-info">
       <b class="sp-name">${esc(s.name)}</b>
       ${s.no_revisions ? `<span class="sp-flag">No sketch approval · no revisions</span>` : ""}
-      <span class="sp-row"><span class="price">${priceText(s)}</span><span class="sp-go">${s.status === "closed" ? "View" : "Commission"} →</span></span>
+      <span class="sp-row"><span class="price">${priceText(s)}</span><span class="sp-go">${{ closed: "View", waitlist: "Join waitlist" }[s.status] || "Commission"} →</span></span>
     </span>
   </a>`).join("")}</div>`;
 
@@ -312,7 +306,7 @@ function renderServiceDetail(id) {
       <ul class="svc-includes">${s.includes.filter(Boolean).map((i) => `<li>${esc(i)}</li>`).join("")}</ul>
       ${s.notes ? `<p class="note">${esc(s.notes)}</p>` : ""}
       <div class="svc-cta">
-        <button class="btn btn-primary gloss" type="button" id="commission-now" ${closed ? "disabled" : ""}>${closed ? "Closed for now" : s.status === "waitlist" ? "Commission now (waitlist)" : "Commission now"}</button>
+        <button class="btn btn-primary gloss" type="button" id="commission-now" ${closed ? "disabled" : ""}>${closed ? "Closed for now" : s.status === "waitlist" ? "Join waitlist" : "Commission now"}</button>
         ${vgen ? `<a class="btn btn-ghost gloss" href="${esc(vgen.url)}" target="_blank" rel="noopener">Request on VGen ↗</a>` : ""}
       </div>
       <p class="muted small">Please read the <a href="#rules">rules</a> and <a href="#payment">payment</a> pages first.</p>
@@ -451,7 +445,7 @@ const passesRefine = (a) => (!refine.framing.size || refine.framing.has(a.framin
 
 /* search: every word must appear somewhere in the artwork's details */
 const haystack = (a) => [a.title, a.description, a.year, CAT_LABEL[a.cat], TAB_LABEL[a.cat], subName(a.subcategory_id),
-  FRAMING_LABEL[a.framing], a.has_background ? "background" : "", a.client_type === "named" ? a.client_name : "",
+  FRAMING_LABEL[a.framing], a.has_background ? "background" : "", a.tone === "light" ? "light" : "dull", a.client_type === "named" ? a.client_name : "",
   DATA.services.find((s) => s.id === a.service_id)?.name].filter(Boolean).join(" ").toLowerCase();
 const passesSearch = (a) => !searchQ || searchQ.split(/\s+/).every((w) => haystack(a).includes(w));
 
@@ -475,23 +469,28 @@ function renderGallery() {
   const inTab = galleryFilter === "all" ? arts : arts.filter((a) => a.cat === galleryFilter);
   const visible = inTab.filter(passesRefine).filter(passesSearch);
 
+  // light-colored artworks always sit in their own section at the very bottom, in every tab
+  const dull = visible.filter((a) => a.tone !== "light");
+  const light = visible.filter((a) => a.tone === "light");
+
   // inside a category tab, group by sub-category under headings
-  let groups = [{ title: null, items: visible }];
+  let groups = [{ title: null, items: dull }];
   if (galleryFilter !== "all") {
     const subs = visibleSubs(galleryFilter);
-    groups = subs.map((s) => ({ title: s.name, items: visible.filter((a) => a.subcategory_id === s.id) }));
-    const rest = visible.filter((a) => !subs.some((s) => s.id === a.subcategory_id));
+    groups = subs.map((s) => ({ title: s.name, items: dull.filter((a) => a.subcategory_id === s.id) }));
+    const rest = dull.filter((a) => !subs.some((s) => s.id === a.subcategory_id));
     const hasNamed = groups.some((g) => g.items.length);
     groups.push({ title: hasNamed ? `More ${TAB_LABEL[galleryFilter]}` : null, items: rest });
-    groups = groups.filter((g) => g.items.length);
   }
+  groups.push({ title: "Light colored", key: "__light", light: true, items: light });
+  groups = groups.filter((g) => g.items.length);
   const flat = groups.flatMap((g) => g.items); // lightbox follows on-screen order
   let i = 0;
   $("#gallery").innerHTML = flat.length ? groups.map((g) => {
-    const key = `${galleryFilter}|${g.title}`;
+    const key = `${galleryFilter}|${g.key || g.title}`;
     const shut = g.title && collapsedGroups.has(key);
     return `
-    <section class="art-group ${shut ? "is-collapsed" : ""}">
+    <section class="art-group ${shut ? "is-collapsed" : ""} ${g.light ? "is-light" : ""}">
       ${g.title ? `<h2 class="sub-heading"><button type="button" class="sub-toggle" data-group="${esc(key)}" aria-expanded="${!shut}">
         <span class="sub-name">${esc(g.title)}</span><span class="sub-line"></span><small>${g.items.length}</small>
         <span class="sub-chev" aria-hidden="true"><svg viewBox="0 0 12 8" width="12" height="8"><path d="M1 1.5l5 5 5-5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
@@ -522,14 +521,15 @@ function renderGallery() {
   $("#art-search-count").textContent = `${flat.length} result${flat.length === 1 ? "" : "s"}`;
   renderRefineSubs();
 
-  const picks = arts.slice(0, 3);
+  const picks = [...arts.filter((a) => a.tone !== "light"), ...arts.filter((a) => a.tone === "light")].slice(0, 3);
   $$("#hero-stack img").forEach((img, j) => { if (picks[j]) img.src = picks[j].url; });
   renderCommissionWorks();
 }
 
 /* commissioned works on the Commission page */
 function renderCommissionWorks() {
-  const list = galleryArts().filter((a) => a.cat === "commission");
+  const all = galleryArts().filter((a) => a.cat === "commission");
+  const list = [...all.filter((a) => a.tone !== "light"), ...all.filter((a) => a.tone === "light")]; // dull first
   $("#comm-works-wrap").hidden = !list.length;
   $("#comm-works").innerHTML = list.slice(0, COMM_PREVIEW).map((a, j) => artFigure(a, j, FRAMING_LABEL[a.framing])).join("");
   wireGallery($("#comm-works"), list);
@@ -637,7 +637,10 @@ function openLightbox(list, i) {
   $("#lb-img").alt = a.title;
   $("#lb-title").textContent = a.title;
   $("#lb-meta").textContent = [a.year, CAT_LABEL[a.cat], subName(a.subcategory_id), FRAMING_LABEL[a.framing],
-    a.has_background ? "With background" : ""].filter(Boolean).join(" · ");
+    a.has_background ? "With background" : "", a.tone === "light" ? "Light colored" : ""].filter(Boolean).join(" · ");
+  const cta = ctaLink(a);
+  $("#lb-cta").hidden = !cta;
+  if (cta) { $("#lb-cta").setAttribute("href", cta.href); $("#lb-cta").title = cta.name; }
   $("#lb-meta").hidden = !$("#lb-meta").textContent;
   const client = clientLine(a);
   $("#lb-client").textContent = client; $("#lb-client").hidden = !client;
@@ -647,6 +650,19 @@ function openLightbox(list, i) {
   $(".lb-prev").hidden = $(".lb-next").hidden = list.length < 2;
   if (!lb.open) lb.showModal();
 }
+/** Where "Commission something like this" goes: the service picked in the editor, else the one it's an example of, else all services. */
+function ctaLink(a) {
+  if (!a.cat || a.cta === "none") return null; // client proofs have no category
+  const s = DATA.services.find((x) => x.id === a.cta) || DATA.services.find((x) => x.id === a.service_id);
+  return s ? { href: `#service/${s.id}`, name: s.name } : { href: "#commission", name: "All services" };
+}
+$("#lb-cta").addEventListener("click", (e) => {
+  e.preventDefault();
+  const href = $("#lb-cta").getAttribute("href");
+  lb.close();
+  if (location.hash === href) $("#commission-now:not([disabled])")?.click(); // already on that service: open its form
+  else location.hash = href;
+});
 $("#lb-strip").addEventListener("click", (e) => { const b = e.target.closest("[data-j]"); if (b) openLightbox(lbList, +b.dataset.j); });
 $(".lb-close").onclick = () => lb.close();
 $(".lb-prev").onclick = () => openLightbox(lbList, lbIndex - 1);

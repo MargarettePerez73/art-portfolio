@@ -347,3 +347,6 @@
   .proofs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
   .proof-edit input { font-size: 16px; }
 }
+
+.ed-light { position: absolute; left: .5rem; bottom: .5rem; z-index: 3; padding: .3rem .55rem; border-radius: 999px; font: 700 .66rem/1 var(--body); letter-spacing: .08em; text-transform: uppercase; background: rgba(244,238,229,.92); color: #1a1b1e; }
+select:disabled { opacity: .5; cursor: not-allowed; }

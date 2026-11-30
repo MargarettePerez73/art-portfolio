@@ -103,7 +103,7 @@
           <div class="subcat-cols" id="subcat-cols"></div>
         </details>
         <div class="ed-toolbar">
-          <p class="muted small">Drag to reorder. This is the order on your site, and the <b>first 3</b> are featured on Home. Click a card to edit or delete it.</p>
+          <p class="muted small">Drag to reorder. This is the order on your site, and the <b>first 3 dull artworks</b> are featured on Home. Light ones always show at the bottom of each tab. Click a card to edit or delete it.</p>
           <div class="ed-view">
             <input type="search" class="ed-search" id="ed-search" placeholder="Search artworks…" aria-label="Search artworks" autocomplete="off" />
             <button class="filter gloss is-active" type="button" data-view="grid" aria-pressed="true">Grid</button>
@@ -135,7 +135,7 @@
         <div class="ed-head">
           <p class="eyebrow">Commissions outside VGen</p>
           <h1 class="display sm">Client proofs</h1>
-          <p class="muted">Conversation screenshots and validation photos, shown on the Commission page. Before posting, cover private details such as full names, emails, phone numbers and payment references.</p>
+          <p class="muted">Conversation screenshots and validation photos, shown on their own page, which opens from the “Client proofs” buttons on Home and Commission. Before posting, cover private details such as full names, emails, phone numbers and payment references.</p>
         </div>
         <div class="inq-form proofs-text">
           <div class="row">
@@ -272,7 +272,15 @@
               </select>
             </label>
           </div>
-          <label class="check toggle"><input type="checkbox" id="f-bg" /><span>Has a background</span></label>
+          <div class="row">
+            <label>Color style
+              <select id="f-tone">
+                <option value="dull">Dull / dark</option>
+                <option value="light">Light (bottom section)</option>
+              </select>
+            </label>
+            <label class="check toggle"><input type="checkbox" id="f-bg" /><span>Has a background</span></label>
+          </div>
           <div class="client-box" id="client-box" hidden>
             <div class="row">
               <label>Commissioned by
@@ -293,6 +301,10 @@
             </label>
             <label class="check toggle"><input type="checkbox" id="f-gallery" /><span>Show on the Artwork page</span></label>
           </div>
+          <label>“Commission something like this” button goes to
+            <select id="f-cta"></select>
+          </label>
+          <p class="muted small" id="f-new-hint" hidden>Color style and the commission button need the new database fields. Run the short SQL in Supabase, then reload this page.</p>
         </div>
       </div>
       <p class="form-error" id="art-error" role="alert" hidden></p>

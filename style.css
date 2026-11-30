@@ -1049,3 +1049,26 @@ select option:checked { background: #3a2a2a; color: #f0e4d0; }
 .support-actions .qr-btn { width: 100%; }
 .paypal-email { padding: .9rem; border-radius: 12px; border: 1px solid var(--line); background: var(--ink); color: var(--gold); font-weight: 700; overflow-wrap: anywhere; user-select: all; }
 .pay-terms-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+
+/* ---------- v8: round edit button, proofs page, light section, viewer button ---------- */
+.edit-fab {
+  right: auto; left: 1.2rem; bottom: calc(1.2rem + env(safe-area-inset-bottom)); display: grid; place-items: center;
+  width: 54px; height: 54px; padding: 0; border-radius: 50%;
+}
+.edit-fab:hover { transform: translateY(-2px); }
+.proofs-link { margin-top: .4rem; }
+[data-page="proofs"] .proof-grid { margin-bottom: 2rem; }
+
+.art-group.is-light { margin-top: 4rem; padding-top: 2.4rem; border-top: 1px dashed #3a3b42; }
+.art-group.is-light .sub-toggle::before { background: linear-gradient(180deg, #f4eee5, var(--tan)); }
+.art-group.is-light .sub-name { color: var(--bone-dim); }
+
+.lb-cta { flex: none; padding: .8rem 1.3rem; font-size: .98rem; }
+.lightbox img#lb-img { max-height: calc(100vh - 310px); min-height: 0; }
+
+@media (max-width: 640px) {
+  .hero-cta [data-proofs-link] { grid-column: 1 / -1; }
+  .proofs-link { width: 100%; }
+  .lightbox img#lb-img { max-height: calc(100dvh - 335px); }
+  .lb-cta { padding: .8rem 1rem; }
+}

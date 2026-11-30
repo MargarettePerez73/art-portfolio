@@ -12,6 +12,7 @@ const cfg = Rette.cfg;
 const sb = Rette.getSupabase();
 let arts = [];                    // artworks rows, gallery order
 let services = [];                // services rows, display order
+let hasNewFields = true;           // false until the database has the tone + cta_service columns
 let subcats = [];                 // sub-categories (e.g. "Minecraft OCs"), display order
 const { FRAMING_LABEL, CATEGORIES } = Rette;
 const subcatName = (id) => subcats.find((s) => s.id === id)?.name;
@@ -96,12 +97,14 @@ async function enterEditor() {
 }
 
 async function loadAll() {
-  const [a, s, c, sub] = await Promise.all([
+  const [a, s, c, sub, probe] = await Promise.all([
     sb.from("artworks").select("*").order("position").order("created_at", { ascending: false }),
     sb.from("services").select("*").order("position"),
     sb.from("site_content").select("value").eq("key", "site").maybeSingle(),
     sb.from("subcategories").select("*").order("position"),
+    sb.from("artworks").select("tone,cta_service").limit(1),
   ]);
+  hasNewFields = !probe.error;
   if (a.error) return fail(a.error, "Couldn't load artworks: ");
   if (s.error) return fail(s.error, "Couldn't load services. Did you re-run supabase-setup.sql? ");
   if (c.error) return fail(c.error, "Couldn't load site text: "); // never edit on top of text that didn't load
@@ -131,21 +134,24 @@ let artQuery = "";
 let artSortable = null;
 const artMatches = (a) => !artQuery || artQuery.split(/\s+/).every((w) =>
   [a.title, a.description, a.year, CAT_LABEL[a.category], subcatName(a.subcategory_id), FRAMING_LABEL[a.framing],
-   a.client_name, services.find((s) => s.id === a.service_id)?.name].filter(Boolean).join(" ").toLowerCase().includes(w));
+   a.tone === "light" ? "light" : "dull", a.client_name, services.find((s) => s.id === a.service_id)?.name].filter(Boolean).join(" ").toLowerCase().includes(w));
 
 function renderArts() {
   const svcName = (id) => services.find((s) => s.id === id)?.name;
   const shown = arts.filter(artMatches);
+  const subHidden = (a) => subcats.some((s) => s.id === a.subcategory_id && s.hidden);
+  const featured = arts.filter((a) => a.show_in_gallery && !subHidden(a) && a.tone !== "light").slice(0, 3);
   artSortable?.option("disabled", !!artQuery); // reorder only when looking at everything
   $("#ed-grid").innerHTML = (artQuery && !shown.length ? `<p class="muted">No artworks match “${esc(artQuery)}”.</p>` : "") +
-    shown.map((a) => ({ a, i: arts.indexOf(a) })).map(({ a, i }) => `
+    shown.map((a) => `
     <article class="ed-card gloss ${a.show_in_gallery ? "" : "is-hidden"}" data-id="${a.id}" tabindex="0" title="Click to edit · drag to reorder">
       <div class="ed-thumb">
         <img src="${Rette.publicUrl(a.image_path)}" alt="" loading="lazy" draggable="false" />
         <span class="ed-handle" aria-hidden="true">⠿</span>
-        ${i < 3 && a.show_in_gallery ? `<span class="ed-featured">★ Featured</span>` : ""}
+        ${featured.includes(a) ? `<span class="ed-featured">★ Featured</span>` : ""}
+        ${a.tone === "light" ? `<span class="ed-light">☀ Light</span>` : ""}
         ${!a.show_in_gallery ? `<span class="ed-featured off">Hidden from gallery</span>`
-          : subcats.some((s) => s.id === a.subcategory_id && s.hidden) ? `<span class="ed-featured off">Hidden with its sub-category</span>` : ""}
+          : subHidden(a) ? `<span class="ed-featured off">Hidden with its sub-category</span>` : ""}
       </div>
       <div class="ed-info">
         <b>${esc(a.title)}</b>
@@ -303,6 +309,15 @@ function fillSubOptions(category, selected = "") {
 $("#f-cat").addEventListener("change", () => { syncClientBox(); fillSubOptions($("#f-cat").value, $("#f-sub").value); });
 $("#f-client-type").addEventListener("change", syncClientBox);
 
+function fillCtaOptions(selected) {
+  const example = services.find((s) => s.id === $("#f-service").value);
+  $("#f-cta").innerHTML = `<option value="auto">Automatic: ${esc(example ? example.name : "all services")}</option>` +
+    services.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join("") + `<option value="none">Don't show the button</option>`;
+  $("#f-cta").value = selected;
+  if (!$("#f-cta").value) $("#f-cta").value = "auto"; // that service was deleted
+}
+$("#f-service").addEventListener("change", () => fillCtaOptions($("#f-cta").value));
+
 function openArt(item, isNew = false) {
   editingArt = item;
   pendingFile = null;
@@ -321,6 +336,10 @@ function openArt(item, isNew = false) {
   fillSubOptions(item.category, item.subcategory_id || "");
   $("#f-framing").value = item.framing || "";
   $("#f-bg").checked = !!item.has_background;
+  $("#f-tone").value = item.tone === "light" ? "light" : "dull";
+  fillCtaOptions(item.cta_service || "auto");
+  $("#f-tone").disabled = $("#f-cta").disabled = !hasNewFields;
+  $("#f-new-hint").hidden = hasNewFields;
   $("#art-error").hidden = true;
   syncClientBox();
   artModal.showModal();
@@ -364,6 +383,7 @@ $("#art-form").addEventListener("submit", async (e) => {
     subcategory_id: $("#f-sub").value || null,
     framing: $("#f-framing").value || null,
     has_background: $("#f-bg").checked,
+    ...(hasNewFields ? { tone: $("#f-tone").value, cta_service: $("#f-cta").value } : {}),
   };
   if (serviceId && serviceId !== editingArt.service_id) changes.service_position = photosOf(serviceId).length + 1;
   let newPath = null;

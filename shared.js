@@ -98,11 +98,12 @@
     show_in_gallery: r.show_in_gallery !== false,
     client_type: r.client_type, client_name: r.client_name || "",
     subcategory_id: r.subcategory_id || null, framing: r.framing || null, has_background: !!r.has_background,
+    tone: r.tone === "light" ? "light" : "dull", cta: r.cta_service || "auto",
   });
   const fromStarterArtwork = (a, i) => ({
     id: "starter-art-" + i, title: a.title, year: a.year, cat: a.cat, description: a.description || "",
     url: encodeURI(a.src), service_id: null, service_position: 0, show_in_gallery: true, client_type: null, client_name: "",
-    subcategory_id: null, framing: null, has_background: false,
+    subcategory_id: null, framing: null, has_background: false, tone: "dull", cta: "auto",
   });
 
   /** Loads artworks, services and site text. Falls back to the built-in content for any part that's empty. */

@@ -47,6 +47,7 @@
           <div class="hero-cta">
             <a href="#commission" class="btn btn-primary gloss">Commission me</a>
             <a href="#artwork" class="btn btn-ghost gloss">View artwork</a>
+            <a href="#proofs" class="btn btn-ghost gloss" data-proofs-link hidden>Client proofs</a>
           </div>
           <dl class="stats" id="stats"></dl>
         </div>
@@ -76,6 +77,7 @@
         <p class="eyebrow">Commissions</p>
         <h1 class="display sm">Commission me</h1>
         <p class="lede">Pick a service to see examples and send an inquiry. It arrives in my Gmail with your reference pictures.</p>
+        <a href="#proofs" class="btn btn-ghost gloss proofs-link" data-proofs-link hidden>Client proofs</a>
       </header>
       <div class="services" id="services"></div>
       <div id="comm-works-wrap" hidden>
@@ -83,14 +85,20 @@
         <div class="gallery" id="comm-works"></div>
         <div class="see-more-wrap"><a class="btn btn-ghost gloss" id="comm-more" href="#artwork/commission">See more commissions →</a></div>
       </div>
-      <div id="proofs-wrap" hidden>
-        <h2 class="section-title" data-bind="proofs.title"></h2>
-        <p class="lede" data-bind="proofs.intro"></p>
-        <div class="proof-grid" id="proofs"></div>
-        <div class="see-more-wrap"><button class="btn btn-ghost gloss" type="button" id="proofs-more"></button></div>
-      </div>
       <h2 class="section-title">Also on</h2>
       <div class="platforms" data-platforms></div>
+    </section>
+
+    <!-- ============ CLIENT PROOFS (not in the header) ============ -->
+    <section class="page" data-page="proofs" hidden>
+      <a href="#commission" class="back-link">← Commission</a>
+      <header class="page-head">
+        <p class="eyebrow">Outside VGen</p>
+        <h1 class="display sm" data-bind="proofs.title"></h1>
+        <p class="lede" data-bind="proofs.intro"></p>
+      </header>
+      <div class="proof-grid" id="proofs"></div>
+      <div class="see-more-wrap"><a class="btn btn-primary gloss" href="#commission">See commission rates →</a></div>
     </section>
 
     <!-- ============ SERVICE DETAIL ============ -->
@@ -229,7 +237,7 @@
     <p>© <span id="year"></span> <span data-bind="profile.name">Rette</span> · All artworks are mine. Please don't trace or use for AI training.</p>
   </footer>
 
-  <a class="edit-fab gloss" id="edit-fab" href="#" hidden>✎ Edit this page</a>
+  <a class="edit-fab gloss" id="edit-fab" href="#" aria-label="Edit this page" title="Edit this page" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 20l.9-4.3L16.2 4.4a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.3 19.1 4 20zM14.3 6.3l3.4 3.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
 
   <!-- ============ LIGHTBOX ============ -->
   <dialog class="lightbox" id="lightbox" aria-label="Artwork viewer">
@@ -243,6 +251,7 @@
         <em id="lb-client" hidden></em>
         <p id="lb-desc" hidden></p>
       </figcaption>
+      <a class="btn btn-primary gloss lb-cta" id="lb-cta" href="#commission" hidden>Commission something like this</a>
       <div class="lb-strip" id="lb-strip"></div>
     </figure>
     <button class="lb-btn lb-next" type="button" aria-label="Next">›</button>
