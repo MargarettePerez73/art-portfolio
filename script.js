@@ -678,11 +678,11 @@ function openLightbox(list, i, pic = 0) {
   $(".lb-prev").hidden = $(".lb-next").hidden = list.length < 2 && !multi;
   if (!lb.open) lb.showModal();
 }
-/** Where "Commission something like this" goes: the service picked in the editor, else the one it's an example of, else all services. */
+/** Where "Commission something like this" goes: the service picked in the editor, else the one it's an example of. */
 function ctaLink(a) {
   if (!a.cat || a.cta === "none") return null; // client proofs have no category
   const s = DATA.services.find((x) => x.id === a.cta) || DATA.services.find((x) => x.id === a.service_id);
-  return s ? { href: `#service/${s.id}`, name: s.name } : { href: "#commission", name: "All services" };
+  return s ? { href: `#service/${s.id}`, name: s.name } : null; // not linked to a service: no button
 }
 $("#lb-cta").addEventListener("click", (e) => {
   e.preventDefault();

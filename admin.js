@@ -363,7 +363,7 @@ $("#f-client-type").addEventListener("change", syncClientBox);
 
 function fillCtaOptions(selected) {
   const example = services.find((s) => s.id === $("#f-service").value);
-  $("#f-cta").innerHTML = `<option value="auto">Automatic: ${esc(example ? example.name : "all services")}</option>` +
+  $("#f-cta").innerHTML = `<option value="auto">Automatic: ${esc(example ? example.name : "no button (not linked to a service)")}</option>` +
     services.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join("") + `<option value="none">Don't show the button</option>`;
   $("#f-cta").value = selected;
   if (!$("#f-cta").value) $("#f-cta").value = "auto"; // that service was deleted
