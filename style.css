@@ -1106,3 +1106,33 @@ select option:checked { background: #3a2a2a; color: #f0e4d0; }
 .lightbox.has-multi .lb-post p { max-height: 3.1em; }
 @media (max-width: 640px) { .lightbox.has-multi img#lb-img { max-height: calc(100dvh - 440px); } }
 @media (min-width: 641px) { .lightbox.has-multi img#lb-img { max-height: calc(100vh - 400px); } }
+
+/* ---------- v10: album arrows (on cards and in the viewer) ---------- */
+.multi i { font-style: normal; }
+.pic-nav {
+  position: absolute; top: 50%; translate: 0 -50%; z-index: 5; width: 34px; height: 34px; padding: 0 0 2px; cursor: pointer;
+  display: grid; place-items: center; border-radius: 50%; border: 0; font: 700 1.25rem/1 var(--body); color: #17181b;
+  background: rgba(244,238,229,.82); box-shadow: 0 4px 14px rgba(0,0,0,.45); transition: background .2s, opacity .25s;
+}
+.pic-nav:hover { background: #fff; }
+.pic-nav.prev { left: .6rem; }
+.pic-nav.next { right: .6rem; }
+.art .pic-nav { opacity: 0; width: 32px; height: 32px; }
+.art:hover .pic-nav, .art:focus-within .pic-nav { opacity: 1; }
+@media (hover: none) { .art .pic-nav { opacity: .9; } }
+.art img { background: var(--coal); }
+
+/* outer arrows jump between artworks; on phones they sit beside the thumbnails */
+.lb-row { display: flex; align-items: center; gap: .5rem; max-width: 90vw; }
+.lb-row > .lb-btn { display: none; flex: none; }
+.lb-row .lb-strip { min-width: 0; }
+.lightbox.has-multi .lb-post p { max-height: 4.2em; }
+
+@media (max-width: 640px) {
+  .lb-prev, .lb-next { display: none; }
+  .lb-row { max-width: calc(100vw - 1.2rem); }
+  .lb-row > .lb-btn:not([hidden]) { display: grid; width: 42px; height: 42px; }
+  .art .pic-nav { width: 28px; height: 28px; font-size: 1.05rem; }
+  .art .pic-nav.prev { left: .35rem; } .art .pic-nav.next { right: .35rem; }
+}
+@media (max-width: 900px) { .art .pic-nav { opacity: .9; } }

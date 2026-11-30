@@ -242,21 +242,28 @@
   <!-- ============ LIGHTBOX ============ -->
   <dialog class="lightbox" id="lightbox" aria-label="Artwork viewer">
     <button class="lb-btn lb-close" type="button" aria-label="Close">✕</button>
-    <button class="lb-btn lb-prev" type="button" aria-label="Previous">‹</button>
+    <button class="lb-btn lb-prev" type="button" data-art="-1" aria-label="Previous artwork" title="Previous artwork">‹</button>
     <figure>
-      <div class="lb-stage"><img id="lb-img" alt="" /><span class="lb-count" id="lb-count" hidden></span></div>
+      <div class="lb-stage">
+        <img id="lb-img" alt="" /><span class="lb-count" id="lb-count" hidden></span>
+        <button class="pic-nav prev" type="button" id="lb-pic-prev" data-step="-1" aria-label="Previous picture in this album" hidden>‹</button>
+        <button class="pic-nav next" type="button" id="lb-pic-next" data-step="1" aria-label="Next picture in this album" hidden>›</button>
+      </div>
       <div class="lb-dots" id="lb-dots" hidden></div>
       <figcaption class="lb-post">
         <b id="lb-title"></b>
         <span id="lb-meta"></span>
         <em id="lb-client" hidden></em>
-        <p id="lb-pic-desc" hidden></p>
         <p id="lb-desc" hidden></p>
       </figcaption>
       <a class="btn btn-primary gloss lb-cta" id="lb-cta" href="#commission" hidden>Commission something like this</a>
-      <div class="lb-strip" id="lb-strip"></div>
+      <div class="lb-row">
+        <button class="lb-btn" type="button" data-art="-1" aria-label="Previous artwork">‹</button>
+        <div class="lb-strip" id="lb-strip"></div>
+        <button class="lb-btn" type="button" data-art="1" aria-label="Next artwork">›</button>
+      </div>
     </figure>
-    <button class="lb-btn lb-next" type="button" aria-label="Next">›</button>
+    <button class="lb-btn lb-next" type="button" data-art="1" aria-label="Next artwork" title="Next artwork">›</button>
   </dialog>
 
   <!-- ============ SUPPORT PAYPAL ============ -->

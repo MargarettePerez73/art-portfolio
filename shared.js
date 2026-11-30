@@ -100,7 +100,7 @@
     subcategory_id: r.subcategory_id || null, framing: r.framing || null, has_background: !!r.has_background,
     tone: r.tone === "light" ? "light" : "dull", cta: r.cta_service || "auto",
     // pictures of the post, cover first; each can have its own description
-    images: (r.photos?.length > 1 ? r.photos : [{ path: r.image_path }]).map((p) => ({ url: publicUrl(p.path), description: p.description || "" })),
+    images: (r.photos?.length > 1 ? r.photos : [{ path: r.image_path }]).map((p) => ({ ...p, url: publicUrl(p.path), description: p.description || "" })),
   });
   const fromStarterArtwork = (a, i) => ({
     id: "starter-art-" + i, title: a.title, year: a.year, cat: a.cat, description: a.description || "",

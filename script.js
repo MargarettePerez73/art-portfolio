@@ -14,7 +14,27 @@ let galleryFilter = "all";
 
 /* ---------------- helpers ---------------- */
 const hiddenSub = (id) => !!id && DATA.subcategories.some((s) => s.id === id && s.hidden);
-const galleryArts = () => DATA.artworks.filter((a) => a.show_in_gallery && !hiddenSub(a.subcategory_id));
+const galleryArts = () => DATA.artworks.filter((a) => a.show_in_gallery && a.pics.length);
+/** One picture of a post with its final details: its own where set ("individual"), the post's everywhere else ("general"). */
+function picOf(a, p) {
+  const cat = p.category || a.cat;
+  const same = cat === a.cat; // a picture of another type doesn't inherit the post's sub-category or client
+  return {
+    url: p.url, description: p.description || "", cat,
+    subcategory_id: p.subcategory_id !== undefined ? p.subcategory_id : same ? a.subcategory_id : null,
+    framing: p.framing || a.framing,
+    has_background: p.has_background ?? a.has_background,
+    client_type: p.client_type || (same ? a.client_type : null),
+    client_name: p.client_type ? p.client_name || "" : same ? a.client_name : "",
+  };
+}
+/** Fills a.pics, leaving out pictures that sit in a hidden sub-category. */
+function preparePics() {
+  DATA.artworks.forEach((a) => {
+    a.pics = (a.images?.length ? a.images : [{ url: a.url }]).map((p) => picOf(a, p)).filter((p) => !hiddenSub(p.subcategory_id));
+    if (a.pics.length) a.url = a.pics[0].url;
+  });
+}
 const priceText = (s) => s.price == null || s.price === "" ? "" :
   `${s.price_prefix ? `<small>${esc(s.price_prefix)}</small>` : ""}${esc(s.currency || "$")}${Number(s.price).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 const clientLine = (a) => a.cat !== "commission" ? "" :
@@ -440,69 +460,96 @@ const subName = (id) => DATA.subcategories.find((s) => s.id === id)?.name;
 const visibleSubs = (cat) => DATA.subcategories.filter((s) => !s.hidden && (!cat || cat === "all" || s.category === cat));
 const refineCount = () => refine.framing.size + (refine.bg ? 1 : 0) + refine.subs.size;
 const refineActive = () => refineCount() > 0;
-const passesRefine = (a) => (!refine.framing.size || refine.framing.has(a.framing)) && (!refine.bg || a.has_background)
-  && (!refine.subs.size || refine.subs.has(a.subcategory_id));
+const passesRefine = (p) => (!refine.framing.size || refine.framing.has(p.framing)) && (!refine.bg || p.has_background)
+  && (!refine.subs.size || refine.subs.has(p.subcategory_id));
 
-/* search: every word must appear somewhere in the artwork's details or in one of its pictures' descriptions */
-const postText = (a) => [a.title, a.description, a.year, CAT_LABEL[a.cat], TAB_LABEL[a.cat], subName(a.subcategory_id),
-  FRAMING_LABEL[a.framing], a.has_background ? "background" : "", a.tone === "light" ? "light" : "dull", a.client_type === "named" ? a.client_name : "",
+/* search: every word must appear in the post's details or in one picture's details */
+const postText = (a) => [a.title, a.description, a.year, a.tone === "light" ? "light" : "dull",
   DATA.services.find((s) => s.id === a.service_id)?.name].filter(Boolean).join(" ").toLowerCase();
-const haystack = (a) => [postText(a), ...(a.images || []).map((p) => p.description.toLowerCase())].join(" ");
-const passesSearch = (a) => { const h = haystack(a); return !searchQ || searchQ.split(/\s+/).every((w) => h.includes(w)); };
-/** Which picture of the post a search found through its own description, or -1 if the post itself already matches. */
-function searchHit(a) {
-  if (!searchQ || !a.images) return -1;
-  const post = postText(a);
-  const words = searchQ.split(/\s+/).filter((w) => !post.includes(w));
-  if (!words.length) return -1;
-  const score = (p) => words.filter((w) => p.description.toLowerCase().includes(w)).length;
-  const best = a.images.reduce((b, p, j) => (score(p) > score(a.images[b]) ? j : b), 0);
-  return score(a.images[best]) ? best : -1;
+const picText = (p) => [CAT_LABEL[p.cat], TAB_LABEL[p.cat], subName(p.subcategory_id), FRAMING_LABEL[p.framing],
+  p.has_background ? "background" : "", p.cat === "commission" && p.client_type === "named" ? p.client_name : ""].filter(Boolean).join(" ").toLowerCase();
+
+/**
+ * Does this post belong in a tab, with the current filters and search? Returns which picture of it to show, or null.
+ * byDesc = the search matched that picture's own description.
+ */
+function entryFor(a, cat, filtered = true) {
+  const ok = a.pics.map((p, j) => j).filter((j) => (cat === "all" || a.pics[j].cat === cat) && (!filtered || passesRefine(a.pics[j])));
+  if (!ok.length) return null;
+  const words = filtered && searchQ ? searchQ.split(/\s+/) : [];
+  const base = postText(a);
+  const has = (j, desc) => { const t = `${base} ${picText(a.pics[j])} ${desc ? a.pics[j].description.toLowerCase() : ""}`; return words.every((w) => t.includes(w)); };
+  const plain = ok.find((j) => has(j, false));
+  if (plain !== undefined) return { a, j: plain, byDesc: false };
+  const found = ok.find((j) => has(j, true));
+  return found === undefined ? null : { a, j: found, byDesc: true };
 }
+const entriesFor = (arts, cat, filtered) => arts.map((a) => entryFor(a, cat, filtered)).filter(Boolean);
+/** The posts of some entries, remembering which picture each one should open on. */
+function listOf(entries) { const l = entries.map((x) => x.a); l.starts = entries.map((x) => x.j); return l; }
 
-const imagesOf = (a) => (a.images?.length ? a.images : [{ url: a.url, description: "" }]);
+const imagesOf = (a) => (a.pics?.length ? a.pics : [{ ...a, description: "" }]);
+const STACK = `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><rect x="2" y="6" width="12" height="12" rx="2.5" fill="currentColor"/><path d="M7 2.8h8A2.2 2.2 0 0 1 17.2 5v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 /** Stacked-squares icon for posts with more than one picture. */
-const multiIcon = (a) => imagesOf(a).length < 2 ? "" : `<span class="multi" title="${imagesOf(a).length} pictures in this post">
-  <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><rect x="2" y="6" width="12" height="12" rx="2.5" fill="currentColor"/><path d="M7 2.8h8A2.2 2.2 0 0 1 17.2 5v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>${imagesOf(a).length}</span>`;
+const multiIcon = (a) => imagesOf(a).length < 2 ? "" : `<span class="multi" title="${imagesOf(a).length} pictures in this post">${STACK}<i>${imagesOf(a).length}</i></span>`;
 
-function artFigure(a, i, tag, hit = -1) {
-  const pic = hit >= 0 ? a.images[hit] : null; // search found one picture of the album: show that one
+function artFigure({ a, j, byDesc }, i, tagOf) {
+  const p = a.pics[j], n = a.pics.length, tag = tagOf(p);
   return `
-    <figure class="art gloss ${pic ? "has-hit" : ""}" tabindex="0" data-index="${i}" data-pic="${Math.max(hit, 0)}" style="animation-delay:${Math.min(i, 20) * 45}ms">
-      <img src="${pic ? pic.url : a.url}" alt="${esc(a.title)} (${CAT_LABEL[a.cat]})" loading="lazy" onerror="this.closest('.art').remove()" />
+    <figure class="art gloss ${byDesc ? "has-hit" : ""}" tabindex="0" data-index="${i}" data-pic="${j}" style="animation-delay:${Math.min(i, 20) * 45}ms">
+      <img src="${p.url}" alt="${esc(a.title)} (${CAT_LABEL[p.cat]})" loading="lazy" onerror="this.closest('.art').remove()" />
       ${multiIcon(a)}
-      <figcaption><span><b>${esc(a.title)}</b>${pic ? `<small class="hit">${esc(pic.description)}</small>` : a.year ? `<small>${a.year}</small>` : ""}</span>${tag ? `<span class="tag ${a.cat}">${esc(tag)}</span>` : ""}</figcaption>
+      ${n > 1 ? `<button class="pic-nav prev" type="button" data-flip="-1" aria-label="Previous picture" ${j === 0 ? "hidden" : ""}>‹</button>
+      <button class="pic-nav next" type="button" data-flip="1" aria-label="Next picture" ${j === n - 1 ? "hidden" : ""}>›</button>` : ""}
+      <figcaption><span><b>${esc(a.title)}</b>${byDesc ? `<small class="hit">${esc(p.description)}</small>` : a.year ? `<small>${a.year}</small>` : ""}</span>${tag ? `<span class="tag ${p.cat}">${esc(tag)}</span>` : ""}</figcaption>
     </figure>`;
 }
+/** Flip through an album right on its card. */
+function flipCard(fig, a, d) {
+  const n = a.pics.length, j = Math.min(Math.max(+fig.dataset.pic + d, 0), n - 1), img = $("img", fig);
+  if (!img.style.aspectRatio && img.offsetHeight) { img.style.aspectRatio = `${img.offsetWidth} / ${img.offsetHeight}`; img.style.objectFit = "contain"; } // keep the card's size
+  fig.dataset.pic = j;
+  img.src = a.pics[j].url;
+  $(".multi i", fig).textContent = `${j + 1}/${n}`;
+  $("[data-flip='-1']", fig).hidden = j === 0;
+  $("[data-flip='1']", fig).hidden = j === n - 1;
+}
 function wireGallery(container, list) {
-  container.onclick = (e) => { const f = e.target.closest(".art"); if (f) openLightbox(list, +f.dataset.index, +f.dataset.pic); };
+  container.onclick = (e) => {
+    const f = e.target.closest(".art");
+    if (!f) return;
+    const flip = e.target.closest("[data-flip]");
+    if (flip) flipCard(f, list[+f.dataset.index], +flip.dataset.flip);
+    else openLightbox(list, +f.dataset.index, +f.dataset.pic);
+  };
   container.onkeydown = (e) => {
     const f = e.target.closest(".art");
-    if (f && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openLightbox(list, +f.dataset.index, +f.dataset.pic); }
+    if (f && !e.target.closest("button") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openLightbox(list, +f.dataset.index, +f.dataset.pic); }
   };
 }
 
 function renderGallery() {
   const arts = galleryArts();
-  const inTab = galleryFilter === "all" ? arts : arts.filter((a) => a.cat === galleryFilter);
-  const visible = inTab.filter(passesRefine).filter(passesSearch);
+  const visible = entriesFor(arts, galleryFilter);
+  const subOf = (x) => x.a.pics[x.j].subcategory_id;
 
   // light-colored artworks always sit in their own section at the very bottom, in every tab
-  const dull = visible.filter((a) => a.tone !== "light");
-  const light = visible.filter((a) => a.tone === "light");
+  const dull = visible.filter((x) => x.a.tone !== "light");
+  const light = visible.filter((x) => x.a.tone === "light");
 
   // inside a category tab, group by sub-category under headings
   let groups = [{ title: null, items: dull }];
   if (galleryFilter !== "all") {
     const subs = visibleSubs(galleryFilter);
-    groups = subs.map((s) => ({ title: s.name, items: dull.filter((a) => a.subcategory_id === s.id) }));
-    const rest = dull.filter((a) => !subs.some((s) => s.id === a.subcategory_id));
+    groups = subs.map((s) => ({ title: s.name, items: dull.filter((x) => subOf(x) === s.id) }));
+    const rest = dull.filter((x) => !subs.some((s) => s.id === subOf(x)));
     const hasNamed = groups.some((g) => g.items.length);
     groups.push({ title: hasNamed ? `More ${TAB_LABEL[galleryFilter]}` : null, items: rest });
   }
   groups.push({ title: "Light colored", key: "__light", light: true, items: light });
   groups = groups.filter((g) => g.items.length);
-  const flat = groups.flatMap((g) => g.items); // lightbox follows on-screen order
+  const flat = groups.flatMap((g) => g.items); // viewer follows on-screen order
+  const tagOf = (p) => (galleryFilter === "all" ? CAT_LABEL[p.cat] : FRAMING_LABEL[p.framing]);
   let i = 0;
   $("#gallery").innerHTML = flat.length ? groups.map((g) => {
     const key = `${galleryFilter}|${g.key || g.title}`;
@@ -513,18 +560,17 @@ function renderGallery() {
         <span class="sub-name">${esc(g.title)}</span><span class="sub-line"></span><small>${g.items.length}</small>
         <span class="sub-chev" aria-hidden="true"><svg viewBox="0 0 12 8" width="12" height="8"><path d="M1 1.5l5 5 5-5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       </button></h2>` : ""}
-      <div class="gallery">${g.items.map((a) => artFigure(a, i++,
-        galleryFilter === "all" ? CAT_LABEL[a.cat] : FRAMING_LABEL[a.framing], searchHit(a))).join("")}</div>
+      <div class="gallery">${g.items.map((x) => artFigure(x, i++, tagOf)).join("")}</div>
     </section>`;
   }).join("")
     : `<div class="empty-state"><p class="muted">${searchQ ? `Nothing matches “${esc(searchQ)}”${refineActive() ? " with these filters" : ""}.`
          : refineActive() ? "No artworks match these filters." : "Nothing here yet."}</p>
        ${refineActive() || searchQ ? `<button class="btn btn-ghost gloss" type="button" data-clear-refine>Clear search &amp; filters</button>` : ""}</div>`;
-  wireGallery($("#gallery"), flat);
+  wireGallery($("#gallery"), listOf(flat));
 
   $$("[data-filter]").forEach((btn) => {
     const f = btn.dataset.filter;
-    btn.querySelector(".count").textContent = (f === "all" ? arts : arts.filter((a) => a.cat === f)).filter(passesRefine).filter(passesSearch).length;
+    btn.querySelector(".count").textContent = entriesFor(arts, f).length;
     btn.classList.toggle("is-active", f === galleryFilter);
     btn.setAttribute("aria-selected", f === galleryFilter);
   });
@@ -546,11 +592,11 @@ function renderGallery() {
 
 /* commissioned works on the Commission page */
 function renderCommissionWorks() {
-  const all = galleryArts().filter((a) => a.cat === "commission");
-  const list = [...all.filter((a) => a.tone !== "light"), ...all.filter((a) => a.tone === "light")]; // dull first
+  const all = entriesFor(galleryArts(), "commission", false);
+  const list = [...all.filter((x) => x.a.tone !== "light"), ...all.filter((x) => x.a.tone === "light")]; // dull first
   $("#comm-works-wrap").hidden = !list.length;
-  $("#comm-works").innerHTML = list.slice(0, COMM_PREVIEW).map((a, j) => artFigure(a, j, FRAMING_LABEL[a.framing])).join("");
-  wireGallery($("#comm-works"), list);
+  $("#comm-works").innerHTML = list.slice(0, COMM_PREVIEW).map((x, j) => artFigure(x, j, (p) => FRAMING_LABEL[p.framing])).join("");
+  wireGallery($("#comm-works"), listOf(list));
   $("#comm-more").parentElement.hidden = list.length <= COMM_PREVIEW;
   $("#comm-more").textContent = `See all ${list.length} commissions →`;
 }
@@ -647,7 +693,7 @@ function openLightbox(list, i, pic = 0) {
   if (list !== lbList) {
     lbList = list;
     $("#lb-strip").innerHTML = list.length > 1 ? list.map((a, j) =>
-      `<button type="button" data-j="${j}" aria-label="${esc(a.title)}"><img src="${a.url}" alt="" loading="lazy" /></button>`).join("") : "";
+      `<button type="button" data-j="${j}" aria-label="${esc(a.title)}"><img src="${imagesOf(a)[list.starts?.[j] || 0].url}" alt="" loading="lazy" /></button>`).join("") : "";
   }
   lbIndex = (i + list.length) % list.length;
   const a = list[lbIndex];
@@ -661,21 +707,24 @@ function openLightbox(list, i, pic = 0) {
   $("#lb-count").textContent = `${lbPic + 1} / ${pics.length}`;
   $("#lb-dots").innerHTML = multi ? pics.map((_, j) =>
     `<button type="button" data-pic="${j}" class="${j === lbPic ? "is-active" : ""}" aria-label="Picture ${j + 1} of ${pics.length}"></button>`).join("") : "";
-  $("#lb-pic-desc").textContent = pics[lbPic].description; $("#lb-pic-desc").hidden = !pics[lbPic].description;
+  $("#lb-pic-prev").hidden = !multi || lbPic === 0;
+  $("#lb-pic-next").hidden = !multi || lbPic === pics.length - 1;
+  const p = pics[lbPic];
   if (multi && pics[lbPic + 1]) new Image().src = pics[lbPic + 1].url; // get the next picture ready
   $("#lb-title").textContent = a.title;
-  $("#lb-meta").textContent = [a.year, CAT_LABEL[a.cat], subName(a.subcategory_id), FRAMING_LABEL[a.framing],
-    a.has_background ? "With background" : "", a.tone === "light" ? "Light colored" : ""].filter(Boolean).join(" · ");
+  $("#lb-meta").textContent = [a.year, CAT_LABEL[p.cat], subName(p.subcategory_id), FRAMING_LABEL[p.framing],
+    p.has_background ? "With background" : "", a.tone === "light" ? "Light colored" : ""].filter(Boolean).join(" · ");
   const cta = ctaLink(a);
   $("#lb-cta").hidden = !cta;
   if (cta) { $("#lb-cta").setAttribute("href", cta.href); $("#lb-cta").title = cta.name; }
   $("#lb-meta").hidden = !$("#lb-meta").textContent;
-  const client = clientLine(a);
+  const client = clientLine(p);
   $("#lb-client").textContent = client; $("#lb-client").hidden = !client;
-  $("#lb-desc").textContent = a.description; $("#lb-desc").hidden = !a.description;
+  const desc = p.description || a.description || ""; // the picture's own words, else the post's
+  $("#lb-desc").textContent = desc; $("#lb-desc").hidden = !desc;
   $$("#lb-strip button").forEach((b, j) => b.classList.toggle("is-active", j === lbIndex));
   $(`#lb-strip button[data-j="${lbIndex}"]`)?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
-  $(".lb-prev").hidden = $(".lb-next").hidden = list.length < 2 && !multi;
+  $$("[data-art]", lb).forEach((b) => (b.hidden = list.length < 2));
   if (!lb.open) lb.showModal();
 }
 /** Where "Commission something like this" goes: the service picked in the editor, else the one it's an example of. */
@@ -691,21 +740,27 @@ $("#lb-cta").addEventListener("click", (e) => {
   if (location.hash === href) $("#commission-now:not([disabled])")?.click(); // already on that service: open its form
   else location.hash = href;
 });
-$("#lb-strip").addEventListener("click", (e) => { const b = e.target.closest("[data-j]"); if (b) openLightbox(lbList, +b.dataset.j); });
+$("#lb-strip").addEventListener("click", (e) => { const b = e.target.closest("[data-j]"); if (b) openLightbox(lbList, +b.dataset.j, lbList.starts?.[+b.dataset.j] || 0); });
 $(".lb-close").onclick = () => lb.close();
-/** Next / previous: through the pictures of this post first, then on to the next artwork. */
+/** Straight to another artwork, skipping the rest of the album. */
+function goArt(d) {
+  const n = lbList.length, next = (lbIndex + d + n) % n;
+  openLightbox(lbList, next, lbList.starts?.[next] || 0);
+}
+/** Swipe and ← → keys: through the pictures of this album first, then on to the next artwork. */
 function stepLightbox(d) {
   const next = lbPic + d;
   if (next >= 0 && next < imagesOf(lbList[lbIndex]).length) openLightbox(lbList, lbIndex, next);
-  else openLightbox(lbList, lbIndex + d, d < 0 ? -1 : 0);
+  else if (lbList.length > 1) openLightbox(lbList, lbIndex + d, d < 0 ? -1 : 0);
 }
 $("#lb-dots").addEventListener("click", (e) => { const b = e.target.closest("[data-pic]"); if (b) openLightbox(lbList, lbIndex, +b.dataset.pic); });
-$(".lb-prev").onclick = () => stepLightbox(-1);
-$(".lb-next").onclick = () => stepLightbox(1);
+$$("[data-art]", lb).forEach((b) => (b.onclick = () => goArt(+b.dataset.art)));
+$$("[data-step]", lb).forEach((b) => (b.onclick = () => openLightbox(lbList, lbIndex, lbPic + +b.dataset.step)));
 lb.addEventListener("click", (e) => { if (e.target === lb) lb.close(); });
 lb.addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft") stepLightbox(-1);
   if (e.key === "ArrowRight") stepLightbox(1);
+  if (lbList.length > 1 && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); goArt(e.key === "ArrowUp" ? -1 : 1); }
 });
 let touchX = null; // swipe on phones
 lb.addEventListener("touchstart", (e) => { // scrolling the thumbnails or pinch-zooming is not a swipe
@@ -714,7 +769,7 @@ lb.addEventListener("touchstart", (e) => { // scrolling the thumbnails or pinch-
 lb.addEventListener("touchend", (e) => {
   if (touchX == null) return;
   const dx = e.changedTouches[0].clientX - touchX;
-  if (Math.abs(dx) > 50 && !$(".lb-next").hidden) stepLightbox(dx < 0 ? 1 : -1);
+  if (Math.abs(dx) > 50) stepLightbox(dx < 0 ? 1 : -1);
   touchX = null;
 });
 
@@ -735,6 +790,7 @@ Rette.listenForSecret(() => Rette.openGate());
 
 (async () => {
   DATA = await Rette.loadContent();
+  preparePics();
   renderSite();
   renderServices();
   renderGallery();

@@ -93,7 +93,7 @@ async function enterEditor() {
     artQuery = e.target.value.trim().toLowerCase();
     renderArts();
   });
-  new Sortable($("#art-pics"), { ...common, filter: "button, textarea", preventOnFilter: false, onEnd: () => {
+  new Sortable($("#art-pics"), { ...common, filter: "button, textarea, details", preventOnFilter: false, onEnd: () => {
     const keys = $$("#art-pics .art-pic").map((el) => el.dataset.key);
     pics.sort((x, y) => keys.indexOf(x.key) - keys.indexOf(y.key));
     renderPics();
@@ -144,7 +144,7 @@ let artQuery = "";
 let artSortable = null;
 const artMatches = (a) => !artQuery || artQuery.split(/\s+/).every((w) =>
   [a.title, a.description, a.year, CAT_LABEL[a.category], subcatName(a.subcategory_id), FRAMING_LABEL[a.framing],
-   ...photosIn(a).map((p) => p.description), a.tone === "light" ? "light" : "dull", a.client_name, services.find((s) => s.id === a.service_id)?.name].filter(Boolean).join(" ").toLowerCase().includes(w));
+   ...photosIn(a).flatMap((p) => [p.description, CAT_LABEL[p.category], subcatName(p.subcategory_id), FRAMING_LABEL[p.framing], p.client_name]), a.tone === "light" ? "light" : "dull", a.client_name, services.find((s) => s.id === a.service_id)?.name].filter(Boolean).join(" ").toLowerCase().includes(w));
 
 function renderArts() {
   const svcName = (id) => services.find((s) => s.id === id)?.name;
@@ -358,7 +358,7 @@ function fillSubOptions(category, selected = "") {
     list.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join("");
   $("#f-sub").value = list.some((s) => s.id === selected) ? selected : "";
 }
-$("#f-cat").addEventListener("change", () => { syncClientBox(); fillSubOptions($("#f-cat").value, $("#f-sub").value); });
+$("#f-cat").addEventListener("change", () => { syncClientBox(); fillSubOptions($("#f-cat").value, $("#f-sub").value); renderPics(); });
 $("#f-client-type").addEventListener("change", syncClientBox);
 
 function fillCtaOptions(selected) {
@@ -372,7 +372,7 @@ $("#f-service").addEventListener("change", () => fillCtaOptions($("#f-cta").valu
 
 function openArt(item, isNew = false) {
   editingArt = item;
-  pics = photosIn(item).map((p) => ({ key: uid(), path: p.path, description: p.description || "" }));
+  pics = photosIn(item).map((p) => ({ key: uid(), path: p.path, description: p.description || "", o: ownDetails(p) }));
   $("#art-modal-title").textContent = isNew ? "Add details" : "Edit artwork";
   renderPics();
   $("#f-title").value = item.title;
@@ -397,6 +397,40 @@ function openArt(item, isNew = false) {
   artModal.showModal();
   $("#f-title").select();
 }
+/* A picture's own details. Empty ("same as post") means general; anything set is individual. */
+const ownDetails = (p = {}) => ({
+  cat: p.category || "", sub: p.subcategory_id === undefined ? "same" : p.subcategory_id || "", framing: p.framing || "",
+  bg: p.has_background === undefined ? "" : p.has_background ? "yes" : "no", ct: p.client_type || "", cn: p.client_name || "",
+});
+const picCat = (o) => o.cat || $("#f-cat").value;
+function detailsToSave(o) {
+  const d = {};
+  if (o.cat) d.category = o.cat;
+  if (o.sub !== "same") d.subcategory_id = o.sub || null;
+  if (o.framing) d.framing = o.framing;
+  if (o.bg) d.has_background = o.bg === "yes";
+  if (o.ct && picCat(o) === "commission") { d.client_type = o.ct; d.client_name = o.ct === "named" ? o.cn.trim() : ""; }
+  return d;
+}
+function detailsLabel(o) {
+  const t = [CAT_LABEL[o.cat], o.sub === "same" ? "" : subcatName(o.sub) || "No sub-category", FRAMING_LABEL[o.framing],
+    { yes: "Background", no: "No background" }[o.bg], o.ct && picCat(o) === "commission" ? { named: o.cn || "Client", anonymous: "Anonymous", private: "Private client" }[o.ct] : ""].filter(Boolean);
+  return t.length ? `Individual: ${t.join(" · ")}` : "General: same as the post";
+}
+function detailsHtml(p) {
+  const o = p.o, cat = picCat(o);
+  const sel = (k, label, opts) => `<label>${label}<select data-o="${k}">${opts.map(([v, t]) => `<option value="${v}" ${o[k] === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
+  return `<details class="pic-details" ${p.open ? "open" : ""}><summary>${esc(detailsLabel(o))}</summary>
+    <div class="pic-details-grid">
+      ${sel("cat", "Type", [["", "Same as post"], ["commission", "Commission"], ["fanart", "Fanart"], ["oc", "OC"]])}
+      ${sel("framing", "Framing", [["", "Same as post"], ["headshot", "Headshot"], ["halfbody", "Half body"], ["fullbody", "Full body"]])}
+      ${sel("sub", "Sub-category", [["same", o.cat && o.cat !== $("#f-cat").value ? "None" : "Same as post"], ...(o.cat && o.cat !== $("#f-cat").value ? [] : [["", "None"]]), ...subcats.filter((s) => s.category === cat).map((s) => [s.id, s.name])])}
+      ${sel("bg", "Background", [["", "Same as post"], ["yes", "With background"], ["no", "No background"]])}
+      ${cat === "commission" ? sel("ct", "Commissioned by", [["", o.cat && o.cat !== $("#f-cat").value ? "Not shown" : "Same as post"], ["named", "Client name"], ["anonymous", "Anonymous"], ["private", "Rather not say"]]) : ""}
+      ${cat === "commission" && o.ct === "named" ? `<label>Client name<input data-o="cn" maxlength="80" value="${esc(o.cn)}" placeholder="e.g. @username" /></label>` : ""}
+    </div></details>`;
+}
+
 /* pictures of the post: nothing is uploaded or removed until Save */
 const picSrc = (p) => p.url || Rette.publicUrl(p.path);
 function renderPics() {
@@ -408,13 +442,14 @@ function renderPics() {
       <textarea data-pic-desc rows="2" maxlength="500" placeholder="Description of this picture (optional)" aria-label="Description of picture ${i + 1}">${esc(p.description)}</textarea>
       ${i === 0 ? `<span class="art-pic-cover">Cover</span>` : `<button type="button" class="lb-btn pic-star" data-pic-cover aria-label="Make cover" title="Make cover">★</button>`}
       <button type="button" class="lb-btn pic-del" data-pic-del aria-label="Remove picture" title="Remove picture">✕</button>
+      ${detailsHtml(p)}
     </div>`).join("");
   $("#art-add").disabled = !hasMulti;
   $("#art-add-label").classList.toggle("is-disabled", !hasMulti);
   $("#art-pics-hint").textContent = !hasMulti ? "Posts with several pictures need one more database field. Run the short SQL in Supabase, then reload this page."
-    : pics.length > 1 ? `${pics.length} pictures. Drag a picture to reorder, ★ makes it the cover. Press Save to keep changes.` : "";
+    : pics.length > 1 ? `${pics.length} pictures. Drag to reorder, ★ makes it the cover. Open a picture's details to give it its own type, framing and so on. Press Save to keep changes.` : "";
 }
-const newPic = (file, description = "") => ({ key: uid(), description, file, url: URL.createObjectURL(file) });
+const newPic = (file, description = "", o = ownDetails()) => ({ key: uid(), description, o, file, url: URL.createObjectURL(file) });
 const dropPic = (p) => p.url && URL.revokeObjectURL(p.url);
 $("#art-add").addEventListener("change", (e) => {
   pics.push(...[...e.target.files].filter((f) => f.type.startsWith("image/")).map((f) => newPic(f)));
@@ -424,7 +459,21 @@ $("#art-add").addEventListener("change", (e) => {
 $("#art-pics").addEventListener("input", (e) => {
   const p = pics.find((x) => x.key === e.target.closest(".art-pic")?.dataset.key);
   if (p && e.target.matches("[data-pic-desc]")) p.description = e.target.value;
+  if (p && e.target.matches("input[data-o]")) { p.o[e.target.dataset.o] = e.target.value; $("summary", e.target.closest("details")).textContent = detailsLabel(p.o); }
 });
+$("#art-pics").addEventListener("change", (e) => {
+  if (!e.target.matches("select[data-o]")) return;
+  const p = pics.find((x) => x.key === e.target.closest(".art-pic").dataset.key);
+  p.o[e.target.dataset.o] = e.target.value;
+  if (e.target.dataset.o === "cat") { p.o.sub = "same"; p.o.ct = ""; } // those lists depend on the type
+  const at = $("#art-pics").scrollTop;
+  renderPics();
+  $("#art-pics").scrollTop = at;
+});
+$("#art-pics").addEventListener("toggle", (e) => { // remember which details are open
+  const p = pics.find((x) => x.key === e.target.closest?.(".art-pic")?.dataset.key);
+  if (p) p.open = e.target.open;
+}, true);
 $("#art-pics").addEventListener("click", (e) => {
   const i = pics.findIndex((p) => p.key === e.target.closest(".art-pic")?.dataset.key);
   if (i < 0) return;
@@ -450,7 +499,7 @@ $("#art-replace").addEventListener("change", (e) => {
   e.target.value = "";
   if (!f || !f.type.startsWith("image/")) return;
   dropPic(pics[0]);
-  pics[0] = newPic(f, pics[0].description);
+  pics[0] = newPic(f, pics[0].description, pics[0].o);
   renderPics();
 });
 
@@ -488,7 +537,7 @@ $("#art-form").addEventListener("submit", async (e) => {
     }
     btn.textContent = "Saving…";
     changes.image_path = paths[0];
-    if (hasMulti) changes.photos = paths.length > 1 ? paths.map((path, i) => ({ path, description: chosen[i].description.trim() })) : [];
+    if (hasMulti) changes.photos = paths.length > 1 ? paths.map((path, i) => ({ path, description: chosen[i].description.trim(), ...detailsToSave(chosen[i].o) })) : [];
     const { data, error } = await sb.from("artworks").update(changes).eq("id", item.id).select().single();
     if (error) throw error;
     photosIn(item).map((p) => p.path).filter((p) => !paths.includes(p)).forEach(removeFile);
@@ -525,7 +574,7 @@ function renderSubcats() {
         <li data-id="${s.id}" class="${s.hidden ? "is-off" : ""}">
           <span class="ed-handle-sm" title="Drag to reorder">⠿</span>
           <input value="${esc(s.name)}" data-rename aria-label="Sub-category name" maxlength="60" />
-          <small>${arts.filter((a) => a.subcategory_id === s.id).length}</small>
+          <small>${arts.filter((a) => a.subcategory_id === s.id || photosIn(a).some((p) => p.subcategory_id === s.id)).length}</small>
           <button type="button" class="lb-btn eye" data-toggle-sub aria-pressed="${!s.hidden}"
             title="${s.hidden ? "Hidden on the site. Click to show" : "Shown on the site. Click to hide"}">${s.hidden ? "◌" : "◉"}</button>
           <button type="button" class="lb-btn" data-del-sub aria-label="Delete ${esc(s.name)}">✕</button>

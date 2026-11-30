@@ -375,3 +375,20 @@ select:disabled { opacity: .5; cursor: not-allowed; }
 .how-thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; object-position: top; border-radius: 8px; border: 1px solid var(--line); }
 .how-thumbs b { grid-column: 1 / -1; color: var(--bone-dim); font-size: .85rem; }
 .how-modal p { margin: 0; }
+
+/* ---------- v10: each picture's own details ---------- */
+.art-pics { max-height: 60vh; }
+.pic-details { grid-column: 1 / -1; }
+.pic-details summary { cursor: pointer; padding: .35rem .3rem; font: 600 .8rem/1.3 var(--body); color: var(--bone-dim); text-transform: none; letter-spacing: 0; }
+.pic-details[open] summary { color: var(--gold); }
+.pic-details-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; padding: .4rem .2rem .3rem; cursor: default; }
+.inq-form .pic-details label { font-size: .66rem; gap: .25rem; }
+.inq-form .pic-details select, .inq-form .pic-details input { padding: .5rem 1.7rem .5rem .55rem; font-size: .82rem; background-position: right .55rem center, 0 0; }
+.inq-form .pic-details input { padding-right: .55rem; }
+@media (min-width: 861px) { #art-modal { width: min(980px, 96vw); } #art-modal .ed-form-body { grid-template-columns: 390px 1fr; } }
+@media (max-width: 640px) { .art-pics { max-height: none; } .inq-form .pic-details select, .inq-form .pic-details input { font-size: 16px; } }
+
+/* keep the cover label and star on the picture row, not over its details */
+.pic-star { top: 3.55rem; bottom: auto; }
+.art-pic-cover { top: 4rem; bottom: auto; }
+@media (max-width: 640px) { .pic-details-grid { grid-template-columns: 1fr; } }
