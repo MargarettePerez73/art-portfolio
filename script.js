@@ -1,0 +1,678 @@
+/* =========================================================
+   Rette — public site. All content comes from Supabase (edited
+   in admin.html); starter-content.js is the fallback.
+   ========================================================= */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const { esc, CAT_LABEL, STATUS_LABEL } = Rette;
+const MAX_FILES = 4;
+const MAX_TOTAL_MB = 10; // FormSubmit limit for all attachments together
+
+let DATA = { artworks: [], services: [], subcategories: [], site: Rette.mergeSite(null) };
+const { FRAMING_LABEL, CATEGORIES } = Rette;
+let galleryFilter = "all";
+
+/* ---------------- helpers ---------------- */
+const hiddenSub = (id) => !!id && DATA.subcategories.some((s) => s.id === id && s.hidden);
+const galleryArts = () => DATA.artworks.filter((a) => a.show_in_gallery && !hiddenSub(a.subcategory_id));
+const priceText = (s) => s.price == null || s.price === "" ? "" :
+  `${s.price_prefix ? `<small>${esc(s.price_prefix)}</small>` : ""}${esc(s.currency || "$")}${Number(s.price).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+const clientLine = (a) => a.cat !== "commission" ? "" :
+  a.client_type === "named" && a.client_name ? `Commissioned by ${a.client_name}` :
+  a.client_type === "anonymous" ? "Commissioned by Anonymous" : "";
+const MONOGRAMS = { vgen: "VG", "ko-fi": "KF", kofi: "KF", x: "X", twitter: "X", instagram: "IG", facebook: "FB", deviantart: "DA",
+  youtube: "YT", tiktok: "TT", twitch: "TW", tumblr: "TB", bluesky: "BS", discord: "DC", patreon: "PT", pixiv: "PX", threads: "TH", gmail: "@" };
+const monogram = (name) => {
+  const key = name.toLowerCase().split(/[\s/]+/).find((w) => MONOGRAMS[w]);
+  if (key) return MONOGRAMS[key];
+  const words = name.split(/\s+/).filter(Boolean);
+  return (words.length > 1 ? words[0][0] + words[1][0] : name.slice(0, 2)).toUpperCase();
+};
+/* Brand icons in icons/ (Simple Icons, free CC0; VGen's own app icon). Matched by link first, then name. */
+const ICONS = [
+  [/vgen\.co|\bvgen\b/, "vgen.png"], [/ko-?fi/, "kofi.svg"], [/buymeacoffee/, "buymeacoffee.svg"],
+  [/(^|\/\/|\.|\s)(x|twitter)\.com|\btwitter\b|^x\b/, "x.svg"], [/instagram/, "instagram.svg"], [/facebook|fb\.com/, "facebook.svg"],
+  [/deviantart/, "deviantart.svg"], [/youtu\.?be/, "youtube.svg"], [/tiktok/, "tiktok.svg"], [/twitch/, "twitch.svg"],
+  [/tumblr/, "tumblr.svg"], [/bsky|bluesky/, "bluesky.svg"], [/discord/, "discord.svg"], [/patreon/, "patreon.svg"],
+  [/pixiv/, "pixiv.svg"], [/threads\.net|\bthreads\b/, "threads.svg"], [/mailto:|gmail/, "gmail.svg"],
+  [/gcash/, "gcash.png"], [/mari\s?bank/, "maribank.png"], [/paypal/, "paypal.svg"],
+];
+const iconFile = (name, url = "") => {
+  const hay = `${url} ${name}`.toLowerCase();
+  return ICONS.find(([re]) => re.test(hay))?.[1];
+};
+/** <span class="ico"> with the brand icon, or initials if there's no icon for it. */
+const iconHtml = (name, url) => {
+  const file = iconFile(name, url);
+  return `<span class="ico ${file ? "has-img" : ""}">${file ? `<img src="icons/${file}" alt="" loading="lazy" />` : esc(monogram(name))}</span>`;
+};
+const gmailLink = (to, subject = "", body = "") =>
+  `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+/** Update the #part of the address without reloading or jumping (uses the full URL so it works everywhere). */
+const setHash = (h) => history.replaceState(null, "", location.href.split("#")[0] + "#" + h);
+const get = (obj, path) => path.split(".").reduce((o, k) => (o == null ? o : o[k]), obj);
+
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.hidden = true), 6000);
+}
+
+/* ---------------- routing ---------------- */
+const ROUTES = ["home", "commission", "service", "artwork", "rules", "payment", "contact"];
+function currentRoute() {
+  let [route, arg] = location.hash.slice(1).split("/");
+  if (route === "arts") route = "artwork"; // old links keep working
+  return { route: ROUTES.includes(route) ? route : "home", arg };
+}
+function showRoute() {
+  const { route, arg } = currentRoute();
+  if (route === "service" && !renderServiceDetail(arg)) { location.replace("#commission"); return; }
+  if (route === "artwork") { galleryFilter = CATEGORIES.includes(arg) ? arg : "all"; pruneSubs(); renderGallery(); }
+  $$(".page").forEach((p) => (p.hidden = p.dataset.page !== route));
+  const navRoute = route === "service" ? "commission" : route;
+  $$(".tab").forEach((t) => {
+    const on = t.dataset.route === navRoute;
+    t.classList.toggle("is-active", on);
+    t.setAttribute("aria-current", on ? "page" : "false");
+  });
+  const page = $(`[data-page="${route}"]`);
+  page.style.animation = "none"; page.offsetHeight; page.style.animation = "";
+  window.scrollTo({ top: 0 });
+  $("#edit-fab").dataset.tab = { commission: "services", service: "services", artwork: "artworks" }[route] || "site";
+}
+window.addEventListener("hashchange", showRoute);
+
+/* ---------------- render: site text ---------------- */
+function renderSite() {
+  const site = DATA.site;
+  $$("[data-bind]").forEach((el) => {
+    const v = get(site, el.dataset.bind);
+    el.textContent = v ?? "";
+    if (el.tagName === "P") el.hidden = !v;
+  });
+  if (site.profile.avatar_path) {
+    const url = Rette.publicUrl(site.profile.avatar_path);
+    $$("[data-avatar]").forEach((img) => (img.src = url));
+    $("#favicon").href = url;
+  }
+  document.title = `${site.profile.name} Portfolio`;
+
+  $("#stats").innerHTML = (site.profile.stats || []).filter((s) => s.value)
+    .map((s) => `<div><dt>${esc(s.value)}</dt><dd>${esc(s.label)}</dd></div>`).join("");
+
+  // socials + platforms (both Home and Contact)
+  const socials = (site.contact.socials || []).filter((s) => s.url).map((s) => `
+    <a class="social gloss" href="${esc(s.url)}" target="_blank" rel="noopener">
+      ${iconHtml(s.name, s.url)}
+      <span><b>${esc(s.name)}</b><small>${esc(s.handle)}</small></span>
+    </a>`).join("");
+  $$("[data-socials]").forEach((el) => (el.innerHTML = socials));
+
+  const email = site.contact.email;
+  const platforms = (site.contact.platforms || []).filter((p) => p.url).map((p) => `
+    <a class="platform gloss" href="${esc(p.url)}" target="_blank" rel="noopener">
+      <span class="p-name">${iconHtml(p.name, p.url)}${esc(p.name)}</span>
+      <span class="p-desc">${esc(p.desc)}</span>
+      <span class="p-go">${esc(p.url.replace(/^https?:\/\/(www\.)?/, ""))} ↗</span>
+    </a>`).join("") + (email ? `
+    <a class="platform gloss" href="${gmailLink(email, "Commission inquiry")}" target="_blank" rel="noopener">
+      <span class="p-name">${iconHtml("Gmail", "mailto:")}Gmail</span>
+      <span class="p-desc">${esc(site.contact.note || "Send me an email.")}</span>
+      <span class="p-go">${esc(email)} →</span>
+    </a>` : "");
+  $$("[data-platforms]").forEach((el) => (el.innerHTML = platforms));
+  $("#mail-big").href = gmailLink(email, "Hello Rette!");
+
+  // rules
+  const list = (items) => (items || []).filter(Boolean).map((i) => `<li>${esc(i)}</li>`).join("");
+  $("#cando").innerHTML = `
+    <article class="panel gloss cando-col yes"><h2 class="panel-title"><span>✔</span> Can do</h2><ul>${list(site.rules.can)}</ul></article>
+    <article class="panel gloss cando-col maybe"><h2 class="panel-title"><span>◐</span> Will try</h2><ul>${list(site.rules.try)}</ul></article>
+    <article class="panel gloss cando-col no"><h2 class="panel-title"><span>✕</span> Cannot do</h2><ul>${list(site.rules.cannot)}</ul></article>`;
+  $("#rules-general").innerHTML = list(site.rules.general);
+
+  // terms & conditions
+  const sections = (site.rules.sections || []).filter((s) => s.title || (s.items || []).length);
+  $("#terms-wrap").hidden = !sections.length;
+  $("#terms").innerHTML = sections.map((s) => `
+    <article class="panel gloss term ${s.tone === "yes" ? "yes" : s.tone === "no" ? "no" : ""}">
+      <h3 class="term-title">${s.tone === "yes" ? "<span>✔</span>" : s.tone === "no" ? "<span>✕</span>" : ""}${esc(s.title)}</h3>
+      ${s.intro ? `<p class="term-intro">${esc(s.intro)}</p>` : ""}
+      ${(s.items || []).filter(Boolean).length ? `<ul>${list(s.items)}</ul>` : ""}
+      ${s.note ? `<p class="term-note">${esc(s.note)}</p>` : ""}
+    </article>`).join("");
+
+  // payment
+  $("#pay-steps").innerHTML = (site.payment.steps || []).filter(Boolean).map((s) => `<li>${esc(s)}</li>`).join("");
+  $("[data-bind='payment.steps_title']").textContent = site.payment.steps_title || "Steps";
+  const payTerms = (site.payment.terms || []).filter(Boolean);
+  $("#pay-terms-card").hidden = !payTerms.length;
+  $("#pay-terms").innerHTML = payTerms.map((t) => `<li>${esc(t)}</li>`).join("");
+  const groups = methodGroups(site);
+  $("#pay-methods").innerHTML = groups.map((g) => `
+    <div class="method-group">
+      ${g.label ? `<h3>${esc(g.label)}</h3>` : ""}
+      <div class="methods-chips">${g.methods.map((m) => `<span class="chip gloss">${iconFile(m) ? `<img src="icons/${iconFile(m)}" alt="" />` : ""}${esc(m)}</span>`).join("")}</div>
+    </div>`).join("");
+  $("#quick-methods").textContent = groups.flatMap((g) => g.methods).join(" · ");
+
+  // support me: Ko-fi link + QR pop-ups
+  const supportUrl = site.payment.support_url;
+  const qrs = (site.payment.support_qr || []).filter((q) => q.name && q.image_path);
+  $("#support-card").hidden = !supportUrl && !qrs.length;
+  $("#kofi-btn").hidden = !supportUrl;
+  if (supportUrl) {
+    $("#kofi-btn").href = supportUrl;
+    $("#kofi-btn img").src = `icons/${iconFile("", supportUrl) || "kofi.svg"}`;
+    $("#kofi-btn small").hidden = !/ko-?fi/i.test(supportUrl);
+  }
+  $("#qr-btns").innerHTML = qrs.map((q, i) => `
+    <button class="qr-btn gloss" type="button" data-qr="${i}">${iconFile(q.name) ? `<img src="icons/${iconFile(q.name)}" alt="" />` : ""}${esc(q.name)}</button>`).join("");
+  $("#qr-btns").onclick = (e) => { const b = e.target.closest("[data-qr]"); if (b) openQr(qrs[+b.dataset.qr]); };
+
+  renderProofs();
+}
+
+/** Payment methods grouped by client type: [{ label, methods: [..] }] */
+function methodGroups(site) {
+  return (site.payment.method_groups || [])
+    .map((g) => ({ label: g.label || "", methods: String(g.methods || "").split(",").map((m) => m.trim()).filter(Boolean) }))
+    .filter((g) => g.methods.length);
+}
+
+/* ---------- support QR pop-up ---------- */
+let currentQr = null;
+function openQr(q) {
+  currentQr = q;
+  $("#qr-title").textContent = q.name;
+  $("#qr-img").src = Rette.publicUrl(q.image_path);
+  $("#qr-img").alt = `${q.name} QR code`;
+  $("#qr-note").textContent = q.note || ""; $("#qr-note").hidden = !q.note;
+  $("#qr-modal").showModal();
+}
+$("#qr-close").onclick = () => $("#qr-modal").close();
+$("#qr-modal").addEventListener("click", (e) => { if (e.target === $("#qr-modal")) $("#qr-modal").close(); });
+$("#qr-download").addEventListener("click", async () => {
+  const url = Rette.publicUrl(currentQr.image_path);
+  const name = `${DATA.site.profile.name}-${currentQr.name}-QR.${currentQr.image_path.split(".").pop()}`.replace(/\s+/g, "-");
+  const btn = $("#qr-download");
+  btn.disabled = true; btn.textContent = "Downloading…";
+  const a = document.createElement("a");
+  try { // save as a file instead of opening the picture
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(res.status);
+    a.href = URL.createObjectURL(await res.blob());
+    a.download = name;
+  } catch {
+    a.href = `${url}?download=${encodeURIComponent(name)}`;
+    a.target = "_blank"; a.rel = "noopener";
+  }
+  document.body.append(a); a.click(); a.remove();
+  if (a.href.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  btn.disabled = false; btn.textContent = "Download QR";
+});
+
+/* ---------- client proofs (Commission page) ---------- */
+const PROOF_PREVIEW = 8;
+let showAllProofs = false;
+function renderProofs() {
+  const list = (DATA.site.proofs?.items || []).filter((p) => p.image_path)
+    .map((p) => ({ title: p.caption || "Client proof", caption: p.caption, url: Rette.publicUrl(p.image_path), description: "" }));
+  $("#proofs-wrap").hidden = !list.length;
+  const shown = showAllProofs ? list : list.slice(0, PROOF_PREVIEW);
+  $("#proofs").innerHTML = shown.map((p, i) => `
+    <button class="proof gloss" type="button" data-proof="${i}" aria-label="View ${esc(p.title)}">
+      <img src="${p.url}" alt="" loading="lazy" />${p.caption ? `<span>${esc(p.caption)}</span>` : ""}
+    </button>`).join("");
+  $("#proofs").onclick = (e) => { const b = e.target.closest("[data-proof]"); if (b) openLightbox(list, +b.dataset.proof); };
+  $("#proofs-more").parentElement.hidden = list.length <= PROOF_PREVIEW;
+  $("#proofs-more").textContent = showAllProofs ? "Show fewer" : `Show all ${list.length} proofs`;
+}
+$("#proofs-more").addEventListener("click", () => { showAllProofs = !showAllProofs; renderProofs(); });
+
+/* ---------------- render: services ---------------- */
+const badge = (s) => `<span class="badge ${s.status}">${STATUS_LABEL[s.status] || s.status}</span>`;
+const coverOf = (s) => s.photos[0]?.url;
+
+/** Art-preview cards linking to each service (Home + "Other services"). */
+const previewCards = (list) => `<div class="svc-previews">${list.map((s, i) => `
+  <a class="svc-preview gloss ${s.status === "closed" ? "is-closed" : ""}" href="#service/${s.id}" style="animation-delay:${i * 70}ms">
+    ${coverOf(s) ? `<img src="${coverOf(s)}" alt="" loading="lazy" />` : `<span class="sp-empty">${esc(s.name.slice(0, 1))}</span>`}
+    <span class="sp-top">
+      <span class="sp-group">${esc(s.group_label)}</span>${badge(s)}
+    </span>
+    ${s.photos.length > 1 ? `<span class="sp-stack">${s.photos.slice(1, 4).map((p) => `<img src="${p.url}" alt="" loading="lazy" />`).join("")}
+      ${s.photos.length > 4 ? `<b>+${s.photos.length - 4}</b>` : ""}</span>` : ""}
+    <span class="sp-info">
+      <b class="sp-name">${esc(s.name)}</b>
+      ${s.no_revisions ? `<span class="sp-flag">No sketch approval · no revisions</span>` : ""}
+      <span class="sp-row"><span class="price">${priceText(s)}</span><span class="sp-go">${s.status === "closed" ? "View" : "Commission"} →</span></span>
+    </span>
+  </a>`).join("")}</div>`;
+
+function renderServices() {
+  $("#services").innerHTML = DATA.services.map((s) => `
+    <a class="service gloss" href="#service/${s.id}">
+      <div class="service-img">${coverOf(s) ? `<img src="${coverOf(s)}" alt="" loading="lazy" />` : `<span class="no-img">No photos yet</span>`}
+        ${s.photos.length > 1 ? `<span class="photo-count">${s.photos.length} examples</span>` : ""}</div>
+      <div class="service-body">
+        <div class="service-top"><span class="group">${esc(s.group_label)}</span>${badge(s)}</div>
+        <h3>${esc(s.name)}</h3>
+        <div class="price">${priceText(s)}</div>
+        ${s.no_revisions ? `<span class="flag">No sketch approval · no revisions</span>` : ""}
+        <span class="btn btn-primary gloss">${s.status === "closed" ? "View" : "View & commission"}</span>
+      </div>
+    </a>`).join("") || `<p class="muted">No services listed right now.</p>`;
+
+  $("#status-list").innerHTML = previewCards(DATA.services);
+}
+
+function renderServiceDetail(id) {
+  const s = DATA.services.find((x) => x.id === id);
+  if (!s) return false;
+  const site = DATA.site;
+  const closed = s.status === "closed";
+  const groups = methodGroups(site);
+  const vgen = (site.contact.platforms || []).find((p) => /vgen/i.test(p.name));
+
+  $("#svc").innerHTML = `
+    <div class="svc-top">
+    <div class="svc-media">
+      <button class="svc-main gloss" type="button" data-photo="0" ${s.photos.length ? "" : "disabled"}>
+        ${s.photos.length ? `<img src="${s.photos[0].url}" alt="${esc(s.photos[0].title)}" />` : `<span class="no-img">No photos yet</span>`}
+      </button>
+      ${s.photos.length > 1 ? `<div class="svc-thumbs">${s.photos.map((p, i) => `
+        <button class="svc-thumb gloss" type="button" data-photo="${i}" aria-label="View ${esc(p.title)}"><img src="${p.url}" alt="" loading="lazy" /></button>`).join("")}</div>` : ""}
+    </div>
+
+    <div class="svc-info">
+      <div class="service-top"><span class="group">${esc(s.group_label)}</span>${badge(s)}</div>
+      <h1 class="display sm">${esc(s.name)}</h1>
+      <div class="price lg">${priceText(s)}</div>
+      ${s.no_revisions ? `<p class="flag big">⚡ No sketch approval, no updates and no revisions for this service.</p>` : ""}
+      <ul class="svc-includes">${s.includes.filter(Boolean).map((i) => `<li>${esc(i)}</li>`).join("")}</ul>
+      ${s.notes ? `<p class="note">${esc(s.notes)}</p>` : ""}
+      <div class="svc-cta">
+        <button class="btn btn-primary gloss" type="button" id="commission-now" ${closed ? "disabled" : ""}>${closed ? "Closed for now" : s.status === "waitlist" ? "Commission now (waitlist)" : "Commission now"}</button>
+        ${vgen ? `<a class="btn btn-ghost gloss" href="${esc(vgen.url)}" target="_blank" rel="noopener">Request on VGen ↗</a>` : ""}
+      </div>
+      <p class="muted small">Please read the <a href="#rules">rules</a> and <a href="#payment">payment</a> pages first.</p>
+    </div>
+    </div>
+
+    <form class="inq-form inline-inq panel" id="inq-form" hidden
+          action="https://formsubmit.co/${esc(site.contact.email)}" method="POST" enctype="multipart/form-data">
+      <h2 class="panel-title">Commission inquiry · ${esc(s.name)}</h2>
+      <p class="muted small">This goes straight to <span class="hl">${esc(site.contact.email)}</span>. I'll reply to the email you enter.</p>
+      <input type="hidden" name="_subject" value="New commission inquiry: ${esc(s.name)}" />
+      <input type="hidden" name="_template" value="table" />
+      <input type="hidden" name="_url" id="inq-url" />
+      <input type="hidden" name="_next" id="inq-next" />
+      <input type="text" name="_honey" style="display:none" tabindex="-1" autocomplete="off" />
+      <input type="hidden" name="Service" value="${esc(s.name)} (${esc(s.currency)}${s.price ?? "?"}${s.price_prefix ? "+" : ""})" />
+      <div class="row">
+        <label>Your name<input type="text" name="name" required autocomplete="name" /></label>
+        <label>Your email<input type="email" name="email" required autocomplete="email" /></label>
+      </div>
+      <div class="row">
+        <label>Number of characters<input type="number" name="Characters" min="1" max="10" value="1" required /></label>
+        <label>Payment method
+          <select name="Payment method">${groups.map((g) => `<optgroup label="${esc(g.label)}">${g.methods.map((m) => `<option>${esc(m)}</option>`).join("")}</optgroup>`).join("")}</select>
+        </label>
+      </div>
+      <label>Tell me about your commission
+        <textarea name="Details" rows="5" required placeholder="Character, pose, expression, mood, background, deadline…"></textarea>
+      </label>
+      <div class="files">
+        <label class="drop" id="drop">
+          <input type="file" id="file-picker" accept="image/png, image/jpeg, image/webp, image/gif" multiple />
+          <span class="drop-ui"><span class="drop-icon">⤓</span>
+            <span><b>Attach reference pictures</b><br />Up to ${MAX_FILES} images, ${MAX_TOTAL_MB} MB in total</span></span>
+        </label>
+        ${Array.from({ length: MAX_FILES }, (_, i) => `<input type="file" name="attachment${i || ""}" class="hp" tabindex="-1" aria-hidden="true" disabled />`).join("")}
+        <ul class="file-list" id="file-list"></ul>
+      </div>
+      <label class="check"><input type="checkbox" required />
+        <span>I've read the rules and agree to the ${esc(site.payment.intro ? "payment terms" : "rules")}${s.no_revisions ? ", and I understand this service has <b>no sketch approval or revisions</b>" : ""}.</span></label>
+      <p class="form-error" id="form-error" role="alert" hidden></p>
+      <div class="modal-actions">
+        <a class="btn btn-ghost gloss" target="_blank" rel="noopener"
+           href="${gmailLink(site.contact.email, `Commission inquiry: ${s.name}`, `Hi ${site.profile.name}!\n\nService: ${s.name}\nNumber of characters: \nPayment method: \n\nDetails:\n\n(Reference pictures attached)\n`)}">Open in Gmail instead</a>
+        <button class="btn btn-primary gloss" type="submit" id="inq-submit">Send inquiry</button>
+      </div>
+    </form>
+
+    ${DATA.services.length > 1 ? `
+    <div class="svc-others">
+      <h2 class="section-title">Other services</h2>
+      ${previewCards(DATA.services.filter((x) => x.id !== s.id))}
+    </div>` : ""}`;
+
+  $$("#svc [data-photo]").forEach((b) => b.addEventListener("click", () => openLightbox(s.photos, +b.dataset.photo)));
+  $("#commission-now").addEventListener("click", () => {
+    const form = $("#inq-form");
+    form.hidden = false;
+    form.scrollIntoView({ behavior: "smooth", block: "start" });
+    setTimeout(() => form.querySelector("input[name=name]").focus({ preventScroll: true }), 400);
+  });
+  setupInquiry();
+  return true;
+}
+
+/* ---------------- inquiry form (FormSubmit → Gmail) ---------------- */
+function setupInquiry() {
+  const form = $("#inq-form");
+  const picker = $("#file-picker");
+  const slots = $$('input[name^="attachment"]', form);
+  const errorEl = $("#form-error");
+  let chosen = [];
+
+  const totalMB = () => chosen.reduce((n, f) => n + f.size, 0) / 1048576;
+  function sync() {
+    slots.forEach((input, i) => {
+      const dt = new DataTransfer();
+      if (chosen[i]) dt.items.add(chosen[i]);
+      input.files = dt.files;
+      input.disabled = !chosen[i]; // empty attachment fields are not sent
+    });
+    $("#file-list").innerHTML = chosen.map((f, i) => `
+      <li><img src="${URL.createObjectURL(f)}" alt="" /><span>${esc(f.name)}<small>${(f.size / 1048576).toFixed(2)} MB</small></span>
+      <button type="button" class="lb-btn" data-remove="${i}" aria-label="Remove ${esc(f.name)}">✕</button></li>`).join("");
+  }
+  picker.addEventListener("change", () => {
+    const incoming = [...picker.files].filter((f) => f.type.startsWith("image/"));
+    picker.value = "";
+    if (chosen.length + incoming.length > MAX_FILES) toast(`Only ${MAX_FILES} pictures fit. Send the rest when I reply!`);
+    chosen = [...chosen, ...incoming].slice(0, MAX_FILES);
+    sync();
+  });
+  $("#file-list").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-remove]");
+    if (b) { chosen.splice(+b.dataset.remove, 1); sync(); }
+  });
+  const drop = $("#drop");
+  ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, () => drop.classList.add("is-over")));
+  ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove("is-over")));
+
+  form.addEventListener("submit", (e) => {
+    const fail = (msg) => {
+      e.preventDefault();
+      errorEl.textContent = msg; errorEl.hidden = false;
+      errorEl.scrollIntoView({ block: "center" });
+    };
+    errorEl.hidden = true;
+    if (location.protocol === "file:") return fail("This page is opened as a file on a computer, so the form can't send. Use the live website, or press “Open in Gmail instead”.");
+    if (!chosen.length) return fail("Please attach at least one reference picture.");
+    if (totalMB() > MAX_TOTAL_MB) return fail(`Your pictures add up to ${totalMB().toFixed(1)} MB. Please keep them under ${MAX_TOTAL_MB} MB in total.`);
+    const back = new URL(location.href);
+    back.searchParams.set("sent", "1");
+    $("#inq-next").value = back.href;
+    $("#inq-url").value = location.href;
+    $("#inq-submit").textContent = "Sending…";
+    $("#inq-submit").disabled = true;
+  });
+}
+// coming back with the browser's Back button: make the form usable again
+window.addEventListener("pageshow", () => {
+  const b = $("#inq-submit");
+  if (b) { b.disabled = false; b.textContent = "Send inquiry"; }
+});
+
+/* ---------------- render: gallery ---------------- */
+const COMM_PREVIEW = 8;                      // commissions shown on the Commission page before "See more"
+const TAB_LABEL = { commission: "Commission", fanart: "Fanart", oc: "OCs" };
+const refine = { framing: new Set(), bg: false, subs: new Set() };
+let searchQ = "";
+const subName = (id) => DATA.subcategories.find((s) => s.id === id)?.name;
+const visibleSubs = (cat) => DATA.subcategories.filter((s) => !s.hidden && (!cat || cat === "all" || s.category === cat));
+const refineCount = () => refine.framing.size + (refine.bg ? 1 : 0) + refine.subs.size;
+const refineActive = () => refineCount() > 0;
+const passesRefine = (a) => (!refine.framing.size || refine.framing.has(a.framing)) && (!refine.bg || a.has_background)
+  && (!refine.subs.size || refine.subs.has(a.subcategory_id));
+
+/* search: every word must appear somewhere in the artwork's details */
+const haystack = (a) => [a.title, a.description, a.year, CAT_LABEL[a.cat], TAB_LABEL[a.cat], subName(a.subcategory_id),
+  FRAMING_LABEL[a.framing], a.has_background ? "background" : "", a.client_type === "named" ? a.client_name : "",
+  DATA.services.find((s) => s.id === a.service_id)?.name].filter(Boolean).join(" ").toLowerCase();
+const passesSearch = (a) => !searchQ || searchQ.split(/\s+/).every((w) => haystack(a).includes(w));
+
+function artFigure(a, i, tag) {
+  return `
+    <figure class="art gloss" tabindex="0" data-index="${i}" style="animation-delay:${Math.min(i, 20) * 45}ms">
+      <img src="${a.url}" alt="${esc(a.title)} (${CAT_LABEL[a.cat]})" loading="lazy" onerror="this.closest('.art').remove()" />
+      <figcaption><span><b>${esc(a.title)}</b>${a.year ? `<small>${a.year}</small>` : ""}</span>${tag ? `<span class="tag ${a.cat}">${esc(tag)}</span>` : ""}</figcaption>
+    </figure>`;
+}
+function wireGallery(container, list) {
+  container.onclick = (e) => { const f = e.target.closest(".art"); if (f) openLightbox(list, +f.dataset.index); };
+  container.onkeydown = (e) => {
+    const f = e.target.closest(".art");
+    if (f && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openLightbox(list, +f.dataset.index); }
+  };
+}
+
+function renderGallery() {
+  const arts = galleryArts();
+  const inTab = galleryFilter === "all" ? arts : arts.filter((a) => a.cat === galleryFilter);
+  const visible = inTab.filter(passesRefine).filter(passesSearch);
+
+  // inside a category tab, group by sub-category under headings
+  let groups = [{ title: null, items: visible }];
+  if (galleryFilter !== "all") {
+    const subs = visibleSubs(galleryFilter);
+    groups = subs.map((s) => ({ title: s.name, items: visible.filter((a) => a.subcategory_id === s.id) }));
+    const rest = visible.filter((a) => !subs.some((s) => s.id === a.subcategory_id));
+    const hasNamed = groups.some((g) => g.items.length);
+    groups.push({ title: hasNamed ? `More ${TAB_LABEL[galleryFilter]}` : null, items: rest });
+    groups = groups.filter((g) => g.items.length);
+  }
+  const flat = groups.flatMap((g) => g.items); // lightbox follows on-screen order
+  let i = 0;
+  $("#gallery").innerHTML = flat.length ? groups.map((g) => {
+    const key = `${galleryFilter}|${g.title}`;
+    const shut = g.title && collapsedGroups.has(key);
+    return `
+    <section class="art-group ${shut ? "is-collapsed" : ""}">
+      ${g.title ? `<h2 class="sub-heading"><button type="button" class="sub-toggle" data-group="${esc(key)}" aria-expanded="${!shut}">
+        <span class="sub-name">${esc(g.title)}</span><span class="sub-line"></span><small>${g.items.length}</small>
+        <span class="sub-chev" aria-hidden="true"><svg viewBox="0 0 12 8" width="12" height="8"><path d="M1 1.5l5 5 5-5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </button></h2>` : ""}
+      <div class="gallery">${g.items.map((a) => artFigure(a, i++,
+        galleryFilter === "all" ? CAT_LABEL[a.cat] : FRAMING_LABEL[a.framing])).join("")}</div>
+    </section>`;
+  }).join("")
+    : `<div class="empty-state"><p class="muted">${searchQ ? `Nothing matches “${esc(searchQ)}”${refineActive() ? " with these filters" : ""}.`
+         : refineActive() ? "No artworks match these filters." : "Nothing here yet."}</p>
+       ${refineActive() || searchQ ? `<button class="btn btn-ghost gloss" type="button" data-clear-refine>Clear search &amp; filters</button>` : ""}</div>`;
+  wireGallery($("#gallery"), flat);
+
+  $$("[data-filter]").forEach((btn) => {
+    const f = btn.dataset.filter;
+    btn.querySelector(".count").textContent = (f === "all" ? arts : arts.filter((a) => a.cat === f)).filter(passesRefine).filter(passesSearch).length;
+    btn.classList.toggle("is-active", f === galleryFilter);
+    btn.setAttribute("aria-selected", f === galleryFilter);
+  });
+  const n = refine.framing.size + (refine.bg ? 1 : 0);
+  $("#refine-count").textContent = n; $("#refine-count").hidden = !n;
+  $("#refine-btn").classList.toggle("is-on", n > 0);
+  const ns = refine.subs.size;
+  $("#sub-count").textContent = ns; $("#sub-count").hidden = !ns;
+  $("#sub-btn").classList.toggle("is-on", ns > 0);
+  $("#sub-refine").hidden = !visibleSubs(galleryFilter).length;
+  $("#art-search-count").hidden = !searchQ;
+  $("#art-search-count").textContent = `${flat.length} result${flat.length === 1 ? "" : "s"}`;
+  renderRefineSubs();
+
+  const picks = arts.slice(0, 3);
+  $$("#hero-stack img").forEach((img, j) => { if (picks[j]) img.src = picks[j].url; });
+  renderCommissionWorks();
+}
+
+/* commissioned works on the Commission page */
+function renderCommissionWorks() {
+  const list = galleryArts().filter((a) => a.cat === "commission");
+  $("#comm-works-wrap").hidden = !list.length;
+  $("#comm-works").innerHTML = list.slice(0, COMM_PREVIEW).map((a, j) => artFigure(a, j, FRAMING_LABEL[a.framing])).join("");
+  wireGallery($("#comm-works"), list);
+  $("#comm-more").parentElement.hidden = list.length <= COMM_PREVIEW;
+  $("#comm-more").textContent = `See all ${list.length} commissions →`;
+}
+
+/* category tabs (kept in the address, so "See more" can open #artwork/commission) */
+/** Keep only sub-category choices that exist in the current tab. */
+function pruneSubs() {
+  const ok = new Set(visibleSubs(galleryFilter).map((s) => s.id));
+  refine.subs = new Set([...refine.subs].filter((id) => ok.has(id)));
+}
+$$("[data-filter]").forEach((btn) => btn.addEventListener("click", () => {
+  galleryFilter = btn.dataset.filter;
+  pruneSubs();
+  setHash(galleryFilter === "all" ? "artwork" : `artwork/${galleryFilter}`);
+  renderGallery();
+}));
+
+/* collapsible sub-category headings (remembered while you browse) */
+const collapsedGroups = new Set(JSON.parse(sessionStorage.getItem("rette-collapsed") || "[]"));
+$("#gallery").addEventListener("click", (e) => {
+  const t = e.target.closest(".sub-toggle");
+  if (!t) return;
+  const group = t.closest(".art-group");
+  const shut = !group.classList.contains("is-collapsed");
+  group.classList.toggle("is-collapsed", shut);
+  t.setAttribute("aria-expanded", !shut);
+  shut ? collapsedGroups.add(t.dataset.group) : collapsedGroups.delete(t.dataset.group);
+  sessionStorage.setItem("rette-collapsed", JSON.stringify([...collapsedGroups]));
+});
+
+/* two pop-ups: Filter (framing + background) and Sub-category */
+const POPS = [["#refine-btn", "#refine-pop"], ["#sub-btn", "#sub-pop"]];
+function setPop(popSel, open) {
+  POPS.forEach(([b, p]) => {
+    const on = p === popSel && open;
+    $(p).hidden = !on;
+    $(b).setAttribute("aria-expanded", on);
+  });
+}
+POPS.forEach(([b, p]) => $(b).addEventListener("click", (e) => { e.stopPropagation(); setPop(p, $(p).hidden); }));
+document.addEventListener("click", (e) => { if (!e.target.closest(".refine")) setPop(null, false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") setPop(null, false); });
+const readChoices = () => {
+  refine.framing = new Set($$("[data-framing]:checked").map((c) => c.value));
+  refine.bg = $("#refine-bg").checked;
+  refine.subs = new Set($$("[data-sub]:checked").map((c) => c.value));
+  renderGallery();
+};
+$("#refine-pop").addEventListener("change", readChoices);
+$("#sub-pop").addEventListener("change", readChoices);
+$("#sub-clear").addEventListener("click", () => {
+  $$("[data-sub]").forEach((c) => (c.checked = false));
+  readChoices();
+});
+function clearRefine() {
+  $$(".refine-pop input").forEach((c) => (c.checked = false));
+  refine.framing.clear(); refine.bg = false; refine.subs.clear();
+  searchQ = ""; $("#art-search").value = "";
+  renderGallery();
+}
+
+/* sub-category choices (only for the current tab) */
+function renderRefineSubs() {
+  const subs = visibleSubs(galleryFilter);
+  const box = $("#refine-subs");
+  if (box.contains(document.activeElement)) return; // don't rebuild while it's being clicked
+  box.innerHTML = subs.map((s) => `
+    <label class="refine-opt"><input type="checkbox" value="${s.id}" data-sub ${refine.subs.has(s.id) ? "checked" : ""} />
+      ${esc(s.name)}${galleryFilter === "all" ? ` <small>${TAB_LABEL[s.category]}</small>` : ""}</label>`).join("");
+}
+
+/* search bar */
+let searchTimer;
+$("#art-search").addEventListener("input", (e) => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    const q = e.target.value.trim().toLowerCase();
+    if (q && !searchQ && galleryFilter !== "all") { // a new search looks through everything
+      galleryFilter = "all";
+      setHash("artwork");
+    }
+    searchQ = q;
+    renderGallery();
+  }, 150);
+});
+$("#refine-clear").addEventListener("click", clearRefine);
+$("#gallery").addEventListener("click", (e) => { if (e.target.closest("[data-clear-refine]")) clearRefine(); });
+
+/* ---------------- lightbox (scrolls through a list) ---------------- */
+const lb = $("#lightbox");
+let lbList = [], lbIndex = 0;
+function openLightbox(list, i) {
+  if (!list.length) return;
+  if (list !== lbList) {
+    lbList = list;
+    $("#lb-strip").innerHTML = list.length > 1 ? list.map((a, j) =>
+      `<button type="button" data-j="${j}" aria-label="${esc(a.title)}"><img src="${a.url}" alt="" loading="lazy" /></button>`).join("") : "";
+  }
+  lbIndex = (i + list.length) % list.length;
+  const a = list[lbIndex];
+  $("#lb-img").src = a.url;
+  $("#lb-img").alt = a.title;
+  $("#lb-title").textContent = a.title;
+  $("#lb-meta").textContent = [a.year, CAT_LABEL[a.cat], subName(a.subcategory_id), FRAMING_LABEL[a.framing],
+    a.has_background ? "With background" : ""].filter(Boolean).join(" · ");
+  $("#lb-meta").hidden = !$("#lb-meta").textContent;
+  const client = clientLine(a);
+  $("#lb-client").textContent = client; $("#lb-client").hidden = !client;
+  $("#lb-desc").textContent = a.description; $("#lb-desc").hidden = !a.description;
+  $$("#lb-strip button").forEach((b, j) => b.classList.toggle("is-active", j === lbIndex));
+  $(`#lb-strip button[data-j="${lbIndex}"]`)?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+  $(".lb-prev").hidden = $(".lb-next").hidden = list.length < 2;
+  if (!lb.open) lb.showModal();
+}
+$("#lb-strip").addEventListener("click", (e) => { const b = e.target.closest("[data-j]"); if (b) openLightbox(lbList, +b.dataset.j); });
+$(".lb-close").onclick = () => lb.close();
+$(".lb-prev").onclick = () => openLightbox(lbList, lbIndex - 1);
+$(".lb-next").onclick = () => openLightbox(lbList, lbIndex + 1);
+lb.addEventListener("click", (e) => { if (e.target === lb) lb.close(); });
+lb.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft") openLightbox(lbList, lbIndex - 1);
+  if (e.key === "ArrowRight") openLightbox(lbList, lbIndex + 1);
+});
+let touchX = null; // swipe on phones
+lb.addEventListener("touchstart", (e) => (touchX = e.touches[0].clientX), { passive: true });
+lb.addEventListener("touchend", (e) => {
+  if (touchX == null) return;
+  const dx = e.changedTouches[0].clientX - touchX;
+  if (Math.abs(dx) > 50) openLightbox(lbList, lbIndex + (dx < 0 ? 1 : -1));
+  touchX = null;
+});
+
+/* ---------------- edit shortcut (only when you're signed in) ---------------- */
+async function setupEditShortcut() {
+  const sb = Rette.getSupabase();
+  if (!sb) return;
+  const { data } = await sb.auth.getSession();
+  if (!data.session) return;
+  const fab = $("#edit-fab");
+  fab.hidden = false;
+  fab.addEventListener("click", (e) => { e.preventDefault(); Rette.openGate(fab.dataset.tab); });
+}
+
+/* ---------------- init ---------------- */
+$("#year").textContent = new Date().getFullYear();
+Rette.listenForSecret(() => Rette.openGate());
+
+(async () => {
+  DATA = await Rette.loadContent();
+  renderSite();
+  renderServices();
+  renderGallery();
+  showRoute();
+  setupEditShortcut();
+  const params = new URLSearchParams(location.search);
+  if (params.get("sent")) {
+    toast("Inquiry sent! I'll reply to your email soon. Thank you ♡");
+    params.delete("sent");
+    history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params : "") + location.hash);
+  }
+})();

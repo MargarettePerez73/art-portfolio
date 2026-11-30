@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rette Portfolio</title>
+  <meta name="description" content="Rette (@rettesu) — dull-colored anime & humanoid character art. Commissions via VGen, Ko-fi and Gmail." />
+  <link rel="icon" href="min.png" id="favicon" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;900&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <!-- ============ NAV ============ -->
+  <header class="nav">
+    <a href="#home" class="brand">
+      <img src="min.png" alt="" class="brand-avatar" data-avatar />
+      <span><span data-bind="profile.name">Rette</span><span class="brand-dot">.</span></span>
+    </a>
+    <button class="nav-burger" type="button" data-nav-open aria-label="Open menu" aria-expanded="false" aria-controls="nav-menu"><span></span><span></span><span></span></button>
+    <div class="nav-scrim" data-nav-close></div>
+    <div class="nav-menu" id="nav-menu">
+      <div class="nav-menu-head"><b>Menu</b><button class="lb-btn" type="button" data-nav-close aria-label="Close menu">✕</button></div>
+      <nav class="tabs" aria-label="Main">
+      <a href="#home" data-route="home" class="tab gloss">Home</a>
+      <a href="#commission" data-route="commission" class="tab gloss">Commission</a>
+      <a href="#artwork" data-route="artwork" class="tab gloss">Artwork</a>
+      <a href="#rules" data-route="rules" class="tab gloss">Rules</a>
+      <a href="#payment" data-route="payment" class="tab gloss">Payment</a>
+      <a href="#contact" data-route="contact" class="tab gloss">Contact</a>
+    </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============ HOME ============ -->
+    <section class="page" data-page="home">
+      <div class="hero">
+        <div class="hero-text">
+          <p class="eyebrow"><span data-bind="profile.tagline">Digital artist</span> · <span data-bind="profile.handle">@rettesu</span></p>
+          <h1 class="display" data-bind="profile.name">Rette</h1>
+          <p class="lede" data-bind="profile.intro"></p>
+          <div class="hero-cta">
+            <a href="#commission" class="btn btn-primary gloss">Commission me</a>
+            <a href="#artwork" class="btn btn-ghost gloss">View artwork</a>
+          </div>
+          <dl class="stats" id="stats"></dl>
+        </div>
+        <div class="hero-stack" id="hero-stack" aria-hidden="true">
+          <figure class="stack-card c1 gloss"><img alt="" /></figure>
+          <figure class="stack-card c2 gloss"><img alt="" /></figure>
+          <figure class="stack-card c3 gloss"><img alt="" /></figure>
+        </div>
+      </div>
+
+      <h2 class="section-title">Commission status</h2>
+      <div class="status-list" id="status-list"></div>
+
+      <div class="grid-3 quick">
+        <a class="panel gloss quick-link" href="#rules"><span class="eyebrow">Before you order</span><b>Rules</b><span class="muted">What I can and can't draw</span></a>
+        <a class="panel gloss quick-link" href="#payment"><span class="eyebrow">50/50</span><b>Payment</b><span class="muted" id="quick-methods">GCash or PayPal</span></a>
+        <a class="panel gloss quick-link" href="#contact"><span class="eyebrow">Say hi</span><b>Contact</b><span class="muted" data-bind="contact.email"></span></a>
+      </div>
+
+      <h2 class="section-title">Find me</h2>
+      <div class="socials" data-socials></div>
+    </section>
+
+    <!-- ============ COMMISSION ============ -->
+    <section class="page" data-page="commission" hidden>
+      <header class="page-head">
+        <p class="eyebrow">Commissions</p>
+        <h1 class="display sm">Commission me</h1>
+        <p class="lede">Pick a service to see examples and send an inquiry. It arrives in my Gmail with your reference pictures.</p>
+      </header>
+      <div class="services" id="services"></div>
+      <div id="comm-works-wrap" hidden>
+        <h2 class="section-title">Commissioned works</h2>
+        <div class="gallery" id="comm-works"></div>
+        <div class="see-more-wrap"><a class="btn btn-ghost gloss" id="comm-more" href="#artwork/commission">See more commissions →</a></div>
+      </div>
+      <div id="proofs-wrap" hidden>
+        <h2 class="section-title" data-bind="proofs.title"></h2>
+        <p class="lede" data-bind="proofs.intro"></p>
+        <div class="proof-grid" id="proofs"></div>
+        <div class="see-more-wrap"><button class="btn btn-ghost gloss" type="button" id="proofs-more"></button></div>
+      </div>
+      <h2 class="section-title">Also on</h2>
+      <div class="platforms" data-platforms></div>
+    </section>
+
+    <!-- ============ SERVICE DETAIL ============ -->
+    <section class="page" data-page="service" hidden>
+      <a href="#commission" class="back-link">← All services</a>
+      <div class="svc" id="svc"></div>
+    </section>
+
+    <!-- ============ ARTS ============ -->
+    <section class="page" data-page="artwork" hidden>
+      <header class="page-head">
+        <p class="eyebrow">Gallery</p>
+        <h1 class="display sm">Artworks</h1>
+      </header>
+      <div class="art-bar">
+        <div class="filters" role="tablist" aria-label="Artwork categories">
+          <button class="filter gloss is-active" role="tab" aria-selected="true" data-filter="all">All <span class="count"></span></button>
+          <button class="filter gloss" role="tab" aria-selected="false" data-filter="commission">Commission <span class="count"></span></button>
+          <button class="filter gloss" role="tab" aria-selected="false" data-filter="fanart">Fanart <span class="count"></span></button>
+          <button class="filter gloss" role="tab" aria-selected="false" data-filter="oc">OCs <span class="count"></span></button>
+        </div>
+        <div class="refine">
+          <button class="filter gloss refine-btn" type="button" id="refine-btn" aria-haspopup="true" aria-expanded="false" aria-controls="refine-pop">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.5 3h13M4 8h8M6.5 13h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>
+            Filter <span class="refine-count" id="refine-count" hidden></span>
+          </button>
+          <div class="refine-pop" id="refine-pop" hidden>
+            <p class="refine-label">Framing</p>
+            <label class="refine-opt"><input type="checkbox" value="headshot" data-framing /> Headshot</label>
+            <label class="refine-opt"><input type="checkbox" value="halfbody" data-framing /> Half body</label>
+            <label class="refine-opt"><input type="checkbox" value="fullbody" data-framing /> Full body</label>
+            <p class="refine-label">Background</p>
+            <label class="refine-opt"><input type="checkbox" id="refine-bg" /> With background</label>
+            <button type="button" class="refine-clear" id="refine-clear">Clear filters</button>
+          </div>
+        </div>
+        <div class="refine" id="sub-refine" hidden>
+          <button class="filter gloss refine-btn" type="button" id="sub-btn" aria-haspopup="true" aria-expanded="false" aria-controls="sub-pop">
+            Sub-category <span class="refine-count" id="sub-count" hidden></span>
+            <svg class="refine-chev" viewBox="0 0 12 8" width="11" height="8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div class="refine-pop" id="sub-pop" hidden>
+            <div id="refine-subs"></div>
+            <button type="button" class="refine-clear" id="sub-clear">Show all sub-categories</button>
+          </div>
+        </div>
+      </div>
+      <div class="art-search">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6" stroke="currentColor" stroke-width="2" fill="none"/><path d="M13 13l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input type="search" id="art-search" placeholder="Search artworks: title, character, client, year…" aria-label="Search artworks" autocomplete="off" />
+        <span class="art-search-count" id="art-search-count" hidden></span>
+      </div>
+      <div id="gallery"></div>
+      <aside class="cta-banner gloss">
+        <div>
+          <h2>Like what you see?</h2>
+          <p>See my services, examples and rates.</p>
+        </div>
+        <a href="#commission" class="btn btn-primary gloss">See commission rates →</a>
+      </aside>
+    </section>
+
+    <!-- ============ RULES ============ -->
+    <section class="page" data-page="rules" hidden>
+      <header class="page-head">
+        <p class="eyebrow">Before you commission</p>
+        <h1 class="display sm">Rules</h1>
+      </header>
+      <div class="grid-3" id="cando"></div>
+      <article class="panel gloss rules-panel">
+        <h2 class="panel-title">Good to know</h2>
+        <ol class="rules-list" id="rules-general"></ol>
+      </article>
+      <div id="terms-wrap" hidden>
+        <h2 class="section-title">Terms &amp; conditions</h2>
+        <div class="terms-grid" id="terms"></div>
+        <p class="muted small terms-foot">By commissioning me, you agree to these terms.</p>
+      </div>
+    </section>
+
+    <!-- ============ PAYMENT ============ -->
+    <section class="page" data-page="payment" hidden>
+      <header class="page-head">
+        <p class="eyebrow">How payment works</p>
+        <h1 class="display sm">Payment</h1>
+        <p class="lede" data-bind="payment.intro"></p>
+      </header>
+      <article class="panel gloss pay-terms" id="pay-terms-card" hidden>
+        <h2 class="panel-title">Payment terms</h2>
+        <ul class="pay-terms-list" id="pay-terms"></ul>
+      </article>
+      <div class="grid-2 pay-grid">
+        <article class="panel gloss">
+          <h2 class="panel-title" data-bind="payment.steps_title">Steps</h2>
+          <ol class="process" id="pay-steps"></ol>
+        </article>
+        <article class="panel gloss">
+          <h2 class="panel-title">Methods</h2>
+          <div class="method-groups" id="pay-methods"></div>
+          <p class="muted" data-bind="payment.note"></p>
+        </article>
+      </div>
+      <article class="panel gloss support-card" id="support-card" hidden>
+        <div class="support-text">
+          <p class="eyebrow">No commission needed</p>
+          <h2>Support me</h2>
+          <p class="muted" data-bind="payment.support_text"></p>
+        </div>
+        <div class="support-actions">
+          <a class="kofi-btn gloss" id="kofi-btn" target="_blank" rel="noopener">
+            <img src="icons/kofi.svg" alt="" /><span><span data-bind="payment.support_button">Buy me a Ko-fi</span><small>PayPal (Ko-fi)</small></span>
+          </a>
+          <div class="qr-btns" id="qr-btns"></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- ============ CONTACT ============ -->
+    <section class="page" data-page="contact" hidden>
+      <header class="page-head">
+        <p class="eyebrow">Get in touch</p>
+        <h1 class="display sm">Contact</h1>
+        <p class="lede" data-bind="contact.note"></p>
+      </header>
+      <a class="mail-big gloss" id="mail-big" href="#contact" target="_blank" rel="noopener"><span class="muted small">Gmail</span><b data-bind="contact.email"></b><span class="p-go">Write to me →</span></a>
+      <p class="muted" data-bind="contact.reply_note"></p>
+      <h2 class="section-title">Commission platforms</h2>
+      <div class="platforms" data-platforms></div>
+      <h2 class="section-title">Social media</h2>
+      <div class="socials" data-socials></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>© <span id="year"></span> <span data-bind="profile.name">Rette</span> · All artworks are mine. Please don't repost, trace or use for AI training.</p>
+  </footer>
+
+  <a class="edit-fab gloss" id="edit-fab" href="#" hidden>✎ Edit this page</a>
+
+  <!-- ============ LIGHTBOX ============ -->
+  <dialog class="lightbox" id="lightbox" aria-label="Artwork viewer">
+    <button class="lb-btn lb-close" type="button" aria-label="Close">✕</button>
+    <button class="lb-btn lb-prev" type="button" aria-label="Previous">‹</button>
+    <figure>
+      <img id="lb-img" alt="" />
+      <figcaption class="lb-post">
+        <b id="lb-title"></b>
+        <span id="lb-meta"></span>
+        <em id="lb-client" hidden></em>
+        <p id="lb-desc" hidden></p>
+      </figcaption>
+      <div class="lb-strip" id="lb-strip"></div>
+    </figure>
+    <button class="lb-btn lb-next" type="button" aria-label="Next">›</button>
+  </dialog>
+
+  <!-- ============ SUPPORT QR ============ -->
+  <dialog class="modal qr-modal" id="qr-modal" aria-labelledby="qr-title">
+    <div class="qr-body">
+      <div class="modal-head">
+        <h2 id="qr-title"></h2>
+        <button class="lb-btn modal-close" type="button" id="qr-close" aria-label="Close">✕</button>
+      </div>
+      <img id="qr-img" alt="" />
+      <p class="muted small" id="qr-note" hidden></p>
+      <button class="btn btn-primary gloss" type="button" id="qr-download">Download QR</button>
+      <p class="muted small">Scan it, or download it and upload it in your app.</p>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="starter-content.js"></script>
+  <script src="shared.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
