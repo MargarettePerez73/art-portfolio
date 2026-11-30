@@ -62,7 +62,7 @@
 
       <div class="grid-3 quick">
         <a class="panel gloss quick-link" href="#rules"><span class="eyebrow">Before you order</span><b>Rules</b><span class="muted">What I can and can't draw</span></a>
-        <a class="panel gloss quick-link" href="#payment"><span class="eyebrow">50/50</span><b>Payment</b><span class="muted" id="quick-methods">GCash or PayPal</span></a>
+        <a class="panel gloss quick-link" href="#payment"><span class="eyebrow">How to pay</span><b>Payment</b><span class="muted" id="quick-methods">GCash or PayPal</span></a>
         <a class="panel gloss quick-link" href="#contact"><span class="eyebrow">Say hi</span><b>Contact</b><span class="muted" data-bind="contact.email"></span></a>
       </div>
 
@@ -201,8 +201,9 @@
         </div>
         <div class="support-actions">
           <a class="kofi-btn gloss" id="kofi-btn" target="_blank" rel="noopener">
-            <img src="icons/kofi.svg" alt="" /><span><span data-bind="payment.support_button">Buy me a Ko-fi</span><small>PayPal (Ko-fi)</small></span>
+            <img src="icons/kofi.svg" alt="" /><span><span data-bind="payment.support_button">Buy me a Ko-fi</span><small id="kofi-sub"></small></span>
           </a>
+          <button class="qr-btn gloss" type="button" id="paypal-btn" hidden><img src="icons/paypal.svg" alt="" />PayPal</button>
           <div class="qr-btns" id="qr-btns"></div>
         </div>
       </article>
@@ -225,7 +226,7 @@
   </main>
 
   <footer class="footer">
-    <p>© <span id="year"></span> <span data-bind="profile.name">Rette</span> · All artworks are mine. Please don't repost, trace or use for AI training.</p>
+    <p>© <span id="year"></span> <span data-bind="profile.name">Rette</span> · All artworks are mine. Please don't trace or use for AI training.</p>
   </footer>
 
   <a class="edit-fab gloss" id="edit-fab" href="#" hidden>✎ Edit this page</a>
@@ -245,6 +246,20 @@
       <div class="lb-strip" id="lb-strip"></div>
     </figure>
     <button class="lb-btn lb-next" type="button" aria-label="Next">›</button>
+  </dialog>
+
+  <!-- ============ SUPPORT PAYPAL ============ -->
+  <dialog class="modal qr-modal" id="paypal-modal" aria-labelledby="paypal-title">
+    <div class="qr-body">
+      <div class="modal-head">
+        <h2 id="paypal-title">PayPal</h2>
+        <button class="lb-btn modal-close" type="button" id="paypal-close" aria-label="Close">✕</button>
+      </div>
+      <p class="muted">In PayPal, choose <b>Send</b> and use this email:</p>
+      <p class="paypal-email" id="paypal-email"></p>
+      <button class="btn btn-primary gloss" type="button" id="paypal-copy">Copy email</button>
+      <a class="btn btn-ghost gloss" href="https://www.paypal.com/" target="_blank" rel="noopener">Open PayPal ↗</a>
+    </div>
   </dialog>
 
   <!-- ============ SUPPORT QR ============ -->

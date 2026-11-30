@@ -160,12 +160,15 @@ function renderSite() {
   // support me: Ko-fi link + QR pop-ups
   const supportUrl = site.payment.support_url;
   const qrs = (site.payment.support_qr || []).filter((q) => q.name && q.image_path);
-  $("#support-card").hidden = !supportUrl && !qrs.length;
+  const paypal = site.payment.paypal_email;
+  $("#support-card").hidden = !supportUrl && !qrs.length && !paypal;
+  $("#paypal-btn").hidden = !paypal;
+  $("#paypal-email").textContent = paypal || "";
   $("#kofi-btn").hidden = !supportUrl;
   if (supportUrl) {
     $("#kofi-btn").href = supportUrl;
     $("#kofi-btn img").src = `icons/${iconFile("", supportUrl) || "kofi.svg"}`;
-    $("#kofi-btn small").hidden = !/ko-?fi/i.test(supportUrl);
+    $("#kofi-sub").textContent = supportUrl.replace(/^https?:\/\/(www\.)?/, "");
   }
   $("#qr-btns").innerHTML = qrs.map((q, i) => `
     <button class="qr-btn gloss" type="button" data-qr="${i}">${iconFile(q.name) ? `<img src="icons/${iconFile(q.name)}" alt="" />` : ""}${esc(q.name)}</button>`).join("");
@@ -180,6 +183,21 @@ function methodGroups(site) {
     .map((g) => ({ label: g.label || "", methods: String(g.methods || "").split(",").map((m) => m.trim()).filter(Boolean) }))
     .filter((g) => g.methods.length);
 }
+
+/* ---------- support PayPal pop-up ---------- */
+$("#paypal-btn").onclick = () => { $("#paypal-copy").textContent = "Copy email"; $("#paypal-modal").showModal(); };
+$("#paypal-close").onclick = () => $("#paypal-modal").close();
+$("#paypal-modal").addEventListener("click", (e) => { if (e.target === $("#paypal-modal")) $("#paypal-modal").close(); });
+$("#paypal-copy").onclick = async () => {
+  const el = $("#paypal-email");
+  try {
+    await navigator.clipboard.writeText(el.textContent);
+    $("#paypal-copy").textContent = "Copied ✓";
+  } catch { // copying blocked by the browser: select it so it can be copied by hand
+    getSelection().selectAllChildren(el);
+    $("#paypal-copy").textContent = "Selected, now copy it";
+  }
+};
 
 /* ---------- support QR pop-up ---------- */
 let currentQr = null;

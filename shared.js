@@ -70,6 +70,24 @@
     for (const key of new Set([...Object.keys(base), ...Object.keys(dbValue || {})])) {
       out[key] = { ...(base[key] || {}), ...((dbValue || {})[key] || {}) };
     }
+    // Early payment wording that contradicted itself: if it's still saved word for word, show the new wording.
+    // Anything you've edited yourself is never touched.
+    const pay = out.payment, def = base.payment;
+    if (pay && def) {
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      const oldIntros = ["I follow a 50/50 payment rule.",
+        "VGen commissions are paid 100% upfront. For commissions outside VGen, I follow a 50/50 rule."];
+      const oldTerms = [
+        ["All payments are processed through VGen.", "Double the price for each additional character.",
+          "The 50/50 payment rule is only for commissioners outside VGen.", "VGen commissions are 100% upfront."],
+        ["VGen commissions are paid through VGen, 100% upfront.",
+          "Commissions outside VGen are paid through the methods below, using the 50/50 rule.",
+          "Double the price for each additional character."],
+      ];
+      if (oldIntros.includes(pay.intro)) pay.intro = def.intro;
+      if (oldTerms.some((t) => same(pay.terms, t))) pay.terms = def.terms;
+      if (pay.support_text === "Enjoying my art? You can support me on Ko-fi. Every coffee helps me keep drawing!") pay.support_text = def.support_text;
+    }
     return out;
   }
 

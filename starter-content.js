@@ -92,12 +92,12 @@ window.STARTER_SITE = {
     ],
   },
   payment: {
-    intro: "I follow a 50/50 payment rule.",
+    intro: "VGen commissions are paid 100% upfront. For commissions outside VGen, I follow a 50/50 rule, except Skeb / Surprise, which is 100% upfront.",
     terms: [
-      "All payments are processed through VGen.",
+      "VGen commissions are paid through VGen, 100% upfront.",
+      "Commissions outside VGen are paid through the methods below, using the 50/50 rule.",
+      "Skeb / Surprise commissions outside VGen are 100% upfront.",
       "Double the price for each additional character.",
-      "The 50/50 payment rule is only for commissioners outside VGen.",
-      "VGen commissions are 100% upfront.",
     ],
     steps_title: "50/50 rule (outside VGen only)",
     steps: [
@@ -110,7 +110,8 @@ window.STARTER_SITE = {
       { label: "International clients", methods: "PayPal" },
     ],
     note: "",
-    support_text: "Enjoying my art? You can support me on Ko-fi. Every coffee helps me keep drawing!",
+    support_text: "Enjoying my art? Pick whichever way is easiest for you. Every bit helps me keep drawing!",
+    paypal_email: "artofrette@gmail.com",
     support_button: "Buy me a Ko-fi",
     support_url: "https://ko-fi.com/rettesu",
     /* QR pictures are uploaded in the editor; a button only shows once it has a QR */

@@ -1045,3 +1045,7 @@ select option:checked { background: #3a2a2a; color: #f0e4d0; }
 .qr-btn { padding: .7rem .6rem; letter-spacing: .06em; }
 @media (min-width: 901px) { .proof-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .support-actions { min-width: 0; width: 100%; } }
+
+.support-actions .qr-btn { width: 100%; }
+.paypal-email { padding: .9rem; border-radius: 12px; border: 1px solid var(--line); background: var(--ink); color: var(--gold); font-weight: 700; overflow-wrap: anywhere; user-select: all; }
+.pay-terms-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
