@@ -585,7 +585,7 @@ function renderGallery() {
   $("#art-search-count").textContent = `${flat.length} result${flat.length === 1 ? "" : "s"}`;
   renderRefineSubs();
 
-  const picks = [...arts.filter((a) => a.tone !== "light"), ...arts.filter((a) => a.tone === "light")].slice(0, 3);
+  const picks = Rette.pickFeatured(arts, DATA.site.featured);
   $$("#hero-stack img").forEach((img, j) => { if (picks[j]) img.src = picks[j].url; });
   renderCommissionWorks();
 }
@@ -742,6 +742,77 @@ $("#lb-cta").addEventListener("click", (e) => {
 });
 $("#lb-strip").addEventListener("click", (e) => { const b = e.target.closest("[data-j]"); if (b) openLightbox(lbList, +b.dataset.j, lbList.starts?.[+b.dataset.j] || 0); });
 $(".lb-close").onclick = () => lb.close();
+/* ---------------- full quality view: zoom + pan, then back to the viewer ---------------- */
+const zoom = $("#zoom"), zStage = $("#zoom-stage"), zImg = $("#zoom-img");
+const Z = { s: 1, x: 0, y: 0, w: 0, h: 0, fit: 1 };
+const Z_MAX = 5;
+function zApply() {
+  const W = zStage.clientWidth, H = zStage.clientHeight, w = Z.w * Z.s, h = Z.h * Z.s;
+  Z.x = w <= W ? (W - w) / 2 : Math.min(0, Math.max(W - w, Z.x)); // never drag the picture off screen
+  Z.y = h <= H ? (H - h) / 2 : Math.min(0, Math.max(H - h, Z.y));
+  zImg.style.transform = `translate(${Z.x}px, ${Z.y}px) scale(${Z.s})`;
+  $("#zoom-label").textContent = `${Math.round(Z.s * 100)}%`;
+}
+/** Zoom while keeping the point (cx, cy) of the screen in place. */
+function zTo(s, cx = zStage.clientWidth / 2, cy = zStage.clientHeight / 2) {
+  s = Math.min(Z_MAX, Math.max(Math.min(Z.fit, 1), s));
+  Z.x = cx - ((cx - Z.x) * s) / Z.s;
+  Z.y = cy - ((cy - Z.y) * s) / Z.s;
+  Z.s = s;
+  zApply();
+}
+const zFit = () => { Z.fit = Math.min(zStage.clientWidth / Z.w, zStage.clientHeight / Z.h); };
+async function openZoom() {
+  zImg.style.visibility = "hidden";
+  zImg.alt = $("#lb-img").alt;
+  zImg.src = $("#lb-img").src;
+  $("#zoom-label").textContent = "…"; $("#zoom-size").textContent = "Loading full quality…";
+  zoom.showModal();
+  try { await zImg.decode(); } catch { $("#zoom-size").textContent = "Couldn't load this picture."; return; }
+  if (!zoom.open) return;
+  Object.assign(Z, { w: zImg.naturalWidth, h: zImg.naturalHeight, s: 1 });
+  zImg.style.width = `${Z.w}px`; zImg.style.height = `${Z.h}px`;
+  zFit();
+  Z.x = (zStage.clientWidth - Z.w) / 2; Z.y = (zStage.clientHeight - Z.h) / 2; // start at 100%, every pixel of the file
+  zApply();
+  $("#zoom-size").textContent = `${Z.w} × ${Z.h} px`;
+  zImg.style.visibility = "";
+}
+$("#lb-full").onclick = openZoom;
+$("#lb-img").onclick = openZoom;
+$("#zoom-close").onclick = () => zoom.close();
+zoom.addEventListener("close", () => zImg.removeAttribute("src"));
+zoom.addEventListener("click", (e) => {
+  const z = e.target.closest("[data-z]")?.dataset.z;
+  if (z === "in") zTo(Z.s * 1.4);
+  if (z === "out") zTo(Z.s / 1.4);
+  if (z === "full") zTo(1);
+  if (z === "fit") zTo(Z.fit);
+});
+zoom.addEventListener("keydown", (e) => {
+  if (e.key === "+" || e.key === "=") zTo(Z.s * 1.4);
+  if (e.key === "-") zTo(Z.s / 1.4);
+  if (e.key === "0") zTo(Z.fit);
+  if (e.key === "1") zTo(1);
+});
+zStage.addEventListener("wheel", (e) => { e.preventDefault(); zTo(Z.s * Math.exp(-e.deltaY * 0.0016), e.clientX, e.clientY); }, { passive: false });
+zStage.addEventListener("dblclick", (e) => zTo(Math.abs(Z.s - Z.fit) < 0.01 ? Math.max(1, Z.fit * 2) : Z.fit, e.clientX, e.clientY));
+const zPts = new Map(); // fingers / mouse on the picture
+zStage.addEventListener("pointerdown", (e) => { zPts.set(e.pointerId, e); try { zStage.setPointerCapture(e.pointerId); } catch { /* synthetic event */ } zStage.classList.add("is-drag"); });
+zStage.addEventListener("pointermove", (e) => {
+  const old = zPts.get(e.pointerId);
+  if (!old) return;
+  if (zPts.size === 1) { Z.x += e.clientX - old.clientX; Z.y += e.clientY - old.clientY; zPts.set(e.pointerId, e); return zApply(); }
+  const [a, b] = [...zPts.values()];
+  zPts.set(e.pointerId, e);
+  const [c, d] = [...zPts.values()];
+  const dist = (p, q) => Math.hypot(p.clientX - q.clientX, p.clientY - q.clientY) || 1;
+  Z.x += ((c.clientX + d.clientX) - (a.clientX + b.clientX)) / 2; Z.y += ((c.clientY + d.clientY) - (a.clientY + b.clientY)) / 2;
+  zTo(Z.s * (dist(c, d) / dist(a, b)), (c.clientX + d.clientX) / 2, (c.clientY + d.clientY) / 2);
+});
+["pointerup", "pointercancel"].forEach((ev) => zStage.addEventListener(ev, (e) => { zPts.delete(e.pointerId); if (!zPts.size) zStage.classList.remove("is-drag"); }));
+window.addEventListener("resize", () => { if (zoom.open && Z.w) { zFit(); zTo(Z.s); } });
+
 /** Straight to another artwork, skipping the rest of the album. */
 function goArt(d) {
   const n = lbList.length, next = (lbIndex + d + n) % n;

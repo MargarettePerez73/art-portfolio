@@ -92,7 +92,7 @@
   }
 
   const fromDbArtwork = (r) => ({
-    id: r.id, title: r.title, year: r.year, cat: r.category, description: r.description || "",
+    id: r.id, created_at: r.created_at || "", title: r.title, year: r.year, cat: r.category, description: r.description || "",
     url: publicUrl(r.image_path), image_path: r.image_path,
     service_id: r.service_id, service_position: r.service_position ?? 0,
     show_in_gallery: r.show_in_gallery !== false,
@@ -142,6 +142,22 @@
     return { artworks, services, subcategories, site: mergeSite(site), source };
   }
 
+  /**
+   * The artworks featured on Home. `list` is everything visible, in gallery order.
+   * Dull pieces come before light ones, except when you pick them yourself.
+   */
+  function pickFeatured(list, cfg, n = 3) {
+    const dullFirst = (l) => [...l.filter((a) => a.tone !== "light"), ...l.filter((a) => a.tone === "light")];
+    let picks = [];
+    if (cfg?.mode === "pick") picks = (cfg.ids || []).map((id) => list.find((a) => a.id === id)).filter(Boolean);
+    if (cfg?.mode === "recent") picks = dullFirst([...list].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))));
+    if (cfg?.mode === "daily") { // same set for everyone all day, changes at midnight Philippine time
+      const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date());
+      picks = dullFirst(list.map((a) => [cyrb53(day + a.id), a]).sort((a, b) => a[0] - b[0]).map((x) => x[1]));
+    }
+    return [...new Set([...picks, ...dullFirst(list)])].slice(0, n); // always fills every spot
+  }
+
   /* ---------- phone / tablet menu drawer ---------- */
   function setupDrawer() {
     const menu = document.getElementById("nav-menu");
@@ -173,7 +189,7 @@
 
   const GATE_KEY = "rette-gate";
   window.Rette = {
-    cfg, getSupabase, publicUrl, listenForSecret, loadContent, mergeSite, fromDbArtwork, esc,
+    cfg, getSupabase, publicUrl, listenForSecret, loadContent, mergeSite, fromDbArtwork, pickFeatured, esc,
     CAT_LABEL, STATUS_LABEL, FRAMING_LABEL, CATEGORIES,
     openGate(tab = "") { sessionStorage.setItem(GATE_KEY, String(Date.now())); location.href = "admin.html" + (tab ? "#" + tab : ""); },
     gateIsOpen() { return Date.now() - Number(sessionStorage.getItem(GATE_KEY) || 0) < 30 * 60 * 1000; },

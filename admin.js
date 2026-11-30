@@ -36,8 +36,50 @@ function toast(msg, isError = false) {
   t.textContent = msg;
   t.classList.toggle("is-error", isError);
   t.hidden = false;
+  try { t.hidePopover(); } catch { /* wasn't showing */ }
+  try { t.showPopover(); } catch { /* old browser */ } // on top of any open window
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (t.hidden = true), isError ? 7000 : 3500);
+  toast.timer = setTimeout(() => { try { t.hidePopover(); } catch { /* fine */ } t.hidden = true; }, isError ? 7000 : 3500);
+}
+
+/**
+ * "Are you sure?" window. Resolves to true only if the confirm button is pressed.
+ * forever: shows the can't-be-undone warning · imgs: thumbnails of what's affected
+ */
+function ask({ title, text = "", yes = "Delete", no = "Cancel", danger = true, forever = false, imgs = [] }) {
+  const d = $("#confirm-modal");
+  $("#confirm-title").textContent = title;
+  $("#confirm-text").textContent = text; $("#confirm-text").hidden = !text;
+  $("#confirm-warn").hidden = !forever;
+  $("#confirm-imgs").innerHTML = imgs.slice(0, 5).map((src) => `<img src="${esc(src)}" alt="" />`).join("") + (imgs.length > 5 ? `<b>+${imgs.length - 5}</b>` : "");
+  $("#confirm-yes").textContent = yes; $("#confirm-no").textContent = no;
+  $("#confirm-yes").className = `btn gloss ${danger ? "btn-danger-solid" : "btn-primary"}`;
+  $("#confirm-yes").onclick = () => d.close("yes");
+  $("#confirm-no").onclick = () => d.close();
+  d.returnValue = "";
+  d.showModal();
+  $("#confirm-no").focus(); // pressing Enter by accident cancels
+  return new Promise((done) => d.addEventListener("close", () => done(d.returnValue === "yes"), { once: true }));
+}
+
+/** Keeps the usable pictures and says clearly why any others were refused. */
+const MAX_UPLOAD_MB = 25;
+function usableImages(list, types = ["png", "jpeg", "webp", "gif"]) {
+  const bad = [];
+  const good = [...list].filter((f) => {
+    const why = !types.some((t) => f.type === `image/${t}`) ? `can't be used here (allowed: ${types.map((t) => t.toUpperCase().replace("JPEG", "JPG")).join(", ")})`
+      : f.size > MAX_UPLOAD_MB * 1048576 ? `is too big (${(f.size / 1048576).toFixed(0)} MB, the limit is ${MAX_UPLOAD_MB} MB)` : f.size === 0 ? "is empty" : "";
+    if (why) bad.push(`“${f.name}” ${why}`);
+    return !why;
+  });
+  if (bad.length) toast(bad.slice(0, 3).join(". ") + (bad.length > 3 ? `, and ${bad.length - 3} more.` : "."), true);
+  return good;
+}
+/** Deletes rows and makes sure something was really deleted (an expired login deletes nothing, silently). */
+async function deleteRow(table, id) {
+  const { data, error } = await sb.from(table).delete().eq("id", id).select("id");
+  if (error) throw error;
+  if (!data?.length) throw new Error("Nothing was deleted. Your login may have expired: sign out, sign in again, and retry.");
 }
 function fail(err, prefix = "") {
   console.error(err);
@@ -129,6 +171,7 @@ async function loadAll() {
   fillSiteForm();
   renderQrEdit();
   renderProofsEdit();
+  renderFeatured();
   applyAvatar();
 }
 
@@ -140,6 +183,69 @@ function applyAvatar() {
 /* =========================================================
    ARTWORKS
    ========================================================= */
+/* ---------------- featured on Home ---------------- */
+const onSite = () => arts.filter((a) => a.show_in_gallery && !subcats.some((s) => s.id === a.subcategory_id && s.hidden));
+const featuredNow = () => Rette.pickFeatured(onSite(), site.featured);
+function renderFeatured() {
+  const mode = site.featured?.mode || "order";
+  $("#feat-mode").value = mode;
+  $("#feat-choose").hidden = mode !== "pick";
+  $("#feat-hint").textContent = {
+    order: "The first 3 dull artworks in your gallery order.",
+    pick: "The artworks you chose, in the order you chose them.",
+    recent: "The 3 newest posts. Dull ones come before light ones.",
+    daily: "3 random artworks, the same for everyone, changing at midnight (Philippine time). These are today's.",
+  }[mode];
+  $("#feat-thumbs").innerHTML = featuredNow().map((a) => `<img src="${Rette.publicUrl(a.image_path)}" alt="${esc(a.title)}" title="${esc(a.title)}" />`).join("") || `<span class="muted small">No visible artworks yet.</span>`;
+}
+async function saveFeatured(change) {
+  try {
+    await updateSite((v) => { v.featured = { mode: "order", ids: [], ...v.featured, ...change }; });
+    renderArts();
+    toast("Featured artworks updated");
+    return true;
+  } catch (err) { fail(err, "Not saved: "); renderFeatured(); return false; }
+}
+let featSel = [];
+function openFeatured() {
+  featSel = (site.featured?.ids || []).filter((id) => onSite().some((a) => a.id === id));
+  $("#feat-error").hidden = true;
+  $("#feat-grid").innerHTML = onSite().map((a) => `
+    <label class="pick-item" data-id="${a.id}"><input type="checkbox" value="${a.id}" />
+      <img src="${Rette.publicUrl(a.image_path)}" alt="" loading="lazy" /><span>${esc(a.title)}</span><b class="feat-n"></b></label>`).join("");
+  syncFeatured();
+  $("#feat-modal").showModal();
+}
+function syncFeatured() {
+  $$("#feat-grid .pick-item").forEach((el) => {
+    const i = featSel.indexOf(el.dataset.id);
+    $("input", el).checked = i >= 0;
+    $(".feat-n", el).textContent = i >= 0 ? i + 1 : "";
+  });
+  $("#feat-count").textContent = `Choose 3. The numbers are their spots on Home: 1 left, 2 right, 3 front. ${featSel.length} of 3 chosen.`;
+}
+$("#feat-grid").addEventListener("change", (e) => {
+  const id = e.target.value;
+  $("#feat-error").hidden = true;
+  if (!e.target.checked) featSel = featSel.filter((x) => x !== id);
+  else if (featSel.length < 3) featSel.push(id);
+  else { $("#feat-error").textContent = "You can only feature 3. Unselect one first."; $("#feat-error").hidden = false; }
+  syncFeatured();
+});
+$("#feat-save").addEventListener("click", async () => {
+  if (featSel.length !== 3 && onSite().length >= 3) {
+    $("#feat-error").textContent = `Please choose 3 artworks (${featSel.length} chosen).`; $("#feat-error").hidden = false;
+    return;
+  }
+  if (await saveFeatured({ mode: "pick", ids: featSel })) $("#feat-modal").close();
+});
+$("#feat-choose").addEventListener("click", openFeatured);
+$("#feat-modal").addEventListener("close", renderFeatured); // cancelled: go back to the saved choice
+$("#feat-mode").addEventListener("change", (e) => {
+  if (e.target.value === "pick") openFeatured();
+  else saveFeatured({ mode: e.target.value });
+});
+
 let artQuery = "";
 let artSortable = null;
 const artMatches = (a) => !artQuery || artQuery.split(/\s+/).every((w) =>
@@ -150,7 +256,8 @@ function renderArts() {
   const svcName = (id) => services.find((s) => s.id === id)?.name;
   const shown = arts.filter(artMatches);
   const subHidden = (a) => subcats.some((s) => s.id === a.subcategory_id && s.hidden);
-  const featured = arts.filter((a) => a.show_in_gallery && !subHidden(a) && a.tone !== "light").slice(0, 3);
+  const featured = featuredNow();
+  renderFeatured();
   artSortable?.option("disabled", !!artQuery); // reorder only when looking at everything
   $("#ed-grid").innerHTML = (artQuery && !shown.length ? `<p class="muted">No artworks match “${esc(artQuery)}”.</p>` : "") +
     shown.map((a) => `
@@ -289,8 +396,8 @@ async function postAsOne(files) {
 }
 
 async function postFiles(fileList) {
-  const files = [...fileList].filter((f) => f.type.startsWith("image/"));
-  if (!files.length) return toast("Those aren't images.", true);
+  const files = usableImages(fileList);
+  if (!files.length) return;
   if (files.length > 1 && hasMulti) {
     const how = await askHow(files);
     if (!how) return;
@@ -395,6 +502,7 @@ function openArt(item, isNew = false) {
   $("#art-error").hidden = true;
   syncClientBox();
   artModal.showModal();
+  artSnap = artState();
   $("#f-title").select();
 }
 /* A picture's own details. Empty ("same as post") means general; anything set is individual. */
@@ -452,7 +560,7 @@ function renderPics() {
 const newPic = (file, description = "", o = ownDetails()) => ({ key: uid(), description, o, file, url: URL.createObjectURL(file) });
 const dropPic = (p) => p.url && URL.revokeObjectURL(p.url);
 $("#art-add").addEventListener("change", (e) => {
-  pics.push(...[...e.target.files].filter((f) => f.type.startsWith("image/")).map((f) => newPic(f)));
+  pics.push(...usableImages(e.target.files).map((f) => newPic(f)));
   e.target.value = "";
   renderPics();
 });
@@ -474,12 +582,17 @@ $("#art-pics").addEventListener("toggle", (e) => { // remember which details are
   const p = pics.find((x) => x.key === e.target.closest?.(".art-pic")?.dataset.key);
   if (p) p.open = e.target.open;
 }, true);
-$("#art-pics").addEventListener("click", (e) => {
+$("#art-pics").addEventListener("click", async (e) => {
   const i = pics.findIndex((p) => p.key === e.target.closest(".art-pic")?.dataset.key);
   if (i < 0) return;
   if (e.target.closest("[data-pic-cover]")) pics.unshift(...pics.splice(i, 1));
-  else if (e.target.closest("[data-pic-del]")) dropPic(pics.splice(i, 1)[0]);
-  else return;
+  else if (e.target.closest("[data-pic-del]")) {
+    const p = pics[i];
+    if (p.path && !await ask({ title: "Remove this picture from the post?", yes: "Remove", imgs: [picSrc(p)],
+      text: "It's deleted for good when you press Save. Until then you can still cancel." })) return;
+    pics = pics.filter((x) => x !== p);
+    dropPic(p);
+  } else return;
   renderPics();
 });
 function closeArt() {
@@ -487,6 +600,17 @@ function closeArt() {
   artModal.close();
   editingArt = null; pics = [];
 }
+/* unsaved changes: compare with how the window looked when it opened */
+let artSnap = "", svcSnap = "";
+const formState = (form, skip) => JSON.stringify($$("input:not([type=file]), select, textarea", form).filter((el) => !skip || !el.closest(skip)).map((el) => (el.type === "checkbox" ? el.checked : el.value)));
+const artState = () => formState($("#art-form"), "#art-pics") + JSON.stringify(pics.map((p) => [p.key, p.description, p.o]));
+const svcState = () => formState($("#svc-form"));
+const artDirty = () => artModal.open && artState() !== artSnap;
+const svcDirty = () => svcModal.open && svcState() !== svcSnap;
+const askDiscard = () => ask({ title: "Close without saving?", text: "Your changes in this window will be lost.", yes: "Discard changes", no: "Keep editing" });
+async function tryCloseArt() { if (!artDirty() || await askDiscard()) closeArt(); }
+async function tryCloseService() { if (!svcDirty() || await askDiscard()) closeService(); }
+
 const cardOpen = (e) => {
   const card = e.target.closest(".ed-card");
   if (card && (e.type === "click" || e.key === "Enter")) openArt(arts.find((a) => a.id === card.dataset.id));
@@ -494,10 +618,12 @@ const cardOpen = (e) => {
 $("#ed-grid").addEventListener("click", cardOpen);
 $("#ed-grid").addEventListener("keydown", cardOpen);
 
-$("#art-replace").addEventListener("change", (e) => {
-  const f = e.target.files[0];
+$("#art-replace").addEventListener("change", async (e) => {
+  const [f] = usableImages(e.target.files);
   e.target.value = "";
-  if (!f || !f.type.startsWith("image/")) return;
+  if (!f) return;
+  if (pics[0].path && !await ask({ title: pics.length > 1 ? "Replace the cover?" : "Replace this image?", yes: "Replace", imgs: [picSrc(pics[0])],
+    text: "The current picture is deleted for good when you press Save. Until then you can still cancel." })) return;
   dropPic(pics[0]);
   pics[0] = newPic(f, pics[0].description, pics[0].o);
   renderPics();
@@ -506,12 +632,23 @@ $("#art-replace").addEventListener("change", (e) => {
 $("#art-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = $("#art-save"), err = $("#art-error");
-  btn.disabled = true; btn.textContent = "Saving…"; err.hidden = true;
+  if (btn.disabled) return;
+  err.hidden = true;
   const isCommission = $("#f-cat").value === "commission";
+  const problem = (sel, msg) => { err.textContent = msg; err.hidden = false; $(sel).focus(); err.scrollIntoView({ block: "nearest" }); };
+  const yr = Number($("#f-year").value);
+  if (!$("#f-title").value.trim()) return problem("#f-title", "Please add a title.");
+  if (!Number.isInteger(yr) || yr < 1900 || yr > THIS_YEAR + 1) return problem("#f-year", `The year should be between 1900 and ${THIS_YEAR + 1}.`);
+  const noName = isCommission && $("#f-client-type").value === "named" && !$("#f-client-name").value.trim();
+  if (noName && !await ask({ title: "Save without a client name?", danger: false, yes: "Save anyway", no: "Add a name",
+    text: "“Client name” is selected but empty, so no client will be shown. You can also choose Anonymous or Rather not say." })) return $("#f-client-name").focus();
+  if (editingArt.show_in_gallery !== false && !$("#f-gallery").checked && !await ask({ title: "Hide from the Artwork page?", yes: "Hide it", no: "Keep it visible",
+    text: "Visitors won't find it in the gallery or on Home. Nothing is deleted, and it can still show as a service example.", imgs: [picSrc(pics[0])] })) return;
+  btn.disabled = true; btn.textContent = "Saving…";
   const serviceId = $("#f-service").value || null;
   const changes = {
-    title: $("#f-title").value.trim() || "Untitled",
-    year: Number($("#f-year").value) || null,
+    title: $("#f-title").value.trim(),
+    year: yr,
     category: $("#f-cat").value,
     description: $("#f-desc").value.trim(),
     client_type: isCommission ? $("#f-client-type").value : null,
@@ -554,14 +691,18 @@ $("#art-form").addEventListener("submit", async (e) => {
 });
 
 $("#art-delete").addEventListener("click", async () => {
-  if (!editingArt || !confirm(`Delete “${editingArt.title}”? This removes it from the site and can't be undone.`)) return;
-  const { error } = await sb.from("artworks").delete().eq("id", editingArt.id);
-  if (error) { $("#art-error").textContent = error.message; $("#art-error").hidden = false; return; }
-  photosIn(editingArt).forEach((p) => removeFile(p.path));
-  arts = arts.filter((a) => a.id !== editingArt.id);
+  const item = editingArt;
+  if (!item) return;
+  const n = photosIn(item).length, svc = services.find((s) => s.id === item.service_id);
+  if (!await ask({ title: `Delete “${item.title}”?`, yes: n > 1 ? `Delete all ${n} pictures` : "Delete post", forever: true, imgs: photosIn(item).map((p) => Rette.publicUrl(p.path)),
+    text: `${n > 1 ? `This whole album of ${n} pictures` : "This artwork"} will be removed from your site and storage.${svc ? ` It's also an example for ${svc.name}.` : ""} To only hide it, untick “Show on the Artwork page” instead.` })) return;
+  try { await deleteRow("artworks", item.id); }
+  catch (ex) { $("#art-error").textContent = ex.message; $("#art-error").hidden = false; return; }
+  photosIn(item).forEach((p) => removeFile(p.path));
+  arts = arts.filter((a) => a.id !== item.id);
   renderArts(); renderServices(); refreshSvcPhotos(); renderSubcats();
   closeArt();
-  toast("Deleted");
+  toast(`“${item.title}” was deleted`);
 });
 
 /* ---------------- sub-categories (e.g. "Minecraft OCs") ---------------- */
@@ -601,8 +742,9 @@ $("#subcat-cols").addEventListener("submit", async (e) => {
   const form = e.target.closest(".subcat-add");
   const input = $("input", form);
   const name = input.value.trim();
-  if (!name) return;
+  if (!name) return toast("Type a name first.", true);
   const cat = form.dataset.cat;
+  if (subcats.some((s) => s.category === cat && s.name.toLowerCase() === name.toLowerCase())) return toast(`${TAB_LABEL[cat]} already has a sub-category called “${name}”.`, true);
   const position = Math.max(0, ...subcats.filter((s) => s.category === cat).map((s) => s.position)) + 1;
   const { data, error } = await sb.from("subcategories").insert({ category: cat, name, position }).select().single();
   if (error) return fail(error);
@@ -627,6 +769,9 @@ $("#subcat-cols").addEventListener("click", async (e) => {
   const eye = e.target.closest("[data-toggle-sub]");
   if (eye) {
     const s = subcats.find((x) => x.id === eye.closest("li").dataset.id);
+    const inside = arts.filter((a) => a.subcategory_id === s.id || photosIn(a).some((p) => p.subcategory_id === s.id));
+    if (!s.hidden && inside.length && !await ask({ title: `Hide “${s.name}”?`, yes: "Hide it", imgs: inside.map((a) => Rette.publicUrl(a.image_path)),
+      text: `${inside.length} artwork${inside.length === 1 ? "" : "s"} in it will disappear from your site until you show it again. Nothing is deleted.` })) return;
     const { error } = await sb.from("subcategories").update({ hidden: !s.hidden }).eq("id", s.id);
     if (error) return fail(error, /hidden/.test(error.message) ? "Run the latest supabase-setup.sql first: " : "");
     s.hidden = !s.hidden;
@@ -637,9 +782,10 @@ $("#subcat-cols").addEventListener("click", async (e) => {
   if (!btn) return;
   const id = btn.closest("li").dataset.id;
   const s = subcats.find((x) => x.id === id);
-  if (!confirm(`Delete the sub-category “${s.name}”? Its artworks stay, they just won't be grouped under it.`)) return;
-  const { error } = await sb.from("subcategories").delete().eq("id", id);
-  if (error) return fail(error);
+  const used = arts.filter((a) => a.subcategory_id === id).length;
+  if (!await ask({ title: `Delete the sub-category “${s.name}”?`, yes: "Delete sub-category", forever: true,
+    text: `${used ? `Its ${used} artwork${used === 1 ? "" : "s"} stay on your site, just no longer grouped under it.` : "It has no artworks."}${s.hidden && used ? " Since it's hidden now, they will become visible." : ""}` })) return;
+  try { await deleteRow("subcategories", id); } catch (ex) { return fail(ex); }
   subcats = subcats.filter((x) => x.id !== id);
   arts = arts.map((a) => (a.subcategory_id === id ? { ...a, subcategory_id: null } : a));
   renderSubcats(); renderArts();
@@ -731,6 +877,7 @@ function openService(s) {
   $("#svc-uploads").innerHTML = "";
   refreshSvcPhotos();
   svcModal.showModal();
+  svcSnap = svcState();
   if (isNew) $("#s-name").focus();
 }
 function refreshSvcPhotos() {
@@ -757,6 +904,9 @@ $("#svc-photo-grid").addEventListener("click", async (e) => {
   const unlink = e.target.closest("[data-unlink]");
   if (unlink) {
     e.stopPropagation();
+    const art = arts.find((a) => a.id === unlink.dataset.unlink);
+    if (!await ask({ title: "Remove this photo from the service?", yes: "Remove", danger: false, imgs: [Rette.publicUrl(art.image_path)],
+      text: `“${art.title}” stays in your gallery. It just won't be an example for ${editingSvc.name} anymore.` })) return;
     const { data, error } = await sb.from("artworks").update({ service_id: null }).eq("id", unlink.dataset.unlink).select().single();
     if (error) return fail(error);
     arts = arts.map((a) => (a.id === data.id ? data : a));
@@ -777,7 +927,7 @@ async function savePhotoOrder() {
 }
 
 $("#svc-upload").addEventListener("change", async (e) => {
-  const files = [...e.target.files].filter((f) => f.type.startsWith("image/"));
+  const files = usableImages(e.target.files);
   e.target.value = "";
   const svcId = editingSvc?.id;
   if (!svcId) return;
@@ -794,10 +944,18 @@ $("#svc-upload").addEventListener("change", async (e) => {
 $("#svc-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = $("#svc-save"), err = $("#svc-error");
-  btn.disabled = true; btn.textContent = "Saving…"; err.hidden = true;
+  if (btn.disabled) return;
+  err.hidden = true;
   const priceRaw = $("#s-price").value;
+  const problem = (sel, msg) => { err.textContent = msg; err.hidden = false; $(sel).focus(); };
+  if (!$("#s-name").value.trim()) return problem("#s-name", "Please give the service a name.");
+  if (priceRaw !== "" && !(Number(priceRaw) >= 0)) return problem("#s-price", "The price can't be negative.");
+  if (priceRaw === "" && !await ask({ title: "Save without a price?", text: "Clients won't see any price for this service.", danger: false, yes: "Save anyway", no: "Add a price" })) return $("#s-price").focus();
+  if (editingSvc.id && editingSvc.status !== "closed" && $("#s-status").value === "closed" && !await ask({ title: `Close “${editingSvc.name}”?`, yes: "Close service", danger: false,
+    text: "Clients won't be able to send inquiries for it until you reopen it." })) return;
+  btn.disabled = true; btn.textContent = "Saving…";
   const fields = {
-    name: $("#s-name").value.trim() || "Untitled service",
+    name: $("#s-name").value.trim(),
     group_label: $("#s-group").value.trim(),
     status: $("#s-status").value,
     price_prefix: $("#s-prefix").value.trim(),
@@ -826,6 +984,7 @@ $("#svc-form").addEventListener("submit", async (e) => {
       $("#svc-modal-title").textContent = "Edit service";
       $("#svc-delete").hidden = false;
       refreshSvcPhotos();
+      svcSnap = svcState();
       toast("Service created. Now add some photos!");
     }
   } catch (ex) {
@@ -836,11 +995,15 @@ $("#svc-form").addEventListener("submit", async (e) => {
 });
 
 $("#svc-delete").addEventListener("click", async () => {
-  if (!editingSvc?.id || !confirm(`Delete the service “${editingSvc.name}”? Its photos stay in your gallery.`)) return;
-  const { error } = await sb.from("services").delete().eq("id", editingSvc.id);
-  if (error) { $("#svc-error").textContent = error.message; $("#svc-error").hidden = false; return; }
-  arts = arts.map((a) => (a.service_id === editingSvc.id ? { ...a, service_id: null } : a));
-  services = services.filter((s) => s.id !== editingSvc.id);
+  const svc = editingSvc;
+  if (!svc?.id) return;
+  const ex = photosOf(svc.id);
+  if (!await ask({ title: `Delete the service “${svc.name}”?`, yes: "Delete service", forever: true, imgs: ex.map((p) => Rette.publicUrl(p.image_path)),
+    text: `Its page, price and details will be removed from your site.${ex.length ? ` Its ${ex.length} example photo${ex.length === 1 ? " stays" : "s stay"} in your gallery.` : ""} To only pause it, set its status to Closed instead.` })) return;
+  try { await deleteRow("services", svc.id); }
+  catch (x) { $("#svc-error").textContent = x.message; $("#svc-error").hidden = false; return; }
+  arts = arts.map((a) => (a.service_id === svc.id ? { ...a, service_id: null } : a));
+  services = services.filter((s) => s.id !== svc.id);
   renderServices(); renderArts();
   closeService();
   toast("Service deleted");
@@ -928,13 +1091,13 @@ function sectionHtml(s = {}) {
     <input data-k="note" placeholder="Closing note (optional)" value="${esc(s.note || "")}" />
   </div>`;
 }
-$("#site-form").addEventListener("click", (e) => {
+$("#site-form").addEventListener("click", async (e) => {
   const addSec = e.target.closest("[data-add-section]");
   if (addSec) { addSec.insertAdjacentHTML("beforebegin", sectionHtml()); markDirty(); addSec.previousElementSibling.querySelector("input").focus(); return; }
   if (e.target.closest("[data-del-section]")) {
     const block = e.target.closest(".sec-block");
     const title = $("[data-k=title]", block).value || "this section";
-    if (confirm(`Remove “${title}”? (It's only gone for good after you press Save.)`)) { block.remove(); markDirty(); }
+    if (await ask({ title: `Remove “${title}”?`, text: "It leaves your Rules page when you press Save site text.", yes: "Remove" })) { block.remove(); markDirty(); }
     return;
   }
   const move = e.target.closest("[data-sec-move]");
@@ -944,11 +1107,15 @@ $("#site-form").addEventListener("click", (e) => {
     if (sib?.classList.contains("sec-block")) { move.dataset.secMove === "-1" ? sib.before(block) : sib.after(block); markDirty(); }
     return;
   }
-  if (e.target.closest("[data-del-row]")) { e.target.closest(".rep-row").remove(); markDirty(); }
+  if (e.target.closest("[data-del-row]")) {
+    const row = e.target.closest(".rep-row"), label = $$("input", row).map((x) => x.value.trim()).find(Boolean);
+    if (!label || await ask({ title: `Remove “${label}”?`, text: "It leaves your site when you press Save site text.", yes: "Remove" })) { row.remove(); markDirty(); }
+    return;
+  }
   const add = e.target.closest("[data-add-row]");
   if (add) { add.insertAdjacentHTML("beforebegin", rowHtml(colsOf(add.parentElement))); markDirty(); add.previousElementSibling.querySelector("input").focus(); }
 });
-const markDirty = () => ($("#site-status").textContent = "Unsaved changes");
+const markDirty = () => { $("#site-status").textContent = "Unsaved changes"; $("#site-status").classList.remove("is-wrong"); };
 $("#site-form").addEventListener("input", markDirty);
 
 function readSiteForm() {
@@ -976,18 +1143,46 @@ async function saveSite(value) {
   if (error) throw error;
   site = Rette.mergeSite(value);
 }
+/** Checks the site text, fixing links that only miss https://. Returns what's wrong, or "". */
+function checkSite(v) {
+  const isEmail = (x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x);
+  if (!v.profile.name) return "Your name can't be empty.";
+  if (!isEmail(v.contact.email || "")) return "Please enter a valid contact email. Inquiries are sent there.";
+  if (v.payment.paypal_email && !isEmail(v.payment.paypal_email)) return "The PayPal email doesn't look right.";
+  const link = (x) => { // "" if it can't be a web link
+    try { const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(x) ? x : `https://${x}`); return /^https?:$/.test(u.protocol) && u.hostname.includes(".") ? u.href : ""; } catch { return ""; }
+  };
+  for (const [list, what] of [[v.contact.socials, "Social media"], [v.contact.platforms, "Commission platforms"]]) {
+    for (const r of list || []) {
+      if (!r.name) return `${what}: one row has no name.`;
+      if (!r.url) return `${what}: “${r.name}” has no link.`;
+      if (!link(r.url)) return `${what}: the link for “${r.name}” doesn't look right.`;
+      if (!/^https?:/i.test(r.url)) r.url = link(r.url);
+    }
+  }
+  if (v.payment.support_url) {
+    if (!link(v.payment.support_url)) return "The Ko-fi link doesn't look right.";
+    if (!/^https?:/i.test(v.payment.support_url)) v.payment.support_url = link(v.payment.support_url);
+  }
+  return "";
+}
 $("#site-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = $("#site-save");
+  if (btn.disabled) return;
+  const draft = readSiteForm(), wrong = checkSite(draft);
+  if (wrong) { $("#site-status").textContent = wrong; $("#site-status").classList.add("is-wrong"); return toast(wrong, true); }
+  $("#site-status").classList.remove("is-wrong");
+  if (draft.contact.email !== site.contact.email && !await ask({ title: "Change where inquiries go?", yes: "Change email", danger: false,
+    text: `New inquiries will be sent to ${draft.contact.email}. They won't arrive until you click Activate in the email FormSubmit sends there.` })) return;
   btn.disabled = true; btn.textContent = "Saving…";
   try {
     await queueSave(async () => {
       const value = readSiteForm();
-      if (value.contact.email !== site.contact.email) {
-        toast("Heads up: inquiries to a new email need a one-time FormSubmit activation from that inbox.");
-      }
+      checkSite(value); // adds missing https://
       await saveSite(value);
     });
+    fillSiteForm();
     $("#site-status").textContent = "Saved ✓";
     toast("Site text saved");
   } catch (err) { fail(err, "Not saved: "); }
@@ -1025,9 +1220,12 @@ $("#qr-edit").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.ta
 $("#qr-edit").addEventListener("change", async (e) => {
   const i = +e.target.closest(".qr-row").dataset.i;
   if (e.target.matches("[data-qr-file]")) {
-    const f = e.target.files[0];
+    const [f] = usableImages(e.target.files, ["png", "jpeg", "webp"]);
+    e.target.value = "";
     if (!f) return;
-    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) return toast("Please use a PNG, JPG or WebP picture.", true);
+    const now = qrList()[i];
+    if (now?.image_path && !await ask({ title: `Replace the ${now.name || ""} QR?`, yes: "Replace", forever: true, imgs: [Rette.publicUrl(now.image_path)],
+      text: "People will see and pay the new QR right away, so check that it's the right account." })) return;
     const label = e.target.parentElement;
     label.firstChild.textContent = "Uploading… ";
     let path;
@@ -1052,7 +1250,8 @@ $("#qr-edit").addEventListener("click", async (e) => {
   if (!e.target.closest("[data-qr-del]")) return;
   const i = +e.target.closest(".qr-row").dataset.i;
   const q = qrList()[i];
-  if (!confirm(`Remove “${q.name || "this QR"}” from your support options?`)) return;
+  if (!await ask({ title: `Remove ${q.name ? `“${q.name}”` : "this QR"}?`, yes: "Remove", forever: !!q.image_path, imgs: q.image_path ? [Rette.publicUrl(q.image_path)] : [],
+    text: "Its button disappears from Support me right away." })) return;
   try {
     await updateSite((v) => v.payment.support_qr.splice(i, 1));
     removeFile(q.image_path);
@@ -1088,7 +1287,7 @@ function renderProofsEdit() {
   try { await updateSite((v) => { (v.proofs ??= {})[key] = val; }); toast("Saved"); } catch (err) { fail(err, "Not saved: "); }
 }));
 $("#proofs-file").addEventListener("change", async (e) => {
-  const files = [...e.target.files].filter((f) => f.type.startsWith("image/"));
+  const files = usableImages(e.target.files);
   e.target.value = "";
   for (const file of files) {
     const row = progressRow("#proofs-uploads", file.name);
@@ -1112,7 +1311,9 @@ $("#proofs-grid").addEventListener("change", async (e) => {
 $("#proofs-grid").addEventListener("click", async (e) => {
   if (!e.target.closest("[data-proof-del]")) return;
   const id = e.target.closest(".proof-edit").dataset.id;
-  if (!confirm("Delete this proof photo? This can't be undone.")) return;
+  const proof = proofs().find((p) => p.image_path === id);
+  if (!await ask({ title: "Delete this client proof?", yes: "Delete photo", forever: true, imgs: [Rette.publicUrl(id)],
+    text: proof?.caption ? `“${proof.caption}” will be removed from your Client proofs page.` : "It will be removed from your Client proofs page." })) return;
   try {
     await updateSite((v) => { v.proofs.items = v.proofs.items.filter((x) => x.image_path !== id); });
     removeFile(id);
@@ -1129,7 +1330,7 @@ async function saveProofOrder() {
 }
 
 $("#avatar-file").addEventListener("change", async (e) => {
-  const f = e.target.files[0];
+  const [f] = usableImages(e.target.files);
   e.target.value = "";
   if (!f) return;
   try {
@@ -1144,6 +1345,8 @@ $("#avatar-file").addEventListener("change", async (e) => {
   } catch (err) { fail(err); }
 });
 $("#avatar-reset").addEventListener("click", async () => {
+  if (!site.profile.avatar_path) return toast("You're already using the default picture.");
+  if (!await ask({ title: "Remove your profile picture?", text: "Your site goes back to the default picture.", yes: "Remove", forever: true, imgs: [Rette.publicUrl(site.profile.avatar_path)] })) return;
   try {
     const old = site.profile.avatar_path;
     const value = readSiteForm();
@@ -1157,18 +1360,22 @@ $("#avatar-reset").addEventListener("click", async () => {
 
 /* ---------------- dialogs + sign out ---------------- */
 $$("dialog").forEach((d) => {
-  const close = () => (d === artModal ? closeArt() : d === svcModal ? closeService() : d.close());
+  const close = () => (d === artModal ? tryCloseArt() : d === svcModal ? tryCloseService() : d.close());
   $$("[data-close]", d).forEach((b) => (b.onclick = close));
   d.addEventListener("click", (e) => { if (e.target === d) close(); });
   d.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
 });
 $("#sign-out").addEventListener("click", async () => {
+  if ($("#site-status").textContent === "Unsaved changes") {
+    if (!await ask({ title: "Sign out without saving?", text: "Your Site text has unsaved changes.", yes: "Sign out", no: "Stay" })) return;
+    $("#site-status").textContent = "";
+  }
   await sb.auth.signOut();
   Rette.closeGate();
   location.href = "index.html";
 });
 window.addEventListener("beforeunload", (e) => {
-  if ($("#site-status").textContent === "Unsaved changes") { e.preventDefault(); e.returnValue = ""; }
+  if ($("#site-status").textContent === "Unsaved changes" || artDirty() || svcDirty()) { e.preventDefault(); e.returnValue = ""; }
 });
 
 initGate();

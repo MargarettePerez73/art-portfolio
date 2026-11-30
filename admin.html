@@ -98,12 +98,28 @@
           <div><b>Your gallery is empty.</b><p class="muted">Copy the artworks that ship with the site into the editor.</p></div>
           <button class="btn btn-primary gloss" type="button" id="import-btn">Import starter artworks</button>
         </aside>
+        <section class="panel feat-panel">
+          <div class="feat-text">
+            <b>Featured on Home</b>
+            <span class="muted small" id="feat-hint"></span>
+          </div>
+          <div class="feat-thumbs" id="feat-thumbs"></div>
+          <div class="feat-controls">
+            <select id="feat-mode" aria-label="How featured artworks are chosen">
+              <option value="order">First 3 in my order</option>
+              <option value="pick">I choose them</option>
+              <option value="recent">Most recently posted</option>
+              <option value="daily">Random, new set every day</option>
+            </select>
+            <button class="btn btn-ghost gloss" type="button" id="feat-choose" hidden>Choose artworks</button>
+          </div>
+        </section>
         <details class="subcat-panel panel" id="subcat-panel">
           <summary><b>Sub-categories</b> <span class="muted small">Group artworks inside a tab, e.g. “Minecraft OCs”. They show as collapsible headings on the Artwork page.</span></summary>
           <div class="subcat-cols" id="subcat-cols"></div>
         </details>
         <div class="ed-toolbar">
-          <p class="muted small">Drag to reorder. This is the order on your site, and the <b>first 3 dull artworks</b> are featured on Home. Light ones always show at the bottom of each tab. Click a card to edit or delete it.</p>
+          <p class="muted small">Drag to reorder. This is the order on your site. Light ones always show at the bottom of each tab. Click a card to edit or delete it.</p>
           <div class="ed-view">
             <input type="search" class="ed-search" id="ed-search" placeholder="Search artworks…" aria-label="Search artworks" autocomplete="off" />
             <button class="filter gloss is-active" type="button" data-view="grid" aria-pressed="true">Grid</button>
@@ -392,6 +408,37 @@
     </div>
   </dialog>
 
+  <!-- ============ CHOOSE FEATURED ============ -->
+  <dialog class="modal ed-modal" id="feat-modal" aria-labelledby="feat-title">
+    <div class="inq-form">
+      <div class="modal-head">
+        <h2 id="feat-title">Featured on Home</h2>
+        <button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button>
+      </div>
+      <p class="muted small" id="feat-count"></p>
+      <div class="pick-grid" id="feat-grid"></div>
+      <p class="form-error" id="feat-error" role="alert" hidden></p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
+        <button class="btn btn-primary gloss" type="button" id="feat-save">Save</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ============ ARE YOU SURE? ============ -->
+  <dialog class="modal confirm-modal" id="confirm-modal" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <div class="inq-form">
+      <div class="confirm-imgs" id="confirm-imgs"></div>
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <p class="confirm-warn" id="confirm-warn" hidden>⚠ This can't be undone.</p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost gloss" type="button" id="confirm-no">Cancel</button>
+        <button class="btn gloss" type="button" id="confirm-yes"></button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- ============ PICK FROM GALLERY ============ -->
   <dialog class="modal ed-modal" id="pick-modal" aria-labelledby="pick-title">
     <div class="inq-form">
@@ -408,7 +455,7 @@
     </div>
   </dialog>
 
-  <div class="toast" id="toast" role="status" hidden></div>
+  <div class="toast" id="toast" role="status" popover="manual" hidden></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
