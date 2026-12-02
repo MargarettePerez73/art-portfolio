@@ -71,24 +71,6 @@
     for (const key of new Set([...Object.keys(base), ...Object.keys(dbValue || {})])) {
       out[key] = { ...(base[key] || {}), ...((dbValue || {})[key] || {}) };
     }
-    // Early payment wording that contradicted itself: if it's still saved word for word, show the new wording.
-    // Anything you've edited yourself is never touched.
-    const pay = out.payment, def = base.payment;
-    if (pay && def) {
-      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-      const oldIntros = ["I follow a 50/50 payment rule.",
-        "VGen commissions are paid 100% upfront. For commissions outside VGen, I follow a 50/50 rule."];
-      const oldTerms = [
-        ["All payments are processed through VGen.", "Double the price for each additional character.",
-          "The 50/50 payment rule is only for commissioners outside VGen.", "VGen commissions are 100% upfront."],
-        ["VGen commissions are paid through VGen, 100% upfront.",
-          "Commissions outside VGen are paid through the methods below, using the 50/50 rule.",
-          "Double the price for each additional character."],
-      ];
-      if (oldIntros.includes(pay.intro)) pay.intro = def.intro;
-      if (oldTerms.some((t) => same(pay.terms, t))) pay.terms = def.terms;
-      if (pay.support_text === "Enjoying my art? You can support me on Ko-fi. Every coffee helps me keep drawing!") pay.support_text = def.support_text;
-    }
     return out;
   }
 
@@ -103,16 +85,10 @@
     // pictures of the post, cover first; each can have its own description
     images: (r.photos?.length > 1 ? r.photos : [{ path: r.image_path }]).map((p) => ({ ...p, url: publicUrl(p.path), description: p.description || "" })),
   });
-  const fromStarterArtwork = (a, i) => ({
-    id: "starter-art-" + i, title: a.title, year: a.year, cat: a.cat, description: a.description || "",
-    url: encodeURI(a.src), service_id: null, service_position: 0, show_in_gallery: true, client_type: null, client_name: "",
-    subcategory_id: null, framing: null, has_background: false, tone: "dull", cta: "auto",
-  });
-
-  /** Loads artworks, services and site text. Falls back to the built-in content for any part that's empty. */
+  /** Loads artworks, services and site text. Site text falls back to the defaults in starter-content.js. */
   async function loadContent() {
     const sb = getSupabase();
-    let artworks = [], services = [], subcategories = [], site = null, source = { artworks: "starter", services: "starter", site: "starter" };
+    let artworks = [], services = [], subcategories = [], site = null;
     if (sb) {
       const [a, s, c, sub] = await Promise.all([
         sb.from("artworks").select("*").order("position", { ascending: true }),
@@ -120,27 +96,16 @@
         sb.from("site_content").select("value").eq("key", "site").maybeSingle(),
         sb.from("subcategories").select("*").order("position", { ascending: true }),
       ]);
-      if (!a.error && a.data.length) { artworks = a.data.map(fromDbArtwork); source.artworks = "db"; }
-      if (!s.error && s.data.length) { services = s.data.map((r) => ({ ...r, includes: r.includes || [] })); source.services = "db"; }
-      if (!c.error && c.data) { site = c.data.value; source.site = "db"; }
+      if (!a.error) artworks = a.data.map(fromDbArtwork);
+      if (!s.error) services = s.data.map((r) => ({ ...r, includes: r.includes || [] }));
+      if (!c.error && c.data) site = c.data.value;
       if (!sub.error) subcategories = sub.data;
       [a, s, c, sub].forEach((r) => r.error && console.warn("Supabase:", r.error.message));
-    }
-    if (source.artworks === "starter") artworks = (window.STARTER_ARTWORKS || []).map(fromStarterArtwork);
-    if (source.services === "starter") {
-      services = (window.STARTER_SERVICES || []).map((s, i) => {
-        const id = "starter-svc-" + i;
-        (s.samples || []).forEach((title, j) => {
-          const art = artworks.find((x) => x.title === title && !x.service_id);
-          if (art) { art.service_id = id; art.service_position = j; }
-        });
-        return { ...s, id, position: i };
-      });
     }
     services.forEach((s) => {
       s.photos = artworks.filter((a) => a.service_id === s.id).sort((x, y) => x.service_position - y.service_position);
     });
-    return { artworks, services, subcategories, site: mergeSite(site), source };
+    return { artworks, services, subcategories, site: mergeSite(site) };
   }
 
   /**

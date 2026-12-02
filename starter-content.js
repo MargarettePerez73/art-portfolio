@@ -1,52 +1,7 @@
 /* =========================================================
-   Built-in content. The site shows this until the matching
-   part of your Supabase database has content; the editor's
-   "Import" buttons copy it into Supabase. After that, edit
-   everything from the editor instead of this file.
+   Default site text. Anything you haven't changed in the editor
+   uses these words. Artworks and services live in Supabase.
    ========================================================= */
-
-/* cat: fanart | oc | commission */
-window.STARTER_ARTWORKS = [
-  { src: "CommissionFullBodyDull.png",               title: "Night Serenade", year: 2026, cat: "commission", description: "" },
-  { src: "RushCommish.png",                          title: "Stained Glass",  year: 2026, cat: "commission", description: "" },
-  { src: "Untitled190_20260901105928.png",           title: "The Detective",  year: 2026, cat: "fanart",     description: "" },
-  { src: "Final Piece.png",                          title: "Last Call",      year: 2026, cat: "oc",         description: "" },
-  { src: "Untitled187_20260831195054.png",           title: "Bassline",       year: 2026, cat: "fanart",     description: "" },
-  { src: "354fdcb2-51b3-4b83-81a8-797cc9e125d1.png", title: "Maroon Suit",    year: 2026, cat: "oc",         description: "" },
-  { src: "Untitled157_20260208232455.png",           title: "On Air",         year: 2026, cat: "fanart",     description: "" },
-  { src: "FB_IMG_1785983068448.jpg",                 title: "After School",   year: 2026, cat: "oc",         description: "" },
-  { src: "Char3.png",                                title: "Half Smile",     year: 2026, cat: "oc",         description: "" },
-  { src: "Untitled187_20260831102420.png",           title: "Woods",          year: 2026, cat: "fanart",     description: "" },
-  { src: "ch1.png",                                  title: "Lee",            year: 2026, cat: "oc",         description: "" },
-  { src: "ch4.png",                                  title: "Top Hat",        year: 2026, cat: "oc",         description: "" },
-  { src: "ch2.png",                                  title: "Sweater Vest",   year: 2026, cat: "oc",         description: "" },
-  { src: "ch3.png",                                  title: "Smug",           year: 2026, cat: "oc",         description: "" },
-];
-
-/* Rates copied from vgen.co/rettesu. `samples` = artwork titles used as this service's photos. */
-window.STARTER_SERVICES = [
-  {
-    name: "Dull Surprise Art", group_label: "Surprise! / Skeb", status: "open", price: 10, price_prefix: "from", currency: "$",
-    includes: ["Flat colors, bust-up", "1000 × 1000 px", "Finished within the day (24h guarantee after acceptance)", "+1 character doubles the price & hours"],
-    notes: "Rushed surprise commission: no updates, no sketch approval and no revisions. Please provide a reference of your character.",
-    no_revisions: true, samples: ["Stained Glass"],
-  },
-  {
-    name: "Dull Headshot / Bust-up", group_label: "Dull Colored", status: "waitlist", price: 5, price_prefix: "from", currency: "$",
-    includes: ["Flat colors with dull coloring", "Starts at 1000 px", "Sketch preview for approval before rendering", "+1 character doubles the price"],
-    notes: "Provide references, poses or mood descriptions.", no_revisions: false, samples: ["Half Smile", "Last Call"],
-  },
-  {
-    name: "Dull Half Body", group_label: "Dull Colored", status: "waitlist", price: 10, price_prefix: "from", currency: "$",
-    includes: ["Flat colors with dull coloring", "Starts at 1200 px", "Sketch preview for approval before rendering", "+1 character doubles the price", "Rush delivery if my schedule allows"],
-    notes: "Provide references, poses or mood descriptions.", no_revisions: false, samples: ["Maroon Suit"],
-  },
-  {
-    name: "Dull Full Body", group_label: "Dull Colored", status: "waitlist", price: 15, price_prefix: "from", currency: "$",
-    includes: ["Flat colors with dull coloring", "Starts at 1500 px", "Sketch preview for approval before rendering", "+1 character doubles the price"],
-    notes: "Provide references, poses or mood descriptions.", no_revisions: false, samples: ["Night Serenade", "After School"],
-  },
-];
 
 window.STARTER_SITE = {
   /* Home pictures. mode: order (first in your gallery order) | pick | recent | daily */
@@ -119,13 +74,6 @@ window.STARTER_SITE = {
         { text: "Pay in full", pay: true },
         { text: "You get the final artwork", pay: false },
       ] },
-    ],
-    /* older step list, no longer shown (the process cards replace it) */
-    steps_title: "50/50 rule (outside VGen only)",
-    steps: [
-      "After I finish the sketch, I send it to you and you send half of the payment.",
-      "Once the artwork is fully finished, you send the remaining half.",
-      "I then send the final output.",
     ],
     method_groups: [
       { label: "Local commissioners / clients", methods: "MariBank, GCash" },

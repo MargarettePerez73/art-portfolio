@@ -1476,6 +1476,7 @@
     site.payment.method_groups = (site.payment.method_groups || []).filter((g) => g.label || g.methods);
     (site.payment.flows || []).forEach((f) => (f.steps = (f.steps || []).filter((s) => s.text?.trim())));
     site.payment.flows = (site.payment.flows || []).filter((f) => f.title || f.steps.length);
+    delete site.payment.steps; delete site.payment.steps_title; // replaced by the process cards
   }
   function filesIn(st) {
     const out = new Set();
@@ -1643,7 +1644,7 @@
   }
   async function openUsage() {
     const ref = (cfg.SUPABASE_URL.match(/https:\/\/([^.]+)\./) || [])[1];
-    $("#usage-dash").href = `https://supabase.com/dashboard/project/${ref}/usage`;
+    $("#usage-dash").href = `https://supabase.com/dashboard/org/_/usage?projectRef=${ref}`; // usage lives on the organization page ("_" = your organization)
     $("#usage-body").innerHTML = `<p class="muted">Checking…</p>`;
     $("#usage-modal").showModal();
     try {

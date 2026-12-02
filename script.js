@@ -165,10 +165,6 @@ function renderSite() {
     el.dataset.def ??= el.textContent.trim();
     el.textContent = site.texts?.[el.dataset.t] || el.dataset.def;
   });
-  if (site.profile.avatar_path) {
-    const url = Rette.publicUrl(site.profile.avatar_path);
-    $$("[data-avatar]").forEach((img) => (img.src = url));
-  }
   document.title = `Art of ${site.profile.name}`;
 
   $("#stats").innerHTML = kept(site.profile.stats, (s) => s.value)
