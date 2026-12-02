@@ -50,6 +50,7 @@
       <button class="btn btn-primary gloss" type="button" id="ed-save" disabled>Save page</button>
     </span>
     <span class="ed-bar-links">
+      <button type="button" id="ed-usage" title="How much of your free Supabase space is used">Space used</button>
       <button type="button" id="ed-exit" title="Close the editor (you stay signed in)">Exit</button>
       <button type="button" id="ed-signout" title="Close the editor and sign out">Sign out</button>
     </span>
@@ -255,6 +256,18 @@
       <div class="modal-actions">
         <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
         <button class="btn btn-primary gloss" type="button" id="pick-add">Add selected</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="modal usage-modal" id="usage-modal" aria-labelledby="usage-title">
+    <div class="inq-form">
+      <div class="modal-head"><h2 id="usage-title">Space used</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
+      <p class="muted small">Your free Supabase plan. Checked just now.</p>
+      <div id="usage-body"></div>
+      <div class="modal-actions">
+        <a class="btn btn-ghost gloss" id="usage-dash" target="_blank" rel="noopener">Open Supabase usage ↗</a>
+        <button class="btn btn-primary gloss" type="button" data-close>Done</button>
       </div>
     </div>
   </dialog>
@@ -1605,8 +1618,52 @@
     if (E && !leaving && (changeCount() || saving)) { e.preventDefault(); e.returnValue = ""; }
   });
 
+  /* =========================================================
+     SPACE USED (free plan: 1 GB for pictures, 500 MB database, 5 GB bandwidth a month)
+     ========================================================= */
+  const LIMITS = { storage: 1024 ** 3, db: 500 * 1024 ** 2 };
+  const size = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(2)} GB` : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+  function meter(label, used, limit, note) {
+    const pct = Math.min(100, (used / limit) * 100);
+    const level = pct >= 90 ? "is-full" : pct >= 70 ? "is-high" : "";
+    return `<div class="usage-row ${level}">
+      <div class="usage-top"><b>${label}</b><span>${size(used)} of ${size(limit)} · ${pct < 1 ? pct.toFixed(1) : Math.round(pct)}%</span></div>
+      <div class="usage-bar"><i style="width:${Math.max(pct, .8)}%"></i></div>
+      <p class="muted small">${note}</p></div>`;
+  }
+  /** Pictures in storage, counted file by file (works without any setup). */
+  async function storageBytes() {
+    let bytes = 0, files = 0;
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await sb.storage.from(cfg.BUCKET).list("", { limit: 1000, offset });
+      if (error) throw error;
+      data.forEach((o) => { bytes += o.metadata?.size || 0; files += o.metadata ? 1 : 0; });
+      if (data.length < 1000) return { bytes, files };
+    }
+  }
+  async function openUsage() {
+    const ref = (cfg.SUPABASE_URL.match(/https:\/\/([^.]+)\./) || [])[1];
+    $("#usage-dash").href = `https://supabase.com/dashboard/project/${ref}/usage`;
+    $("#usage-body").innerHTML = `<p class="muted">Checking…</p>`;
+    $("#usage-modal").showModal();
+    try {
+      const [st, db] = await Promise.all([storageBytes(), sb.rpc("site_usage")]);
+      const waiting = [...new Set((JSON.stringify(E).match(/new\/[0-9a-f-]{36}/g) || []))].reduce((n, k) => n + (pending.get(k)?.file.size || 0), 0);
+      $("#usage-body").innerHTML =
+        meter("Pictures", st.bytes, LIMITS.storage, `${plural(st.files, "file")} in storage.${waiting ? ` About ${size(waiting)} more is waiting for Save page (uploads are made smaller first).` : ""}`) +
+        (db.error ? `<div class="usage-row"><div class="usage-top"><b>Database</b><span>not set up yet</span></div>
+            <p class="muted small">To see this one too, run the short <b>site_usage</b> SQL in Supabase → SQL Editor once.</p></div>`
+          : meter("Database", db.data.db_bytes, LIMITS.db, "Your text, artwork details and settings. Supabase's own system tables are counted too, so it never starts at zero.")) +
+        `<div class="usage-row"><div class="usage-top"><b>Bandwidth</b><span>5 GB a month</span></div>
+          <p class="muted small">How much visitors download when they look at your pictures. Supabase only shows this in its dashboard.</p></div>`;
+    } catch (err) {
+      $("#usage-body").innerHTML = `<p class="form-error">Couldn't check: ${esc(err.message || "unknown error")}</p>`;
+    }
+  }
+  $("#ed-usage").addEventListener("click", openUsage);
+
   /* ---------------- closing the editor's windows ---------------- */
-  [artModal, svcModal, $("#how-modal"), $("#feat-modal"), $("#subs-modal"), $("#item-modal"), $("#pick-modal")].forEach((d) => {
+  [artModal, svcModal, $("#how-modal"), $("#feat-modal"), $("#subs-modal"), $("#item-modal"), $("#pick-modal"), $("#usage-modal")].forEach((d) => {
     const close = () => (d === artModal ? tryCloseArt() : d === svcModal ? tryCloseService() : d.close());
     $$("[data-close]", d).forEach((b) => (b.onclick = close));
     d.addEventListener("click", (e) => { if (e.target === d) close(); });

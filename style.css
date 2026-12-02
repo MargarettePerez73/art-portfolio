@@ -1423,3 +1423,74 @@ html[data-theme="light"] .kofi-btn:hover { box-shadow: inset 0 1px 0 rgba(255, 2
 
 /* footer fish faces right */
 .footer .sign .sign-fish img { rotate: 90deg; }
+
+/* =========================================================
+   v15: artwork hover fades + readable colors in light mode
+   ========================================================= */
+/* hovering an artwork: a deeper fade behind its title, dark in dark mode... */
+.art figcaption {
+  padding-top: 4.6rem;
+  background: linear-gradient(180deg, transparent, rgba(8, 8, 9, .5) 35%, rgba(8, 8, 9, .94));
+  color: #e9e2d8;
+}
+
+/* ...and a soft cream fade with dark text in light mode */
+html[data-theme="light"] .art figcaption {
+  background: linear-gradient(180deg, rgba(247, 242, 235, 0), rgba(247, 242, 235, .18) 18%, rgba(247, 242, 235, .5) 40%, rgba(247, 242, 235, .82) 65%, rgba(247, 242, 235, .97));
+  color: #2b2522;
+}
+html[data-theme="light"] .art figcaption small { color: #6b625a; }
+html[data-theme="light"] .art figcaption .hit { color: #7d5d17; }
+html[data-theme="light"] .tag { background: rgba(43, 37, 34, .08); }
+html[data-theme="light"] .tag.fanart { color: #3c6690; }
+html[data-theme="light"] .tag.oc { color: #84447f; }
+html[data-theme="light"] .tag.commission { color: #7d5d17; }
+
+/* light mode: colors made for a dark background, darkened so they read well */
+html[data-theme="light"] .yes span, html[data-theme="light"] h3.yes { color: #4e6b22; }
+html[data-theme="light"] .cando-col.yes .panel-title span:not([data-t]),
+html[data-theme="light"] .term.yes .term-title span:not([data-f]) { background: rgba(78, 107, 34, .12); color: #4e6b22; }
+html[data-theme="light"] .cando-col.yes li::marker, html[data-theme="light"] .term.yes ul li::marker { color: #6a8a35; }
+html[data-theme="light"] .no span, html[data-theme="light"] h3.no { color: #a13f37; }
+html[data-theme="light"] .cando-col.no .panel-title span:not([data-t]),
+html[data-theme="light"] .term.no .term-title span:not([data-f]) { background: rgba(161, 63, 55, .12); color: #a13f37; }
+html[data-theme="light"] .maybe span, html[data-theme="light"] h3.maybe { color: #7a5f3a; }
+html[data-theme="light"] .badge.closed { color: #a13f37; border-color: rgba(161, 63, 55, .4); }
+html[data-theme="light"] .form-error { color: #a13f37; }
+
+/* =========================================================
+   v16: Gmail card + "Like what you see?" banner in a rose palette
+   ========================================================= */
+.mail-big, .cta-banner {
+  border: 1px solid rgba(201, 133, 125, .28);
+  background:
+    radial-gradient(620px 240px at 0% 0%, rgba(176, 90, 82, .30), transparent 70%),
+    linear-gradient(135deg, #231718, #1a1516 55%, #151416);
+  box-shadow: inset 4px 0 0 #9a514b, 0 10px 30px rgba(0, 0, 0, .3);
+}
+.mail-big:hover, .cta-banner:hover {
+  border-color: rgba(220, 150, 140, .5);
+  box-shadow: inset 4px 0 0 #c27a72, 0 22px 46px rgba(0, 0, 0, .45);
+}
+.mail-big .muted { color: #c9958e; letter-spacing: .14em; text-transform: uppercase; font-weight: 700; font-size: .72rem; }
+.mail-big .p-go { color: #e0a39b; }
+.cta-banner h2 { color: var(--bone); }
+.cta-banner p { color: #b8a6a1; }
+
+html[data-theme="light"] .mail-big,
+html[data-theme="light"] .cta-banner {
+  border-color: #e6cbc5;
+  background:
+    radial-gradient(620px 240px at 0% 0%, rgba(226, 178, 171, .45), transparent 70%),
+    linear-gradient(135deg, #fcf6f3, #f7ebe7 60%, #f5ece6);
+  box-shadow: inset 4px 0 0 #dcaaa4, 0 2px 6px rgba(120, 70, 65, .06), 0 10px 26px rgba(120, 70, 65, .08);
+}
+html[data-theme="light"] .mail-big:hover,
+html[data-theme="light"] .cta-banner:hover {
+  border-color: #d6a8a1;
+  box-shadow: inset 4px 0 0 #cf938c, 0 4px 10px rgba(120, 70, 65, .08), 0 18px 36px rgba(120, 70, 65, .14);
+}
+html[data-theme="light"] .mail-big b, html[data-theme="light"] .cta-banner h2 { color: #3a2a28; }
+html[data-theme="light"] .mail-big .muted { color: #9b6a64; }
+html[data-theme="light"] .mail-big .p-go { color: #a6524b; }
+html[data-theme="light"] .cta-banner p { color: #7a5f5a; }
