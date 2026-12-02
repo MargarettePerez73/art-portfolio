@@ -184,16 +184,16 @@ function applyAvatar() {
    ARTWORKS
    ========================================================= */
 /* ---------------- featured on Home ---------------- */
-const onSite = () => arts.filter((a) => a.show_in_gallery && !subcats.some((s) => s.id === a.subcategory_id && s.hidden));
+const onSite = () => Rette.byYear(arts).filter((a) => a.show_in_gallery && !subcats.some((s) => s.id === a.subcategory_id && s.hidden));
 const featuredNow = () => Rette.pickFeatured(onSite(), site.featured);
 function renderFeatured() {
   const mode = site.featured?.mode || "order";
   $("#feat-mode").value = mode;
   $("#feat-choose").hidden = mode !== "pick";
   $("#feat-hint").textContent = {
-    order: "The first 3 dull artworks in your gallery order.",
+    order: "The first 3 dull artworks on your Artwork page (newest year first). In light mode, light ones first.",
     pick: "The artworks you chose, in the order you chose them.",
-    recent: "The 3 newest posts. Dull ones come before light ones.",
+    recent: "The 3 newest posts. Dull ones come first (light ones in light mode).",
     daily: "3 random artworks, the same for everyone, changing at midnight (Philippine time). These are today's.",
   }[mode];
   $("#feat-thumbs").innerHTML = featuredNow().map((a) => `<img src="${Rette.publicUrl(a.image_path)}" alt="${esc(a.title)}" title="${esc(a.title)}" />`).join("") || `<span class="muted small">No visible artworks yet.</span>`;
@@ -254,7 +254,7 @@ const artMatches = (a) => !artQuery || artQuery.split(/\s+/).every((w) =>
 
 function renderArts() {
   const svcName = (id) => services.find((s) => s.id === id)?.name;
-  const shown = arts.filter(artMatches);
+  const shown = Rette.byYear(arts).filter(artMatches);
   const subHidden = (a) => subcats.some((s) => s.id === a.subcategory_id && s.hidden);
   const featured = featuredNow();
   renderFeatured();

@@ -114,9 +114,8 @@ function renderSite() {
   if (site.profile.avatar_path) {
     const url = Rette.publicUrl(site.profile.avatar_path);
     $$("[data-avatar]").forEach((img) => (img.src = url));
-    $("#favicon").href = url;
   }
-  document.title = `${site.profile.name} Portfolio`;
+  document.title = `Art of ${site.profile.name}`;
 
   $("#stats").innerHTML = (site.profile.stats || []).filter((s) => s.value)
     .map((s) => `<div><dt>${esc(s.value)}</dt><dd>${esc(s.label)}</dd></div>`).join("");
@@ -231,24 +230,9 @@ function openQr(q) {
 }
 $("#qr-close").onclick = () => $("#qr-modal").close();
 $("#qr-modal").addEventListener("click", (e) => { if (e.target === $("#qr-modal")) $("#qr-modal").close(); });
-$("#qr-download").addEventListener("click", async () => {
-  const url = Rette.publicUrl(currentQr.image_path);
+$("#qr-download").addEventListener("click", () => {
   const name = `${DATA.site.profile.name}-${currentQr.name}-QR.${currentQr.image_path.split(".").pop()}`.replace(/\s+/g, "-");
-  const btn = $("#qr-download");
-  btn.disabled = true; btn.textContent = "Downloading…";
-  const a = document.createElement("a");
-  try { // save as a file instead of opening the picture
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(res.status);
-    a.href = URL.createObjectURL(await res.blob());
-    a.download = name;
-  } catch {
-    a.href = `${url}?download=${encodeURIComponent(name)}`;
-    a.target = "_blank"; a.rel = "noopener";
-  }
-  document.body.append(a); a.click(); a.remove();
-  if (a.href.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  btn.disabled = false; btn.textContent = "Download QR";
+  saveFile(Rette.publicUrl(currentQr.image_path), name, $("#qr-download"));
 });
 
 /* ---------- client proofs (own page, opened from Home and Commission) ---------- */
@@ -451,6 +435,51 @@ window.addEventListener("pageshow", () => {
   if (b) { b.disabled = false; b.textContent = "Send inquiry"; }
 });
 
+/* ---------------- light / dark mode ---------------- */
+const toneOf = (a) => (a.tone === "light" ? "light" : "dull");
+const isLight = () => document.documentElement.dataset.theme === "light";
+const firstTone = () => (isLight() ? "light" : "dull"); // which artworks lead the gallery
+function syncThemeBtn() {
+  const label = isLight() ? "Switch to dark mode" : "Switch to light mode";
+  $("#theme-btn").setAttribute("aria-label", label);
+  $("#theme-btn").title = label;
+}
+$("#theme-btn").addEventListener("click", () => {
+  const light = !isLight();
+  if (light) document.documentElement.dataset.theme = "light"; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem("rette-theme", light ? "light" : "dark"); } catch { /* private mode */ }
+  syncThemeBtn();
+  if (DATA.artworks.length) renderGallery(); // reorders the gallery, Home pictures and commissioned works
+});
+syncThemeBtn();
+
+/* ---------------- downloads ---------------- */
+/** Saves a picture as a file. Falls back to the storage server's own download link. */
+async function saveFile(url, name, btn) {
+  const label = btn?.innerHTML;
+  if (btn) { btn.disabled = true; btn.lastElementChild ? (btn.lastElementChild.textContent = "Downloading…") : null; }
+  const a = document.createElement("a");
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(res.status);
+    a.href = URL.createObjectURL(await res.blob());
+    a.download = name;
+  } catch {
+    a.href = `${url}${url.includes("?") ? "&" : "?"}download=${encodeURIComponent(name)}`;
+    a.target = "_blank"; a.rel = "noopener";
+  }
+  document.body.append(a); a.click(); a.remove();
+  if (a.href.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  if (btn) { btn.disabled = false; btn.innerHTML = label; }
+}
+/** File name for the picture showing in the viewer, e.g. Art-of-Rette_Night-Serenade_2.webp */
+function currentFileName() {
+  const a = lbList[lbIndex], pics = imagesOf(a);
+  const ext = (pics[lbPic].url.split("?")[0].match(/\.(\w{3,4})$/) || [, "png"])[1];
+  const clean = (s) => String(s).replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+  return `${clean(`Art of ${DATA.site.profile.name}`)}_${clean(a.title) || "artwork"}${pics.length > 1 ? `_${lbPic + 1}` : ""}.${ext}`;
+}
+
 /* ---------------- render: gallery ---------------- */
 const COMM_PREVIEW = 8;                      // commissions shown on the Commission page before "See more"
 const TAB_LABEL = { commission: "Commission", fanart: "Fanart", oc: "OCs" };
@@ -464,7 +493,7 @@ const passesRefine = (p) => (!refine.framing.size || refine.framing.has(p.framin
   && (!refine.subs.size || refine.subs.has(p.subcategory_id));
 
 /* search: every word must appear in the post's details or in one picture's details */
-const postText = (a) => [a.title, a.description, a.year, a.tone === "light" ? "light" : "dull",
+const postText = (a) => [a.title, a.description, a.year, toneOf(a),
   DATA.services.find((s) => s.id === a.service_id)?.name].filter(Boolean).join(" ").toLowerCase();
 const picText = (p) => [CAT_LABEL[p.cat], TAB_LABEL[p.cat], subName(p.subcategory_id), FRAMING_LABEL[p.framing],
   p.has_background ? "background" : "", p.cat === "commission" && p.client_type === "named" ? p.client_name : ""].filter(Boolean).join(" ").toLowerCase();
@@ -533,21 +562,26 @@ function renderGallery() {
   const visible = entriesFor(arts, galleryFilter);
   const subOf = (x) => x.a.pics[x.j].subcategory_id;
 
-  // light-colored artworks always sit in their own section at the very bottom, in every tab
-  const dull = visible.filter((x) => x.a.tone !== "light");
-  const light = visible.filter((x) => x.a.tone === "light");
+  // dark mode: dull artworks first, light ones in their own section at the bottom. Light mode: the other way round.
+  // If a tab has none of the leading tone, everything simply shows as usual, without a tone heading.
+  const first = firstTone();
+  let top = visible.filter((x) => toneOf(x.a) === first);
+  let bottom = visible.filter((x) => toneOf(x.a) !== first);
+  if (!top.length) [top, bottom] = [bottom, []];
+  const toneLabel = first === "dull" ? "Light colored" : "Dull colored";
 
   // inside a category tab, group by sub-category under headings
-  let groups = [{ title: null, items: dull }];
-  if (galleryFilter !== "all") {
+  const bySub = (items, prefix) => {
+    if (galleryFilter === "all") return [{ title: prefix, items }];
     const subs = visibleSubs(galleryFilter);
-    groups = subs.map((s) => ({ title: s.name, items: dull.filter((x) => subOf(x) === s.id) }));
-    const rest = dull.filter((x) => !subs.some((s) => s.id === subOf(x)));
-    const hasNamed = groups.some((g) => g.items.length);
-    groups.push({ title: hasNamed ? `More ${TAB_LABEL[galleryFilter]}` : null, items: rest });
-  }
-  groups.push({ title: "Light colored", key: "__light", light: true, items: light });
-  groups = groups.filter((g) => g.items.length);
+    const out = subs.map((s) => ({ title: prefix ? `${prefix} · ${s.name}` : s.name, items: items.filter((x) => subOf(x) === s.id) }));
+    const rest = items.filter((x) => !subs.some((s) => s.id === subOf(x)));
+    const named = out.some((g) => g.items.length);
+    out.push({ title: prefix ? (named ? `${prefix} · more` : prefix) : named ? `More ${TAB_LABEL[galleryFilter]}` : null, items: rest });
+    return out.filter((g) => g.items.length);
+  };
+  const lower = bySub(bottom, toneLabel).map((g, i) => ({ ...g, key: `__${first}|${g.title}`, bottom: i === 0 }));
+  let groups = [...bySub(top, null), ...lower].filter((g) => g.items.length);
   const flat = groups.flatMap((g) => g.items); // viewer follows on-screen order
   const tagOf = (p) => (galleryFilter === "all" ? CAT_LABEL[p.cat] : FRAMING_LABEL[p.framing]);
   let i = 0;
@@ -555,7 +589,7 @@ function renderGallery() {
     const key = `${galleryFilter}|${g.key || g.title}`;
     const shut = g.title && collapsedGroups.has(key);
     return `
-    <section class="art-group ${shut ? "is-collapsed" : ""} ${g.light ? "is-light" : ""}">
+    <section class="art-group ${shut ? "is-collapsed" : ""} ${g.bottom ? "is-light" : ""}">
       ${g.title ? `<h2 class="sub-heading"><button type="button" class="sub-toggle" data-group="${esc(key)}" aria-expanded="${!shut}">
         <span class="sub-name">${esc(g.title)}</span><span class="sub-line"></span><small>${g.items.length}</small>
         <span class="sub-chev" aria-hidden="true"><svg viewBox="0 0 12 8" width="12" height="8"><path d="M1 1.5l5 5 5-5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
@@ -585,7 +619,7 @@ function renderGallery() {
   $("#art-search-count").textContent = `${flat.length} result${flat.length === 1 ? "" : "s"}`;
   renderRefineSubs();
 
-  const picks = Rette.pickFeatured(arts, DATA.site.featured);
+  const picks = Rette.pickFeatured(arts, DATA.site.featured, firstTone());
   $$("#hero-stack img").forEach((img, j) => { if (picks[j]) img.src = picks[j].url; });
   renderCommissionWorks();
 }
@@ -593,7 +627,7 @@ function renderGallery() {
 /* commissioned works on the Commission page */
 function renderCommissionWorks() {
   const all = entriesFor(galleryArts(), "commission", false);
-  const list = [...all.filter((x) => x.a.tone !== "light"), ...all.filter((x) => x.a.tone === "light")]; // dull first
+  const list = [...all.filter((x) => toneOf(x.a) === firstTone()), ...all.filter((x) => toneOf(x.a) !== firstTone())];
   $("#comm-works-wrap").hidden = !list.length;
   $("#comm-works").innerHTML = list.slice(0, COMM_PREVIEW).map((x, j) => artFigure(x, j, (p) => FRAMING_LABEL[p.framing])).join("");
   wireGallery($("#comm-works"), listOf(list));
@@ -779,6 +813,8 @@ async function openZoom() {
   zImg.style.visibility = "";
 }
 $("#lb-full").onclick = openZoom;
+$("#lb-dl").onclick = () => saveFile($("#lb-img").src, currentFileName(), $("#lb-dl"));
+$("#zoom-dl").onclick = () => saveFile($("#lb-img").src, currentFileName());
 $("#lb-img").onclick = openZoom;
 $("#zoom-close").onclick = () => zoom.close();
 zoom.addEventListener("close", () => zImg.removeAttribute("src"));
@@ -861,6 +897,7 @@ Rette.listenForSecret(() => Rette.openGate());
 
 (async () => {
   DATA = await Rette.loadContent();
+  DATA.artworks = Rette.byYear(DATA.artworks);
   preparePics();
   renderSite();
   renderServices();

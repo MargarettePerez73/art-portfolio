@@ -146,8 +146,8 @@
    * The artworks featured on Home. `list` is everything visible, in gallery order.
    * Dull pieces come before light ones, except when you pick them yourself.
    */
-  function pickFeatured(list, cfg, n = 3) {
-    const dullFirst = (l) => [...l.filter((a) => a.tone !== "light"), ...l.filter((a) => a.tone === "light")];
+  function pickFeatured(list, cfg, first = "dull", n = 3) {
+    const dullFirst = (l) => [...l.filter((a) => (a.tone === "light") === (first === "light")), ...l.filter((a) => (a.tone === "light") !== (first === "light"))];
     let picks = [];
     if (cfg?.mode === "pick") picks = (cfg.ids || []).map((id) => list.find((a) => a.id === id)).filter(Boolean);
     if (cfg?.mode === "recent") picks = dullFirst([...list].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))));
@@ -157,6 +157,9 @@
     }
     return [...new Set([...picks, ...dullFirst(list)])].slice(0, n); // always fills every spot
   }
+
+  /** Newest year first, oldest last; artworks of the same year keep your order. No year goes last. */
+  const byYear = (list) => list.map((a, i) => [a, i]).sort(([a, i], [b, j]) => (Number(b.year) || 0) - (Number(a.year) || 0) || i - j).map((x) => x[0]);
 
   /* ---------- phone / tablet menu drawer ---------- */
   function setupDrawer() {
@@ -189,7 +192,7 @@
 
   const GATE_KEY = "rette-gate";
   window.Rette = {
-    cfg, getSupabase, publicUrl, listenForSecret, loadContent, mergeSite, fromDbArtwork, pickFeatured, esc,
+    cfg, getSupabase, publicUrl, listenForSecret, loadContent, mergeSite, fromDbArtwork, pickFeatured, byYear, esc,
     CAT_LABEL, STATUS_LABEL, FRAMING_LABEL, CATEGORIES,
     openGate(tab = "") { sessionStorage.setItem(GATE_KEY, String(Date.now())); location.href = "admin.html" + (tab ? "#" + tab : ""); },
     gateIsOpen() { return Date.now() - Number(sessionStorage.getItem(GATE_KEY) || 0) < 30 * 60 * 1000; },
