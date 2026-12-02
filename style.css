@@ -1504,3 +1504,7 @@ html[data-theme="light"] .folder:hover { box-shadow: 0 4px 10px rgba(70, 50, 40,
   .folder-info b { font-size: .95rem; }
   .folder-info small { font-size: .72rem; }
 }
+
+/* v21: the process on each service page */
+.svc-process { margin-top: 2.6rem; }
+.svc-process .section-title { margin-top: 0; }

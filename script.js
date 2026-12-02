@@ -165,22 +165,30 @@ const kept = (list, ok = Boolean) => (list || []).map((x, i) => [x, i]).filter((
 const listHtml = (items) => kept(items).map(([t, i]) => `<li data-i="${i}">${esc(t)}</li>`).join("");
 const LOCK = `<svg class="lock" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path class="shackle" d="M7.5 10.5V8a4.5 4.5 0 0 1 9 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.6" fill="currentColor"/><circle cx="12" cy="15.4" r="1.6" fill="#17181b"/></svg>`;
 
+/** Which services a process card is for: "regular", "skeb" (Skeb / Surprise services) or "none". */
+const flowKind = (f) => f.kind || (/skeb|surprise/i.test(f.title || "") ? "skeb" : "regular");
+const FLOW_FOR = { regular: "Shown on regular services", skeb: "Shown on Skeb / Surprise services", none: "Not shown on service pages" };
 /** Commission process cards: each step in order, payment steps locked until paid. */
 function processHtml(site) {
-  return kept(site.payment.flows, (f) => f.title || (f.steps || []).length).map(([f, fi]) => `
-    <article class="flow panel gloss" data-i="${fi}">
+  return kept(site.payment.flows, (f) => f.title || (f.steps || []).length).map(([f, fi]) => flowCard(f, fi, site)).join("");
+}
+/** One process card. plain: just to read (a service page), not editable there. */
+function flowCard(f, fi, site, plain = false) {
+  return `
+    <article class="flow panel gloss" ${plain ? "" : `data-i="${fi}"`}>
+      ${EDITING && !plain ? `<span class="flow-for">${FLOW_FOR[flowKind(f)]}</span>` : ""}
       <header class="flow-head">
         <h3 data-f="title" data-ph="Process name">${esc(f.title)}</h3>
         ${f.note || EDITING ? `<span class="flow-note" data-f="note" data-ph="Short note (optional)">${esc(f.note)}</span>` : ""}
       </header>
-      <ol class="flow-steps" data-items="payment.flows.${fi}.steps" data-extra="pay">${kept(f.steps, (s) => s.text).map(([s, si], n) => `
-        <li class="flow-step ${s.pay ? "is-pay" : ""}" data-i="${si}" style="--d:${n * 90}ms">
+      <ol class="flow-steps" ${plain ? "" : `data-items="payment.flows.${fi}.steps" data-extra="pay"`}>${kept(f.steps, (s) => s.text).map(([s, si], n) => `
+        <li class="flow-step ${s.pay ? "is-pay" : ""}" ${plain ? "" : `data-i="${si}"`} style="--d:${n * 90}ms">
           <span class="flow-num">${s.pay ? LOCK : n + 1}</span>
           <span class="flow-text" data-f="text" data-ph="Step">${esc(s.text)}</span>
           ${s.pay ? `<small class="flow-unlock">${esc(site.payment.unlock_label || "Unlocks the next step")}</small>` : ""}
         </li>`).join("")}
       </ol>
-    </article>`).join("");
+    </article>`;
 }
 
 function renderSite() {
@@ -229,7 +237,6 @@ function renderSite() {
     <article class="panel gloss cando-col maybe"><h2 class="panel-title"><span>◐</span> <span data-t="rules.try">Will try</span></h2><ul data-list="rules.try">${listHtml(site.rules.try)}</ul></article>
     <article class="panel gloss cando-col no"><h2 class="panel-title"><span>✕</span> <span data-t="rules.cannot">Cannot do</span></h2><ul data-list="rules.cannot">${listHtml(site.rules.cannot)}</ul></article>`;
   $$("#cando [data-t]").forEach((el) => (el.textContent = site.texts?.[el.dataset.t] || el.textContent));
-  $("#rules-general").innerHTML = listHtml(site.rules.general);
 
   // terms & conditions
   const sections = kept(site.rules.sections, (s) => s.title || (s.items || []).length);
@@ -378,6 +385,19 @@ function renderServices() {
   rendered();
 }
 
+/** The commission process for a service: Skeb / Surprise services get theirs, the others the regular one. */
+function svcProcess(s, site) {
+  const flows = site.payment.flows || [];
+  const f = flows.find((x) => flowKind(x) === (s.no_revisions ? "skeb" : "regular") && (x.steps || []).some((st) => st.text));
+  if (!f) return "";
+  return `
+    <section class="svc-process">
+      <h2 class="section-title">${esc(site.payment.process_title || "Commission process")}</h2>
+      ${site.payment.process_tagline ? `<p class="process-tag">${esc(site.payment.process_tagline)}</p>` : ""}
+      <div class="flows">${flowCard(f, flows.indexOf(f), site, true)}</div>
+      ${EDITING ? '<p class="ed-ui ed-hint">Edit the process cards on the <a href="#payment">Payment page</a>. There, each card says which services it shows on.</p>' : ""}
+    </section>`;
+}
 function renderServiceDetail(id) {
   const s = DATA.services.find((x) => x.id === id);
   if (!s) return false;
@@ -410,6 +430,7 @@ function renderServiceDetail(id) {
       <p class="muted small">Please read the <a href="#rules">rules</a> and <a href="#payment">payment</a> pages first.</p>
     </div>
     </div>
+    ${svcProcess(s, site)}
 
     <form class="inq-form inline-inq panel" id="inq-form" hidden
           action="https://formsubmit.co/${esc(site.contact.email)}" method="POST" enctype="multipart/form-data">

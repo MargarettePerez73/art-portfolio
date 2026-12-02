@@ -389,3 +389,8 @@ html[data-theme='light'] #art-fields.is-pic { border-left-color: #946f22; }
 .ed-art-tools { flex-wrap: wrap; max-width: calc(100% - 1rem); }
 @media (max-width: 640px) { .ed-art-tools .ed-btn, .ed-art-tools .ed-grip { min-width: 26px; height: 26px; padding: 0 .25rem; border-radius: 8px; } .ed-art-tools { gap: .25rem; } }
 @media (max-width: 900px) { .folder-new-tile { flex: 0 0 150px; scroll-snap-align: start; font-size: .95rem; padding: 1rem; } }
+
+/* v21: which services a process card shows on */
+.flow-for { display: inline-block; margin-bottom: .7rem; padding: .3rem .6rem; border-radius: 999px; border: 1px dashed rgba(200, 162, 74, .6); color: #c8a24a; font: 700 .7rem/1 var(--body); letter-spacing: .08em; text-transform: uppercase; }
+.ed-hint { margin: .8rem 0 0; font: 500 .85rem/1.4 var(--body); color: var(--bone-dim); }
+.ed-hint a { color: #c8a24a; }

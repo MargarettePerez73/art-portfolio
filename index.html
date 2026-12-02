@@ -83,11 +83,6 @@
         <a href="#proofs" class="btn btn-ghost gloss proofs-link" data-proofs-link hidden>Client proofs</a>
       </header>
       <div class="services" id="services"></div>
-      <section class="process-wrap" data-process-wrap>
-        <h2 class="section-title" data-bind="payment.process_title">Commission process</h2>
-        <p class="process-tag" data-bind="payment.process_tagline">Payment to unlock!</p>
-        <div class="flows" data-process data-items="payment.flows"></div>
-      </section>
       <div id="comm-works-wrap" hidden>
         <h2 class="section-title" data-t="comm.works">Commissioned works</h2>
         <div class="gallery" id="comm-works"></div>
@@ -166,10 +161,6 @@
         <h1 class="display sm" data-t="rules.title">Rules</h1>
       </header>
       <div class="grid-3" id="cando"></div>
-      <article class="panel gloss rules-panel">
-        <h2 class="panel-title" data-t="rules.general">Good to know</h2>
-        <ol class="rules-list" id="rules-general" data-list="rules.general"></ol>
-      </article>
       <div id="terms-wrap" hidden>
         <h2 class="section-title" data-t="rules.terms">Terms &amp; conditions</h2>
         <div class="terms-grid" id="terms" data-items="rules.sections" data-extra="tone"></div>
@@ -191,7 +182,7 @@
       <section class="process-wrap" data-process-wrap>
         <h2 class="section-title" data-bind="payment.process_title">Commission process</h2>
         <p class="process-tag" data-bind="payment.process_tagline">Payment to unlock!</p>
-        <div class="flows" data-process data-items="payment.flows"></div>
+        <div class="flows" data-process data-items="payment.flows" data-extra="kind"></div>
       </section>
       <article class="panel gloss methods-panel">
         <h2 class="panel-title" data-t="pay.methods">Methods</h2>

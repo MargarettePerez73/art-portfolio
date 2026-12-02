@@ -71,6 +71,14 @@
     for (const key of new Set([...Object.keys(base), ...Object.keys(dbValue || {})])) {
       out[key] = { ...(base[key] || {}), ...((dbValue || {})[key] || {}) };
     }
+    // "Good to know" repeated the terms: its one extra point joins the old "Refunds & communication" card, now "Details"
+    const old = (out.rules?.sections || []).find((s) => s.title === "Refunds & communication");
+    if (old) {
+      const refs = (out.rules.general || []).find((g) => /reference/i.test(g));
+      old.title = "Details";
+      old.items = [...(refs ? [refs] : []), ...(old.items || []).map((t) => t.replace("As I'm a college student, response times may occasionally be delayed.", "I'm a college student, so replies can sometimes be slow. Thank you for your patience!"))];
+      out.rules.general = [];
+    }
     return out;
   }
 

@@ -22,12 +22,7 @@ window.STARTER_SITE = {
     can: ["Anime / Humanoid characters", "Blood", "Yumeship", "Fanarts"],
     try: ["Furry", "Animals"],
     cannot: ["NSFW", "Mecha", "Gore / heavy gore"],
-    general: [
-      "Please provide references of your character, plus poses or mood descriptions.",
-      "Surprise / Skeb commissions have no sketch approval, no updates and no revisions.",
-      "Other commissions get a sketch preview for approval before I render.",
-      "I'm a college student, so replies can sometimes be slow. Thank you for your patience!",
-    ],
+    general: [],
     /* Terms & conditions. tone: "" (plain list) | "yes" (allowed ✔) | "no" (not allowed ✕) */
     sections: [
       { title: "Revisions", tone: "", intro: "", items: [
@@ -36,9 +31,10 @@ window.STARTER_SITE = {
       { title: "Deadlines & delivery", tone: "", intro: "", items: [
         "At least 4 days for commissions with approval, counted from when I confirm the commission.",
         "Time varies depending on the queue."], note: "" },
-      { title: "Refunds & communication", tone: "", intro: "", items: [
+      { title: "Details", tone: "", intro: "", items: [
+        "Please provide references of your character, plus poses or mood descriptions.",
         "Refunds only if the commission is cancelled before significant work has begun.",
-        "As I'm a college student, response times may occasionally be delayed."], note: "" },
+        "I'm a college student, so replies can sometimes be slow. Thank you for your patience!"], note: "" },
       { title: "Clients may", tone: "yes", intro: "", items: [
         "Use my artwork as content", "Post the artwork on social media", "Use it as profile pictures or banners"], note: "" },
       { title: "Clients may not", tone: "no", intro: "", items: [
@@ -61,7 +57,7 @@ window.STARTER_SITE = {
     process_tagline: "Payment to unlock!",
     unlock_label: "Unlocks the next step",
     flows: [
-      { title: "Regular commission", note: "Outside VGen · 50/50", steps: [
+      { title: "Regular commission", kind: "regular", note: "Outside VGen · 50/50", steps: [
         { text: "You send your request", pay: false },
         { text: "Pay half", pay: true },
         { text: "I send you the sketch", pay: false },
@@ -69,7 +65,7 @@ window.STARTER_SITE = {
         { text: "Pay the other half", pay: true },
         { text: "You get the final artwork", pay: false },
       ] },
-      { title: "Skeb / Surprise", note: "100% upfront · no sketch or revisions", steps: [
+      { title: "Skeb / Surprise", kind: "skeb", note: "100% upfront · no sketch or revisions", steps: [
         { text: "You send your request", pay: false },
         { text: "Pay in full", pay: true },
         { text: "You get the final artwork", pay: false },

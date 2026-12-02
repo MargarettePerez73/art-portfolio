@@ -597,7 +597,7 @@
     "rules.sections": { title: "", tone: "", intro: "", items: [""], note: "" },
     "payment.method_groups": { label: "", methods: "" },
     "payment.support_qr": { name: "", note: "", image_path: "" },
-    "payment.flows": { title: "", note: "", steps: [{ text: "You send your request", pay: false }, { text: "Pay", pay: true }, { text: "You get the final artwork", pay: false }] },
+    "payment.flows": { title: "", kind: "regular", note: "", steps: [{ text: "You send your request", pay: false }, { text: "Pay", pay: true }, { text: "You get the final artwork", pay: false }] },
     "payment.flows.#.steps": { text: "", pay: false },
   };
   const ADD_LABEL = {
@@ -622,7 +622,9 @@
       const extra = box.dataset.extra === "tone"
         ? `<span class="ed-btn ed-wide" role="button" tabindex="0" data-act="tone" title="Change the list style">${(TONES.find(([t]) => t === (obj.tone || "")) || TONES[0])[1]}</span>`
         : box.dataset.extra === "pay"
-          ? `<span class="ed-btn ${obj.pay ? "is-on" : ""}" role="button" tabindex="0" data-act="pay" title="${obj.pay ? "Payment step (locked until paid). Click to make it a normal step" : "Click to make this a payment step"}">${obj.pay ? "🔒" : "🔓"}</span>` : "";
+          ? `<span class="ed-btn ${obj.pay ? "is-on" : ""}" role="button" tabindex="0" data-act="pay" title="${obj.pay ? "Payment step (locked until paid). Click to make it a normal step" : "Click to make this a payment step"}">${obj.pay ? "🔒" : "🔓"}</span>`
+          : box.dataset.extra === "kind"
+            ? `<span class="ed-btn ed-wide" role="button" tabindex="0" data-act="kind" title="Which service pages show this process">For: ${{ regular: "regular services", skeb: "Skeb / Surprise", none: "no service" }[flowKind(obj)]}</span>` : "";
       item.insertAdjacentHTML("beforeend", `<span class="ed-ui ed-tools">${grip(box)}${extra}
         ${fields.length ? `<span class="ed-btn" role="button" tabindex="0" data-act="edit" title="Edit">${ICON.pencil}</span>` : ""}
         <span class="ed-btn ed-x" role="button" tabindex="0" data-act="del" title="Remove">✕</span></span>`);
@@ -751,6 +753,7 @@
         return redraw();
       }
       case "pay": { const o = listAt(path)[item.dataset.i]; o.pay = !o.pay; return redraw(); }
+      case "kind": { const o = listAt(path)[item.dataset.i], order = ["regular", "skeb", "none"]; o.kind = order[(order.indexOf(flowKind(o)) + 1) % 3]; return redraw(); }
       case "prop": return editProp(b._for);
       case "art-edit": return openArt(artOf(b));
       case "art-hide": return toggleHidden(artOf(b));
