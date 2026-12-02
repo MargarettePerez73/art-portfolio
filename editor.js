@@ -39,6 +39,8 @@
   const ICON = {
     pencil: `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 20l.9-4.3L16.2 4.4a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.3 19.1 4 20z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>`,
     eye: `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>`,
+    folder: `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h4l2 2.2h7A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" fill="currentColor"/></svg>`,
+    move: `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h4l2 2.2h7A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 13.6h6.5m-2.6-2.6 2.6 2.6-2.6 2.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     eyeOff: `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`,
   };
 
@@ -110,7 +112,7 @@
             </label>
           </div>
           <div class="row">
-            <label>Sub-category<select id="f-sub"></select></label>
+            <label>Folder<select id="f-sub"></select></label>
             <label>Framing
               <select id="f-framing"><option value="">— Not set —</option><option value="headshot">Headshot</option><option value="halfbody">Half body</option><option value="fullbody">Full body</option></select>
             </label>
@@ -228,13 +230,12 @@
     </div>
   </dialog>
 
-  <dialog class="modal ed-modal" id="subs-modal" aria-labelledby="subs-title">
+  <dialog class="modal folder-modal" id="folder-modal" aria-labelledby="folder-title">
     <div class="inq-form">
-      <div class="modal-head"><h2 id="subs-title">Sub-categories</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
-      <p class="muted small">Groups inside a tab, e.g. “Minecraft OCs”. They show as collapsible headings on the Artwork page.
-        ⠿ drag to reorder · ◉ hide from visitors (with its artworks) · ✕ delete. Put an artwork in one from its ✎ window.</p>
-      <div class="subcat-cols" id="subcat-cols"></div>
-      <div class="modal-actions"><button class="btn btn-primary gloss" type="button" data-close>Done</button></div>
+      <div class="modal-head"><h2 id="folder-title">Move to folder</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
+      <p class="muted small" id="folder-note"></p>
+      <div class="folder-tree" id="folder-tree"></div>
+      <div class="modal-actions"><button class="btn btn-ghost gloss" type="button" data-close>Cancel</button></div>
     </div>
   </dialog>
 
@@ -446,12 +447,14 @@
 
   async function enter() {
     say("Opening the editor…");
-    const [a, s, c, sub] = await Promise.all([
+    const [a, s, c, sub, nest] = await Promise.all([
       sb.from("artworks").select("*").order("position").order("created_at", { ascending: false }),
       sb.from("services").select("*").order("position"),
       sb.from("site_content").select("value").eq("key", "site").maybeSingle(),
       sb.from("subcategories").select("*").order("position"),
+      sb.from("subcategories").select("parent_id").limit(1),
     ]);
+    hasParent = !nest.error;
     const bad = [a, s, c, sub].find((r) => r.error);
     if (bad) return fail(bad.error, "Couldn't load your content: "); // never edit on top of something that didn't load
     E = {
@@ -487,6 +490,7 @@
     $$("[data-prop]").forEach(decorateProp);
     decorateArts();
     decorateServices();
+    decorateFolders();
     decorateExtras();
   }
 
@@ -651,9 +655,10 @@
       fig.insertAdjacentHTML("beforeend", `<span class="ed-ui ed-art-tools">
         ${inGallery ? `<span class="ed-btn ed-art-grip" title="Drag to reorder (within the same year)" aria-hidden="true">⠿</span>` : ""}
         <span class="ed-btn" role="button" tabindex="0" data-act="art-edit" title="Edit this artwork">${ICON.pencil}</span>
+        <span class="ed-btn" role="button" tabindex="0" data-act="art-move" title="Move to another folder or category">${ICON.move}</span>
         <span class="ed-btn" role="button" tabindex="0" data-act="art-hide" title="${row.show_in_gallery ? "Hide from visitors" : "Show to visitors again"}">${row.show_in_gallery ? ICON.eye : ICON.eyeOff}</span>
         <span class="ed-btn ed-x" role="button" tabindex="0" data-act="art-del" title="Delete this post">✕</span></span>
-        ${fig.classList.contains("is-off") ? `<span class="ed-ui ed-off-badge">${row.show_in_gallery ? "Hidden with its sub-category" : "Hidden from visitors"}</span>` : ""}`);
+        ${fig.classList.contains("is-off") ? `<span class="ed-ui ed-off-badge">${row.show_in_gallery ? "Hidden with its folder" : "Hidden from visitors"}</span>` : ""}`);
     });
     $$("#gallery .gallery").forEach((grid) => {
       if (grid._sortable) return;
@@ -719,8 +724,8 @@
       $(".art-search").insertAdjacentHTML("afterend", `
         <div class="ed-ui ed-gallery-tools" id="ed-gallery-tools">
           <label class="btn btn-primary gloss">＋ Post new artwork<input type="file" id="ed-post-file" accept="${IMG_TYPES}" multiple hidden /></label>
-          <button class="btn btn-ghost gloss" type="button" data-act="subs">Sub-categories</button>
-          <span class="muted small">You can also drop pictures anywhere on this page. Drag ⠿ to reorder artworks of the same year; ${ICON.eye} hides one from visitors.</span>
+          <button class="btn btn-ghost gloss" type="button" data-act="folder-new">＋ New folder</button>
+          <span class="muted small">New posts and folders go into the folder you're in. Drop pictures anywhere on this page to post them. ⠿ drag to reorder · ${ICON.move} move to a folder · ${ICON.eye} hide from visitors.</span>
         </div>`);
     }
     if (!$("#ed-feat")) $(".hero").insertAdjacentHTML("beforeend", `<button type="button" class="ed-ui ed-add ed-feat" id="ed-feat" data-act="feat"></button>`);
@@ -755,7 +760,12 @@
       case "svc-del": return deleteService(E.services.find((s) => s.id === b.closest("[data-id]").dataset.id));
       case "svc-new": return openService(null);
       case "feat": return openFeatured();
-      case "subs": return openSubs();
+      case "art-move": return moveArt(artOf(b));
+      case "folder-new": return newFolder();
+      case "folder-rename": return renameFolder(folderOfCard(b));
+      case "folder-hide": return toggleFolder(folderOfCard(b));
+      case "folder-move": return moveFolder(folderOfCard(b));
+      case "folder-del": return deleteFolder(folderOfCard(b));
       case "lb-edit": {
         const row = E.arts.find((a) => a.id === lbList[lbIndex]?.id);
         if (!row) return say("This picture isn't an artwork post. Client proofs are edited on their own page.");
@@ -925,16 +935,17 @@
     if (!files.length) return;
     const how = files.length > 1 ? await askHow(files) : "one";
     if (!how) return;
-    const category = CATEGORIES.includes(galleryFilter) ? galleryFilter : "oc"; // the tab you're on
+    const category = CATEGORIES.includes(galleryFilter) ? galleryFilter : "oc"; // the tab you're on…
+    const subcategory_id = CATEGORIES.includes(galleryFilter) ? galleryFolder : null; // …and the folder
     if (currentRoute().route !== "artwork") location.hash = "#artwork";
     if (how === "one") {
       const keys = files.map((f) => stage(f));
-      const row = newArtRow(keys[0], { title: titleFromName(files[0].name), category, photos: keys.length > 1 ? keys.map((path) => ({ path, description: "" })) : [] });
+      const row = newArtRow(keys[0], { title: titleFromName(files[0].name), category, subcategory_id, photos: keys.length > 1 ? keys.map((path) => ({ path, description: "" })) : [] });
       E.arts.push(row);
       redraw();
       return openArt(row, true);
     }
-    files.forEach((f) => E.arts.push(newArtRow(stage(f), { title: titleFromName(f.name), category })));
+    files.forEach((f) => E.arts.push(newArtRow(stage(f), { title: titleFromName(f.name), category, subcategory_id })));
     redraw();
     say(`${files.length} artworks added at the top. Use ✎ on each one to add its details, then press Save page.`);
   }
@@ -967,10 +978,15 @@
     $("#client-hint").textContent = { named: "Shown as “Commissioned by …” on the artwork.", anonymous: "Shown as “Commissioned by Anonymous”.", private: "Nothing about the client is shown." }[type];
   }
   function fillSubOptions(category, selected = "") {
-    const list = E.subcats.filter((s) => s.category === category);
-    $("#f-sub").innerHTML = `<option value="">${list.length ? "— None —" : "— None yet (Sub-categories button on the Artwork page) —"}</option>` +
-      list.map((s) => `<option value="${s.id}">${esc(s.name)}${s.hidden ? " (hidden)" : ""}</option>`).join("");
-    $("#f-sub").value = list.some((s) => s.id === selected) ? selected : "";
+    const opts = [];
+    const walk = (parent, depth) => kidsOf(category, parent).forEach((f) => {
+      opts.push([f.id, `${"\u00a0\u00a0\u00a0".repeat(depth)}${depth ? "↳ " : ""}${f.name}${f.hidden ? " (hidden)" : ""}`]);
+      walk(f.id, depth + 1);
+    });
+    walk(null, 0);
+    $("#f-sub").innerHTML = `<option value="">${opts.length ? `— No folder (loose in ${TAB_LABEL[category]}) —` : "— No folders yet (＋ New folder on the Artwork page) —"}</option>` +
+      opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("");
+    $("#f-sub").value = opts.some(([v]) => v === selected) ? selected : "";
   }
   $("#f-cat").addEventListener("change", () => { syncClientBox(); fillSubOptions($("#f-cat").value, $("#f-sub").value); });
   $("#f-client-type").addEventListener("change", syncClientBox);
@@ -1430,79 +1446,134 @@
   });
 
   /* =========================================================
-     SUB-CATEGORIES
+     FOLDERS: Commission, Fanart and OCs hold folders, folders can hold folders
      ========================================================= */
-  const inSub = (id) => E.arts.filter((a) => a.subcategory_id === id || photosIn(a).some((p) => p.subcategory_id === id));
-  function openSubs() { renderSubcats(); $("#subs-modal").showModal(); }
-  function renderSubcats() {
-    $("#subcat-cols").innerHTML = CATEGORIES.map((cat) => `
-      <div class="subcat-col">
-        <h3>${TAB_LABEL[cat]}</h3>
-        <ul class="subcat-list" data-cat="${cat}">${E.subcats.filter((s) => s.category === cat).map((s) => `
-          <li data-id="${s.id}" class="${s.hidden ? "is-off" : ""}">
-            <span class="ed-handle-sm" title="Drag to reorder">⠿</span>
-            <input value="${esc(s.name)}" data-rename aria-label="Sub-category name" maxlength="60" />
-            <small>${inSub(s.id).length}</small>
-            <button type="button" class="lb-btn eye" data-toggle-sub aria-pressed="${!s.hidden}"
-              title="${s.hidden ? "Hidden from visitors. Click to show" : "Shown to visitors. Click to hide"}">${s.hidden ? "◌" : "◉"}</button>
-            <button type="button" class="lb-btn" data-del-sub aria-label="Delete ${esc(s.name)}">✕</button>
-          </li>`).join("")}</ul>
-        <form class="subcat-add" data-cat="${cat}">
-          <input placeholder="New ${TAB_LABEL[cat]} sub-category" maxlength="60" required />
-          <button class="btn btn-ghost gloss" type="submit">Add</button>
-        </form>
-      </div>`).join("");
-    $$("#subcat-cols .subcat-list").forEach((ul) => new Sortable(ul, {
-      handle: ".ed-handle-sm", animation: 180, ghostClass: "is-ghost",
-      onEnd: (ev) => {
-        if (ev.oldIndex === ev.newIndex) return;
-        $$("li", ul).forEach((li, i) => { const s = E.subcats.find((x) => x.id === li.dataset.id); if (s) s.position = i + 1; });
-        redraw();
-      },
-    }));
+  let hasParent = true; // false until the database has subcategories.parent_id (folders inside folders)
+  const folderById = (id) => (id ? E.subcats.find((f) => f.id === id) : null);
+  const folderOfCard = (b) => folderById(b.closest("[data-folder]")?.dataset.folder);
+  const kidsOf = (cat, parent) => E.subcats.filter((f) => f.category === cat && (f.parent_id || null) === (parent || null)).sort((x, y) => x.position - y.position);
+  /** This folder and every folder inside it. */
+  function subtree(id) {
+    const out = [id];
+    for (let k = 0; k < out.length; k++) E.subcats.forEach((f) => { if (f.parent_id === out[k]) out.push(f.id); });
+    return out;
   }
-  $("#subcat-cols").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const form = e.target.closest(".subcat-add"), input = $("input", form);
-    const name = input.value.trim(), cat = form.dataset.cat;
-    if (!name) return;
-    if (E.subcats.some((s) => s.category === cat && s.name.toLowerCase() === name.toLowerCase())) return say(`${TAB_LABEL[cat]} already has a sub-category called “${name}”.`, true);
-    const position = Math.max(0, ...E.subcats.filter((s) => s.category === cat).map((s) => s.position)) + 1;
-    E.subcats.push({ id: uid(), category: cat, name, position, created_at: new Date().toISOString(), hidden: false });
-    renderSubcats(); redraw();
-    $(`.subcat-add[data-cat="${cat}"] input`).focus();
-  });
-  $("#subcat-cols").addEventListener("change", (e) => {
-    if (!e.target.matches("[data-rename]")) return;
-    const s = E.subcats.find((x) => x.id === e.target.closest("li").dataset.id);
-    const name = e.target.value.trim();
-    if (!name) { e.target.value = s.name; return; }
-    s.name = name;
-    redraw();
-  });
-  $("#subcat-cols").addEventListener("click", async (e) => {
-    const li = e.target.closest("li");
-    const s = li && E.subcats.find((x) => x.id === li.dataset.id);
-    if (!s) return;
-    if (e.target.closest("[data-toggle-sub]")) {
-      const inside = inSub(s.id);
-      if (!s.hidden && inside.length && !await ask({ title: `Hide “${s.name}”?`, yes: "Hide it", danger: false, imgs: inside.map((a) => src(a.image_path)),
-        text: `${plural(inside.length, "artwork")} in it will disappear for visitors until you show it again. Nothing is deleted.` })) return;
-      s.hidden = !s.hidden;
-      renderSubcats(); redraw();
-      return;
-    }
-    if (!e.target.closest("[data-del-sub]")) return;
-    const used = inSub(s.id).length;
-    if (!await ask({ title: `Delete the sub-category “${s.name}”?`, yes: "Delete sub-category", forever: true,
-      text: `${used ? `Its ${plural(used, "artwork")} stay on your site, just no longer grouped under it.` : "It has no artworks."}${s.hidden && used ? " Since it's hidden now, they will become visible." : ""}` })) return;
-    E.subcats = E.subcats.filter((x) => x.id !== s.id);
-    E.arts.forEach((a) => {
-      if (a.subcategory_id === s.id) a.subcategory_id = null;
-      (a.photos || []).forEach((p) => { if (p.subcategory_id === s.id) delete p.subcategory_id; });
+  const pathName = (id) => { const names = []; for (let f = folderById(id), n = 0; f && n < 50; f = folderById(f.parent_id), n++) names.unshift(f.name); return names.join(" › "); };
+  const placeName = (cat, id) => (id ? `${TAB_LABEL[cat]} › ${pathName(id)}` : TAB_LABEL[cat]);
+  /** Posts with a picture in this folder, or in a folder inside it. */
+  const artsIn = (id) => { const ids = new Set(subtree(id)); return E.arts.filter((a) => ids.has(a.subcategory_id) || (a.photos || []).some((p) => ids.has(p.subcategory_id))); };
+  const needSql = () => say("Folders inside folders need one new database field first: run the short folders SQL in Supabase → SQL Editor, then reload this page.", true);
+
+  function decorateFolders() {
+    const grid = $("#gallery .folders");
+    if (!grid) return;
+    $$(".folder[data-folder]", grid).forEach((card) => {
+      const f = folderById(card.dataset.folder);
+      if (card.dataset.dec || !f) return;
+      card.dataset.dec = "1";
+      card.insertAdjacentHTML("beforeend", `<span class="ed-ui ed-art-tools ed-folder-tools">
+        <span class="ed-btn ed-folder-grip" title="Drag to reorder" aria-hidden="true">⠿</span>
+        <span class="ed-btn" role="button" tabindex="0" data-act="folder-rename" title="Rename">${ICON.pencil}</span>
+        <span class="ed-btn" role="button" tabindex="0" data-act="folder-move" title="Move into another folder">${ICON.move}</span>
+        <span class="ed-btn" role="button" tabindex="0" data-act="folder-hide" title="${f.hidden ? "Show to visitors again" : "Hide from visitors (with everything in it)"}">${f.hidden ? ICON.eyeOff : ICON.eye}</span>
+        <span class="ed-btn ed-x" role="button" tabindex="0" data-act="folder-del" title="Delete folder">✕</span></span>`);
     });
-    renderSubcats(); redraw();
-  });
+    if (!$(":scope > .ed-new-tile", grid)) grid.insertAdjacentHTML("beforeend", `<button type="button" class="ed-ui ed-new-tile folder-new-tile" data-act="folder-new">${ICON.folder} ＋ New folder</button>`);
+    if (!grid._sortable) {
+      grid._sortable = new Sortable(grid, {
+        handle: ".ed-folder-grip", draggable: ".folder", animation: 200, ghostClass: "is-ghost",
+        onEnd: (ev) => {
+          if (ev.oldIndex === ev.newIndex) return;
+          $$(".folder[data-folder]", grid).forEach((c, k) => { const f = folderById(c.dataset.folder); if (f) f.position = k + 1; });
+          redraw();
+        },
+      });
+    }
+  }
+
+  /** The folder picker. Resolves to { cat, id } (id null = no folder) or null when cancelled. */
+  function pickFolder({ title, note = "", cats, current, skip = [] }) {
+    const d = $("#folder-modal");
+    $("#folder-title").textContent = title;
+    $("#folder-note").textContent = note;
+    const row = (cat, f, depth) => `
+      <button type="button" class="folder-row ${current?.cat === cat && (current.id || null) === (f ? f.id : null) ? "is-on" : ""}" data-cat="${cat}" data-id="${f ? f.id : ""}"
+        style="--depth:${depth}" ${f && skip.includes(f.id) ? "disabled" : ""}>${f ? ICON.folder : '<span class="folder-root">▾</span>'}
+        <span>${f ? esc(f.name) : `<b>${TAB_LABEL[cat]}</b> <small>(not in a folder)</small>`}${f?.hidden ? " <small>(hidden)</small>" : ""}${current?.cat === cat && (current.id || null) === (f ? f.id : null) ? " <small>· it's here now</small>" : ""}</span></button>`;
+    const tree = (cat, parent, depth) => kidsOf(cat, parent).map((f) => row(cat, f, depth) + (skip.includes(f.id) ? "" : tree(cat, f.id, depth + 1))).join("");
+    $("#folder-tree").innerHTML = cats.map((cat) => row(cat, null, 0) + tree(cat, null, 1)).join("");
+    d.returnValue = "";
+    d.showModal();
+    return new Promise((done) => {
+      $("#folder-tree").onclick = (e) => {
+        const b = e.target.closest(".folder-row:not([disabled])");
+        if (!b) return;
+        done({ cat: b.dataset.cat, id: b.dataset.id || null });
+        d.close("picked");
+      };
+      d.addEventListener("close", () => { if (d.returnValue !== "picked") done(null); }, { once: true });
+    });
+  }
+
+  async function newFolder() {
+    if (!CATEGORIES.includes(galleryFilter)) return say("Open the Commission, Fanart or OCs tab first, then add folders there.");
+    if (galleryFolder && !hasParent) return needSql();
+    const where = placeName(galleryFilter, galleryFolder);
+    const out = await itemWindow(`New folder in ${where}`, [{ key: "name", label: "Folder name, e.g. Minecraft" }], { name: "" });
+    if (!out?.name) return;
+    const sibs = kidsOf(galleryFilter, galleryFolder);
+    if (sibs.some((f) => f.name.toLowerCase() === out.name.toLowerCase())) return say(`${where} already has a folder called “${out.name}”.`, true);
+    const row = { id: uid(), category: galleryFilter, name: out.name, position: Math.max(0, ...sibs.map((f) => f.position)) + 1, created_at: new Date().toISOString(), hidden: false };
+    if (hasParent) row.parent_id = galleryFolder || null;
+    E.subcats.push(row);
+    redraw();
+    say(`Folder “${out.name}” added. Open it to post straight into it, or use the folder-arrow button on any artwork to move it in.`);
+  }
+  async function renameFolder(f) {
+    const out = await itemWindow("Rename folder", [{ key: "name", label: "Folder name" }], { name: f.name });
+    if (!out?.name || out.name === f.name) return;
+    f.name = out.name;
+    redraw();
+  }
+  async function toggleFolder(f) {
+    const inside = artsIn(f.id);
+    if (!f.hidden && !await ask({ title: `Hide the folder “${f.name}”?`, yes: "Hide it", danger: false, imgs: inside.map((a) => src(a.image_path)),
+      text: `Visitors won't see it${inside.length ? `, or the ${plural(inside.length, "artwork")} in it` : ""}, until you show it again. Folders inside it are hidden too. Nothing is deleted.` })) return;
+    f.hidden = !f.hidden;
+    redraw();
+  }
+  async function moveFolder(f) {
+    if (!hasParent) return needSql();
+    const to = await pickFolder({ title: `Move “${f.name}” into…`, note: "A folder stays in its own category.", cats: [f.category], current: { cat: f.category, id: f.parent_id || null }, skip: subtree(f.id) });
+    if (!to || (to.id || null) === (f.parent_id || null)) return;
+    f.parent_id = to.id;
+    f.position = Math.max(0, ...kidsOf(f.category, to.id).filter((x) => x !== f).map((x) => x.position)) + 1;
+    redraw();
+    say(`“${f.name}” is now in ${placeName(f.category, to.id)}.`);
+  }
+  async function deleteFolder(f) {
+    const arts = E.arts.filter((a) => a.subcategory_id === f.id || (a.photos || []).some((p) => p.subcategory_id === f.id)).length;
+    const kids = E.subcats.filter((x) => x.parent_id === f.id).length;
+    const up = f.parent_id || null, upName = placeName(f.category, up);
+    if (!await ask({ title: `Delete the folder “${f.name}”?`, yes: "Delete folder", forever: true,
+      text: arts || kids ? `What's in it (${[arts ? plural(arts, "artwork") : "", kids ? plural(kids, "folder") : ""].filter(Boolean).join(" and ")}) moves up to ${upName}. No artwork is deleted.` : "It's empty." })) return;
+    E.subcats.forEach((x) => { if (x.parent_id === f.id) x.parent_id = up; });
+    E.arts.forEach((a) => {
+      if (a.subcategory_id === f.id) a.subcategory_id = up;
+      (a.photos || []).forEach((p) => { if (p.subcategory_id === f.id) p.subcategory_id = up; });
+    });
+    E.subcats = E.subcats.filter((x) => x.id !== f.id);
+    if (galleryFolder === f.id) location.hash = up ? `#artwork/${f.category}/${up}` : `#artwork/${f.category}`;
+    redraw();
+  }
+  async function moveArt(row) {
+    const to = await pickFolder({ title: `Move “${row.title}” to…`, note: "Pick a category, or a folder inside one.", cats: CATEGORIES, current: { cat: row.category, id: row.subcategory_id || null } });
+    if (!to || (to.cat === row.category && (to.id || null) === (row.subcategory_id || null))) return;
+    row.category = to.cat;
+    row.subcategory_id = to.id;
+    redraw();
+    say(`Moved to ${placeName(to.cat, to.id)}.`);
+  }
 
   /* =========================================================
      SAVE PAGE / CANCEL / EXIT
@@ -1728,7 +1799,7 @@
   $("#ed-usage").addEventListener("click", openUsage);
 
   /* ---------------- closing the editor's windows ---------------- */
-  [artModal, svcModal, $("#how-modal"), $("#feat-modal"), $("#subs-modal"), $("#item-modal"), $("#pick-modal"), $("#usage-modal")].forEach((d) => {
+  [artModal, svcModal, $("#how-modal"), $("#feat-modal"), $("#folder-modal"), $("#item-modal"), $("#pick-modal"), $("#usage-modal")].forEach((d) => {
     const close = () => (d === artModal ? tryCloseArt() : d === svcModal ? tryCloseService() : d.close());
     $$("[data-close]", d).forEach((b) => (b.onclick = close));
     d.addEventListener("click", (e) => { if (e.target === d) close(); });

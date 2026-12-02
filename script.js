@@ -12,6 +12,7 @@ const MAX_TOTAL_MB = 10; // FormSubmit limit for all attachments together
 let DATA = { artworks: [], services: [], subcategories: [], site: Rette.mergeSite(null) };
 const { FRAMING_LABEL, CATEGORIES } = Rette;
 let galleryFilter = "all";
+let galleryFolder = null; // the folder open inside a category tab (null = the category itself)
 let EDITING = false; // true while the editor is open: hidden things show, empty things stay editable
 
 /** Tells the editor the page was redrawn, so it can add its buttons again. */
@@ -22,7 +23,19 @@ function rendered() {
 }
 
 /* ---------------- helpers ---------------- */
-const hiddenSub = (id) => !!id && DATA.subcategories.some((s) => s.id === id && s.hidden);
+const folderOf = (id) => (id ? DATA.subcategories.find((s) => s.id === id) : null);
+/** The folders from the top of the category down to this one. */
+function folderPath(id) {
+  const out = [];
+  for (let f = folderOf(id), n = 0; f && n < 50; f = folderOf(f.parent_id), n++) out.unshift(f);
+  return out;
+}
+/** Folders directly inside a folder (or at the top of a category). Hidden ones only in the editor. */
+const folderKids = (cat, parent) => DATA.subcategories.filter((s) => s.category === cat && (s.parent_id || null) === (parent || null) && (EDITING || !s.hidden));
+/** Is this folder, or a folder it's inside, hidden from visitors? */
+const hiddenSub = (id) => folderPath(id).some((f) => f.hidden);
+/** Is a folder this one, or inside it? */
+const inFolder = (id, folderId) => folderPath(id).some((f) => f.id === folderId);
 /** What visitors see in the gallery: an album without the pictures you hid from the Artwork page. */
 const galleryArts = () => DATA.artworks.filter((a) => a.pics.length && !a.offSite).map((a) => {
   const pics = a.pics.filter((p) => p.show && !hiddenSub(p.subcategory_id));
@@ -109,14 +122,16 @@ function toast(msg) {
 /* ---------------- routing ---------------- */
 const ROUTES = ["home", "commission", "service", "proofs", "artwork", "rules", "payment", "contact"];
 function currentRoute() {
-  let [route, arg] = location.hash.slice(1).split("/");
+  let [route, arg, sub] = location.hash.slice(1).split("/");
   if (route === "arts") route = "artwork"; // old links keep working
-  return { route: ROUTES.includes(route) ? route : "home", arg };
+  return { route: ROUTES.includes(route) ? route : "home", arg, sub };
 }
 function showRoute() {
-  const { route, arg } = currentRoute();
+  const { route, arg, sub } = currentRoute();
   if (route === "service" && !renderServiceDetail(arg)) { location.replace("#commission"); return; }
-  if (route === "artwork") { galleryFilter = CATEGORIES.includes(arg) ? arg : "all"; pruneSubs(); renderGallery(); }
+  const inGallery = route === "artwork" && showRoute.last === "artwork"; // moving between folders: stay at the gallery
+  showRoute.last = route;
+  if (route === "artwork") { galleryFilter = CATEGORIES.includes(arg) ? arg : "all"; galleryFolder = galleryFilter !== "all" && sub ? sub : null; renderGallery(); }
   $$(".page").forEach((p) => (p.hidden = p.dataset.page !== route));
   const navRoute = ["service", "proofs"].includes(route) ? "commission" : route;
   $$(".tab").forEach((t) => {
@@ -125,8 +140,9 @@ function showRoute() {
     t.setAttribute("aria-current", on ? "page" : "false");
   });
   const page = $(`[data-page="${route}"]`);
-  page.style.animation = "none"; page.offsetHeight; page.style.animation = "";
-  window.scrollTo({ top: 0 });
+  if (!inGallery) { page.style.animation = "none"; page.offsetHeight; page.style.animation = ""; }
+  const bar = $(".art-bar").getBoundingClientRect().top + scrollY - 90;
+  window.scrollTo({ top: inGallery ? Math.min(scrollY, bar) : 0 });
   rendered();
 }
 window.addEventListener("hashchange", showRoute);
@@ -564,14 +580,13 @@ function currentFileName() {
 /* ---------------- render: gallery ---------------- */
 const COMM_PREVIEW = 8;                      // commissions shown on the Commission page before "See more"
 const TAB_LABEL = { commission: "Commission", fanart: "Fanart", oc: "OCs" };
-const refine = { framing: new Set(), bg: false, subs: new Set() };
+const refine = { framing: new Set(), bg: false };
 let searchQ = "";
-const subName = (id) => DATA.subcategories.find((s) => s.id === id)?.name;
-const visibleSubs = (cat) => DATA.subcategories.filter((s) => (EDITING || !s.hidden) && (!cat || cat === "all" || s.category === cat));
-const refineCount = () => refine.framing.size + (refine.bg ? 1 : 0) + refine.subs.size;
+/** "Minecraft › Season 2" */
+const subName = (id) => folderPath(id).map((f) => f.name).join(" › ") || undefined;
+const refineCount = () => refine.framing.size + (refine.bg ? 1 : 0);
 const refineActive = () => refineCount() > 0;
-const passesRefine = (p) => (!refine.framing.size || refine.framing.has(p.framing)) && (!refine.bg || p.has_background)
-  && (!refine.subs.size || refine.subs.has(p.subcategory_id));
+const passesRefine = (p) => (!refine.framing.size || refine.framing.has(p.framing)) && (!refine.bg || p.has_background);
 
 /* search: every word must appear in the post's details or in one picture's details */
 const postText = (a) => [a.title, a.description, a.year, toneOf(a),
@@ -583,8 +598,8 @@ const picText = (p) => [p.title, p.year, p.tone === "light" ? "light" : "", CAT_
  * Does this post belong in a tab, with the current filters and search? Returns which picture of it to show, or null.
  * byDesc = the search matched that picture's own description.
  */
-function entryFor(a, cat, filtered = true) {
-  const ok = a.pics.map((p, j) => j).filter((j) => (cat === "all" || a.pics[j].cat === cat) && (!filtered || passesRefine(a.pics[j])));
+function entryFor(a, cat, filtered = true, here = null) {
+  const ok = a.pics.map((p, j) => j).filter((j) => (cat === "all" || a.pics[j].cat === cat) && (!here || here(a.pics[j])) && (!filtered || passesRefine(a.pics[j])));
   if (!ok.length) return null;
   const words = filtered && searchQ ? searchQ.split(/\s+/) : [];
   const base = postText(a);
@@ -594,7 +609,7 @@ function entryFor(a, cat, filtered = true) {
   const found = ok.find((j) => has(j, true));
   return found === undefined ? null : { a, j: found, byDesc: true };
 }
-const entriesFor = (arts, cat, filtered) => arts.map((a) => entryFor(a, cat, filtered)).filter(Boolean);
+const entriesFor = (arts, cat, filtered, here) => arts.map((a) => entryFor(a, cat, filtered, here)).filter(Boolean);
 /** The posts of some entries, remembering which picture each one should open on. */
 function listOf(entries) { const l = entries.map((x) => x.a); l.starts = entries.map((x) => x.j); return l; }
 
@@ -641,38 +656,49 @@ function wireGallery(container, list) {
   };
 }
 
+const FOLDER = `<svg class="folder-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h4l2 2.2h7A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" fill="currentColor"/></svg>`;
+/** Which folder of a category a picture lives in (null = loose in the category itself). */
+const homeOf = (p, cat) => { const f = folderOf(p.subcategory_id); return f && f.category === cat ? f.id : null; };
+const toneFirst = (list) => [...list.filter((x) => toneOf(x.a.pics[x.j]) === firstTone()), ...list.filter((x) => toneOf(x.a.pics[x.j]) !== firstTone())];
+function folderCard(f, arts, cat) {
+  const inside = entriesFor(arts, cat, true, (p) => inFolder(homeOf(p, cat), f.id)); // this folder and the folders in it
+  const kids = folderKids(cat, f.id).length;
+  const pics = toneFirst(inside).slice(0, 3).map((x) => x.a.pics[x.j].url);
+  return `
+    <a class="folder ${f.hidden ? "is-off" : ""}" href="#artwork/${cat}/${f.id}" data-folder="${f.id}">
+      <span class="folder-tab" aria-hidden="true"></span>
+      <span class="folder-pics n${pics.length}">${pics.map((u) => `<img src="${u}" alt="" loading="lazy" />`).join("") || '<span class="folder-empty">Empty folder</span>'}</span>
+      <span class="folder-info">${FOLDER}<span><b>${esc(f.name)}</b><small>${inside.length} artwork${inside.length === 1 ? "" : "s"}${kids ? ` · ${kids} folder${kids === 1 ? "" : "s"}` : ""}${f.hidden ? " · hidden from visitors" : ""}</small></span></span>
+    </a>`;
+}
+
 function renderGallery() {
   const arts = shownArts();
-  const visible = entriesFor(arts, galleryFilter);
-  const subOf = (x) => x.a.pics[x.j].subcategory_id;
+  const cat = galleryFilter, byFolder = cat !== "all";
+  const open = folderOf(galleryFolder);
+  if (galleryFolder && (!open || open.category !== cat || (!EDITING && hiddenSub(galleryFolder)))) galleryFolder = null; // gone or hidden
+  // a category shows all of its artworks; a folder shows everything in it, folders inside it included (folders only sort)
+  const visible = entriesFor(arts, cat, true, galleryFolder ? (p) => inFolder(homeOf(p, cat), galleryFolder) : null);
+  const kids = byFolder ? folderKids(cat, galleryFolder) : [];
 
   // dark mode: dull artworks first, light ones in their own section at the bottom. Light mode: the other way round.
-  // If a tab has none of the leading tone, everything simply shows as usual, without a tone heading.
+  // If there are none of the leading tone, everything simply shows as usual, without a tone heading.
   const first = firstTone();
   const toneShown = (x) => toneOf(x.a.pics[x.j]);
   let top = visible.filter((x) => toneShown(x) === first);
   let bottom = visible.filter((x) => toneShown(x) !== first);
   if (!top.length) [top, bottom] = [bottom, []];
-  const toneLabel = first === "dull" ? "Light colored" : "Dull colored";
-
-  // inside a category tab, group by sub-category under headings
-  const bySub = (items, prefix) => {
-    if (galleryFilter === "all") return [{ title: prefix, items }];
-    const subs = visibleSubs(galleryFilter);
-    const name = (s) => s.name + (s.hidden ? " (hidden from visitors)" : "");
-    const out = subs.map((s) => ({ title: prefix ? `${prefix} · ${name(s)}` : name(s), items: items.filter((x) => subOf(x) === s.id) }));
-    const rest = items.filter((x) => !subs.some((s) => s.id === subOf(x)));
-    const named = out.some((g) => g.items.length);
-    out.push({ title: prefix ? (named ? `${prefix} · more` : prefix) : named ? `More ${TAB_LABEL[galleryFilter]}` : null, items: rest });
-    return out.filter((g) => g.items.length);
-  };
-  const lower = bySub(bottom, toneLabel).map((g, i) => ({ ...g, key: `__${first}|${g.title}`, bottom: i === 0 }));
-  let groups = [...bySub(top, null), ...lower].filter((g) => g.items.length);
+  const groups = [{ title: null, items: top }, { title: first === "dull" ? "Light colored" : "Dull colored", key: `__${first}`, items: bottom, bottom: true }]
+    .filter((g) => g.items.length);
   const flat = groups.flatMap((g) => g.items); // viewer follows on-screen order
-  const tagOf = (p) => (galleryFilter === "all" ? CAT_LABEL[p.cat] : FRAMING_LABEL[p.framing]);
+  const tagOf = (p) => (byFolder ? FRAMING_LABEL[p.framing] : CAT_LABEL[p.cat]);
+
+  const crumbs = byFolder && galleryFolder ? `<nav class="crumbs" aria-label="Folders">${FOLDER}<a href="#artwork/${cat}">${TAB_LABEL[cat]}</a>${folderPath(galleryFolder)
+    .map((f, k, all) => ` <span class="crumb-sep">›</span> ${k === all.length - 1 ? `<b>${esc(f.name)}</b>` : `<a href="#artwork/${cat}/${f.id}">${esc(f.name)}</a>`}`).join("")}</nav>` : "";
+  const folderGrid = byFolder && (kids.length || EDITING) ? `<div class="folders" data-parent="${galleryFolder || ""}">${kids.map((f) => folderCard(f, arts, cat)).join("")}</div>` : "";
   let i = 0;
-  $("#gallery").innerHTML = flat.length ? groups.map((g) => {
-    const key = `${galleryFilter}|${g.key || g.title}`;
+  const content = flat.length ? groups.map((g) => {
+    const key = `${cat}|${galleryFolder || ""}|${g.key || ""}`;
     const shut = g.title && collapsedGroups.has(key);
     return `
     <section class="art-group ${shut ? "is-collapsed" : ""} ${g.bottom ? "is-light" : ""}">
@@ -683,9 +709,10 @@ function renderGallery() {
       <div class="gallery">${g.items.map((x) => artFigure(x, i++, tagOf)).join("")}</div>
     </section>`;
   }).join("")
-    : `<div class="empty-state"><p class="muted">${searchQ ? `Nothing matches “${esc(searchQ)}”${refineActive() ? " with these filters" : ""}.`
-         : refineActive() ? "No artworks match these filters." : "Nothing here yet."}</p>
+    : kids.length ? "" : `<div class="empty-state"><p class="muted">${searchQ ? `Nothing matches “${esc(searchQ)}”${refineActive() ? " with these filters" : ""}.`
+         : refineActive() ? "No artworks match these filters." : galleryFolder ? "This folder is empty." : "Nothing here yet."}</p>
        ${refineActive() || searchQ ? `<button class="btn btn-ghost gloss" type="button" data-clear-refine>Clear search &amp; filters</button>` : ""}</div>`;
+  $("#gallery").innerHTML = crumbs + folderGrid + content;
   wireGallery($("#gallery"), listOf(flat));
 
   $$("[data-filter]").forEach((btn) => {
@@ -694,16 +721,11 @@ function renderGallery() {
     btn.classList.toggle("is-active", f === galleryFilter);
     btn.setAttribute("aria-selected", f === galleryFilter);
   });
-  const n = refine.framing.size + (refine.bg ? 1 : 0);
+  const n = refineCount();
   $("#refine-count").textContent = n; $("#refine-count").hidden = !n;
   $("#refine-btn").classList.toggle("is-on", n > 0);
-  const ns = refine.subs.size;
-  $("#sub-count").textContent = ns; $("#sub-count").hidden = !ns;
-  $("#sub-btn").classList.toggle("is-on", ns > 0);
-  $("#sub-refine").hidden = !visibleSubs(galleryFilter).length;
   $("#art-search-count").hidden = !searchQ;
   $("#art-search-count").textContent = `${flat.length} result${flat.length === 1 ? "" : "s"}`;
-  renderRefineSubs();
 
   const picks = Rette.pickFeatured(galleryArts(), DATA.site.featured, firstTone());
   $$("#hero-stack img").forEach((img, j) => { if (picks[j]) img.src = picks[j].url; });
@@ -723,15 +745,10 @@ function renderCommissionWorks() {
   $("#comm-more").textContent = `See all ${list.length} commissions →`;
 }
 
-/* category tabs (kept in the address, so "See more" can open #artwork/commission) */
-/** Keep only sub-category choices that exist in the current tab. */
-function pruneSubs() {
-  const ok = new Set(visibleSubs(galleryFilter).map((s) => s.id));
-  refine.subs = new Set([...refine.subs].filter((id) => ok.has(id)));
-}
+/* category tabs and folders (kept in the address: #artwork/oc/<folder>, so links and Back work) */
 $$("[data-filter]").forEach((btn) => btn.addEventListener("click", () => {
   galleryFilter = btn.dataset.filter;
-  pruneSubs();
+  galleryFolder = null;
   setHash(galleryFilter === "all" ? "artwork" : `artwork/${galleryFilter}`);
   renderGallery();
 }));
@@ -749,8 +766,8 @@ $("#gallery").addEventListener("click", (e) => {
   sessionStorage.setItem("rette-collapsed", JSON.stringify([...collapsedGroups]));
 });
 
-/* two pop-ups: Filter (framing + background) and Sub-category */
-const POPS = [["#refine-btn", "#refine-pop"], ["#sub-btn", "#sub-pop"]];
+/* the Filter pop-up (framing + background) */
+const POPS = [["#refine-btn", "#refine-pop"]];
 function setPop(popSel, open) {
   POPS.forEach(([b, p]) => {
     const on = p === popSel && open;
@@ -764,30 +781,14 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") setPop(nul
 const readChoices = () => {
   refine.framing = new Set($$("[data-framing]:checked").map((c) => c.value));
   refine.bg = $("#refine-bg").checked;
-  refine.subs = new Set($$("[data-sub]:checked").map((c) => c.value));
   renderGallery();
 };
 $("#refine-pop").addEventListener("change", readChoices);
-$("#sub-pop").addEventListener("change", readChoices);
-$("#sub-clear").addEventListener("click", () => {
-  $$("[data-sub]").forEach((c) => (c.checked = false));
-  readChoices();
-});
 function clearRefine() {
   $$(".refine-pop input").forEach((c) => (c.checked = false));
-  refine.framing.clear(); refine.bg = false; refine.subs.clear();
+  refine.framing.clear(); refine.bg = false;
   searchQ = ""; $("#art-search").value = "";
   renderGallery();
-}
-
-/* sub-category choices (only for the current tab) */
-function renderRefineSubs() {
-  const subs = visibleSubs(galleryFilter);
-  const box = $("#refine-subs");
-  if (box.contains(document.activeElement)) return; // don't rebuild while it's being clicked
-  box.innerHTML = subs.map((s) => `
-    <label class="refine-opt"><input type="checkbox" value="${s.id}" data-sub ${refine.subs.has(s.id) ? "checked" : ""} />
-      ${esc(s.name)}${galleryFilter === "all" ? ` <small>${TAB_LABEL[s.category]}</small>` : ""}</label>`).join("");
 }
 
 /* search bar */
@@ -798,6 +799,7 @@ $("#art-search").addEventListener("input", (e) => {
     const q = e.target.value.trim().toLowerCase();
     if (q && !searchQ && galleryFilter !== "all") { // a new search looks through everything
       galleryFilter = "all";
+      galleryFolder = null;
       setHash("artwork");
     }
     searchQ = q;
