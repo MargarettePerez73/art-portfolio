@@ -281,6 +281,10 @@
       <h2 id="confirm-title"></h2>
       <p id="confirm-text"></p>
       <p class="confirm-warn" id="confirm-warn" hidden>⚠ This can't be undone after you save.</p>
+      <form class="confirm-pass" id="confirm-pass" hidden>
+        <label>Type your password to delete<input type="password" id="confirm-pass-input" autocomplete="current-password" placeholder="Password" /></label>
+        <p class="form-error" id="confirm-pass-error" role="alert" hidden></p>
+      </form>
       <div class="modal-actions">
         <button class="btn btn-ghost gloss" type="button" id="confirm-no">Cancel</button>
         <button class="btn gloss" type="button" id="confirm-yes"></button>
@@ -303,20 +307,39 @@
     say(prefix + (err?.message || "Something went wrong."), true);
   }
   /** "Are you sure?" window. Resolves to true only if the confirm button is pressed. */
+  /** "Are you sure?" window. Deleting (forever) needs your password, so a stray click can't remove anything. */
   function ask({ title, text = "", yes = "Delete", no = "Cancel", danger = true, forever = false, imgs = [] }) {
-    const d = $("#confirm-modal");
+    const d = $("#confirm-modal"), btn = $("#confirm-yes"), pass = $("#confirm-pass-input"), err = $("#confirm-pass-error");
     $("#confirm-title").textContent = title;
     $("#confirm-text").textContent = text; $("#confirm-text").hidden = !text;
     $("#confirm-warn").hidden = !forever;
+    $("#confirm-pass").hidden = !forever;
+    pass.value = ""; err.hidden = true;
     $("#confirm-imgs").innerHTML = imgs.slice(0, 5).map((u) => `<img src="${esc(u)}" alt="" />`).join("") + (imgs.length > 5 ? `<b>+${imgs.length - 5}</b>` : "");
-    $("#confirm-yes").textContent = yes; $("#confirm-no").textContent = no;
-    $("#confirm-yes").className = `btn gloss ${danger ? "btn-danger-solid" : "btn-primary"}`;
-    $("#confirm-yes").onclick = () => d.close("yes");
+    btn.textContent = yes; $("#confirm-no").textContent = no;
+    btn.className = `btn gloss ${danger ? "btn-danger-solid" : "btn-primary"}`;
+    btn.disabled = forever; // until the password is typed
+    pass.oninput = () => { btn.disabled = !pass.value; err.hidden = true; };
+    const confirm = async () => {
+      if (!forever) return d.close("yes");
+      if (!pass.value || btn.dataset.busy) return;
+      btn.dataset.busy = "1"; btn.disabled = true; btn.textContent = "Checking…";
+      const { error } = await sb.auth.signInWithPassword({ email: cfg.ADMIN_EMAIL, password: pass.value });
+      delete btn.dataset.busy; btn.textContent = yes;
+      if (!error) return d.close("yes");
+      btn.disabled = !pass.value;
+      err.textContent = /invalid/i.test(error.message) ? "That's not your password, so nothing was deleted." : `Couldn't check it: ${error.message}`;
+      err.hidden = false;
+      $("#confirm-pass").classList.remove("shake"); $("#confirm-pass").offsetWidth; $("#confirm-pass").classList.add("shake");
+      pass.select();
+    };
+    btn.onclick = confirm;
+    $("#confirm-pass").onsubmit = (e) => { e.preventDefault(); confirm(); }; // Enter in the password box
     $("#confirm-no").onclick = () => d.close();
     d.returnValue = "";
     d.showModal();
-    $("#confirm-no").focus(); // pressing Enter by accident cancels
-    return new Promise((done) => d.addEventListener("close", () => done(d.returnValue === "yes"), { once: true }));
+    (forever ? pass : $("#confirm-no")).focus(); // otherwise pressing Enter by accident cancels
+    return new Promise((done) => d.addEventListener("close", () => { pass.value = ""; done(d.returnValue === "yes"); }, { once: true }));
   }
   /** Keeps the usable pictures and says clearly why any others were refused. */
   function usableImages(list, types = ["png", "jpeg", "webp", "gif"]) {
@@ -1154,7 +1177,7 @@
     const p = selPic(), i = pics.indexOf(p);
     if (e.target.closest("[data-pic-cover]")) { pics.unshift(...pics.splice(i, 1)); return renderPics(); }
     if (!e.target.closest("[data-pic-del]")) return;
-    if (!p.path.startsWith("new/") && !await ask({ title: `Remove picture ${i + 1} from the post?`, yes: "Remove", imgs: [src(p.path)],
+    if (!p.path.startsWith("new/") && !await ask({ title: `Remove picture ${i + 1} from the post?`, yes: "Remove", forever: true, imgs: [src(p.path)],
       text: "It's deleted for good when you press Save page. Until then you can still cancel." })) return;
     pics.splice(i, 1);
     selKey = (pics[i] || pics[i - 1]).key;

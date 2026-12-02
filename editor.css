@@ -394,3 +394,12 @@ html[data-theme='light'] #art-fields.is-pic { border-left-color: #946f22; }
 .flow-for { display: inline-block; margin-bottom: .7rem; padding: .3rem .6rem; border-radius: 999px; border: 1px dashed rgba(200, 162, 74, .6); color: #c8a24a; font: 700 .7rem/1 var(--body); letter-spacing: .08em; text-transform: uppercase; }
 .ed-hint { margin: .8rem 0 0; font: 500 .85rem/1.4 var(--body); color: var(--bone-dim); }
 .ed-hint a { color: #c8a24a; }
+
+/* v22: deleting asks for your password */
+.confirm-pass { display: grid; gap: .45rem; margin: 0; }
+.inq-form .confirm-pass label { gap: .4rem; }
+.confirm-pass input { letter-spacing: .08em; }
+.confirm-pass .form-error { margin: 0; }
+@media (max-width: 640px) { .confirm-pass input { font-size: 16px; } }
+.confirm-modal .confirm-pass .form-error { color: #e8a39c; font-weight: 700; }
+html[data-theme="light"] .confirm-modal .confirm-pass .form-error, html[data-theme="light"] .confirm-modal .confirm-warn { color: #a13f37; }
