@@ -945,6 +945,33 @@ lb.addEventListener("touchend", (e) => {
   touchX = null;
 });
 
+/* ---------------- footer fish: blows bubbles ---------------- */
+$("#sign").addEventListener("click", () => {
+  const fish = $(".sign-fish"), box = fish.getBoundingClientRect();
+  if (!box.width) return;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  fish.animate([{ rotate: "0deg" }, { rotate: "-14deg" }, { rotate: "9deg" }, { rotate: "-4deg" }, { rotate: "0deg" }], { duration: 600, easing: "ease-out" });
+  for (let i = 0; i < (calm ? 4 : 9); i++) {
+    const b = document.createElement("span");
+    const size = rand(6, 17);
+    b.className = "bubble";
+    // the fish faces right: bubbles come out of its mouth, then float up
+    Object.assign(b.style, { width: `${size}px`, height: `${size}px`, left: `${box.width - size / 2 + rand(-3, 4)}px`, top: `${box.height / 2 - size / 2 + rand(-5, 3)}px` });
+    fish.append(b);
+    const rise = calm ? rand(25, 45) : rand(110, 210), sway = rand(8, 20) * (Math.random() < .5 ? -1 : 1), ahead = calm ? 0 : rand(10, 30);
+    const wobble = (t) => (calm ? 0 : Math.sin(t * Math.PI * 2.5) * sway + ahead * Math.min(1, t * 2.5));
+    b.animate([
+      { transform: "translate(0, 0) scale(.4)", opacity: 0 },
+      { transform: `translate(${wobble(.15)}px, ${-rise * .15}px) scale(1)`, opacity: .95, offset: .15 },
+      { transform: `translate(${wobble(.45)}px, ${-rise * .45}px) scale(1)`, opacity: .9, offset: .45 },
+      { transform: `translate(${wobble(.8)}px, ${-rise * .85}px) scale(1.05)`, opacity: .8, offset: .85 },
+      { transform: `translate(${wobble(1)}px, ${-rise}px) scale(1.5)`, opacity: 0 }, // pop
+    ], { duration: rand(1300, 2300), delay: i * rand(60, 120), easing: "cubic-bezier(.3,.6,.4,1)", fill: "both" })
+      .finished.then(() => b.remove(), () => b.remove());
+  }
+});
+
 /* ---------------- editor: loaded only when needed ---------------- */
 /** Loads the editor (editor.js) and opens it. Visitors never download it. */
 function loadEditor() {

@@ -1352,3 +1352,74 @@ html[data-theme="light"] .flow-step.is-pay { background: linear-gradient(180deg,
 .methods-panel { margin-top: 1.6rem; }
 .methods-panel .method-groups { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 figure.proof { margin: 0; }
+
+/* =========================================================
+   v14: footer fish blows bubbles · light-mode buttons with depth
+   ========================================================= */
+.footer .sign { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent; }
+.footer .sign:focus-visible { outline: 2px solid var(--gold); outline-offset: 6px; border-radius: 10px; }
+.sign-fish { position: relative; display: grid; place-items: center; }
+.bubble {
+  position: absolute; z-index: 5; pointer-events: none; border-radius: 50%;
+  border: 1.5px solid rgba(220, 228, 240, .8);
+  background: radial-gradient(circle at 32% 30%, rgba(255, 255, 255, .75) 0 14%, rgba(255, 255, 255, .1) 30%, rgba(180, 200, 220, .06) 60%, transparent 72%);
+  box-shadow: inset -1px -2px 3px rgba(255, 255, 255, .12);
+}
+html[data-theme="light"] .bubble {
+  border-color: rgba(92, 72, 64, .4);
+  background: radial-gradient(circle at 32% 30%, #fff 0 14%, rgba(255, 255, 255, .5) 30%, rgba(150, 120, 110, .08) 60%, transparent 72%);
+}
+
+/* ---------- light mode: buttons sit on the page with soft shadows, like in dark mode ---------- */
+html[data-theme="light"] {
+  --btn-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), 0 1px 2px rgba(70, 50, 40, .10), 0 3px 9px rgba(70, 50, 40, .10);
+  --btn-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, .85), 0 2px 4px rgba(70, 50, 40, .10), 0 9px 20px rgba(70, 50, 40, .16);
+  --btn-shadow-on: 0 2px 4px rgba(43, 37, 34, .18), 0 8px 18px rgba(43, 37, 34, .22);
+}
+/* category tabs, Filter, Sub-category */
+html[data-theme="light"] .filter,
+html[data-theme="light"] .refine-btn {
+  background: linear-gradient(180deg, #fffdfa, #f4eee6); color: #5a514a; border-color: #d6cbbd; box-shadow: var(--btn-shadow);
+}
+html[data-theme="light"] .filter:hover,
+html[data-theme="light"] .refine-btn:hover {
+  background: linear-gradient(180deg, #fff, #f8f3ec); color: var(--bone); border-color: #bfb2a2; box-shadow: var(--btn-shadow-hover);
+}
+html[data-theme="light"] .filter.is-active,
+html[data-theme="light"] .refine-btn.is-on,
+html[data-theme="light"] .refine-btn[aria-expanded="true"],
+html[data-theme="light"] .refine-btn.is-on:hover,
+html[data-theme="light"] .refine-btn[aria-expanded="true"]:hover {
+  background: linear-gradient(180deg, #3d3531, #2b2522); color: #f6f0e7; border-color: #2b2522; box-shadow: var(--btn-shadow-on);
+}
+html[data-theme="light"] .filter .count { opacity: .7; }
+html[data-theme="light"] .refine-btn .refine-count { background: var(--red); color: #fff; }
+
+/* secondary buttons ("View artwork", "Client proofs", "Request on VGen"…) */
+html[data-theme="light"] .btn-ghost {
+  background: linear-gradient(180deg, #fffdfa, #f4eee6); color: #3a322e; border-color: #d3c7b8; box-shadow: var(--btn-shadow);
+}
+html[data-theme="light"] .btn-ghost:hover { background: #fff; border-color: #b9ab9a; box-shadow: var(--btn-shadow-hover); }
+
+/* header tabs */
+html[data-theme="light"] .tab:hover { background: #fffdfa; border-color: #d6cbbd; box-shadow: var(--btn-shadow); color: var(--bone); }
+html[data-theme="light"] .tab.is-active,
+html[data-theme="light"] .nav-menu .tab.is-active { background: linear-gradient(180deg, #3d3531, #2b2522); color: #f6f0e7; border-color: #2b2522; box-shadow: var(--btn-shadow-on); }
+
+/* the faint red main button: a little more presence, still no glow */
+html[data-theme="light"] .btn-primary { border-color: #c98f89; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 1px 2px rgba(120, 60, 55, .14), 0 4px 12px rgba(120, 60, 55, .14); }
+html[data-theme="light"] .btn-primary:hover,
+html[data-theme="light"] .service:hover .btn-primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 2px 4px rgba(120, 60, 55, .14), 0 9px 20px rgba(120, 60, 55, .18); }
+
+/* payment chips, support buttons, socials, theme switch */
+html[data-theme="light"] .chip { background: linear-gradient(180deg, #fffaf0, #f6ecd9); border-color: rgba(148, 111, 34, .35); box-shadow: var(--btn-shadow); }
+html[data-theme="light"] .qr-btn { background: linear-gradient(180deg, #fffdfa, #f1ebe2); border-color: #d6cbbd; box-shadow: var(--btn-shadow); }
+html[data-theme="light"] .qr-btn:hover { border-color: var(--gold); box-shadow: var(--btn-shadow-hover); }
+html[data-theme="light"] .social, html[data-theme="light"] .platform { box-shadow: var(--btn-shadow); }
+html[data-theme="light"] .social:hover, html[data-theme="light"] .platform:hover,
+html[data-theme="light"] .service:hover, html[data-theme="light"] .svc-preview:hover { box-shadow: 0 4px 10px rgba(70, 50, 40, .12), 0 16px 34px rgba(70, 50, 40, .16); }
+html[data-theme="light"] .theme-btn { background: linear-gradient(180deg, #fffdfa, #f1ebe2); border-color: #d6cbbd; box-shadow: var(--btn-shadow); }
+html[data-theme="light"] .kofi-btn:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 10px 22px rgba(200, 97, 67, .28); }
+
+/* footer fish faces right */
+.footer .sign .sign-fish img { rotate: 90deg; }
