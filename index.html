@@ -48,11 +48,11 @@
           <h1 class="display" data-bind="profile.name">Rette</h1>
           <p class="lede" data-bind="profile.intro"></p>
           <div class="hero-cta">
-            <a href="#commission" class="btn btn-primary gloss">Commission me</a>
-            <a href="#artwork" class="btn btn-ghost gloss">View artwork</a>
+            <a href="#commission" class="btn btn-primary gloss" data-t="home.cta1">Commission me</a>
+            <a href="#artwork" class="btn btn-ghost gloss" data-t="home.cta2">View artwork</a>
             <a href="#proofs" class="btn btn-ghost gloss" data-proofs-link hidden>Client proofs</a>
           </div>
-          <dl class="stats" id="stats"></dl>
+          <dl class="stats" id="stats" data-items="profile.stats"></dl>
         </div>
         <div class="hero-stack" id="hero-stack" aria-hidden="true">
           <figure class="stack-card c1 gloss"><img alt="" /></figure>
@@ -61,46 +61,51 @@
         </div>
       </div>
 
-      <h2 class="section-title">Commission status</h2>
+      <h2 class="section-title" data-t="home.status">Commission status</h2>
       <div class="status-list" id="status-list"></div>
 
       <div class="grid-3 quick">
-        <a class="panel gloss quick-link" href="#rules"><span class="eyebrow">Before you order</span><b>Rules</b><span class="muted">What I can and can't draw</span></a>
-        <a class="panel gloss quick-link" href="#payment"><span class="eyebrow">How to pay</span><b>Payment</b><span class="muted" id="quick-methods">GCash or PayPal</span></a>
-        <a class="panel gloss quick-link" href="#contact"><span class="eyebrow">Say hi</span><b>Contact</b><span class="muted" data-bind="contact.email"></span></a>
+        <a class="panel gloss quick-link" href="#rules"><span class="eyebrow" data-t="home.q1_eyebrow">Before you order</span><b data-t="home.q1_title">Rules</b><span class="muted" data-t="home.q1_text">What I can and can't draw</span></a>
+        <a class="panel gloss quick-link" href="#payment"><span class="eyebrow" data-t="home.q2_eyebrow">How to pay</span><b data-t="home.q2_title">Payment</b><span class="muted" id="quick-methods">GCash or PayPal</span></a>
+        <a class="panel gloss quick-link" href="#contact"><span class="eyebrow" data-t="home.q3_eyebrow">Say hi</span><b data-t="home.q3_title">Contact</b><span class="muted" data-bind="contact.email"></span></a>
       </div>
 
-      <h2 class="section-title">Find me</h2>
-      <div class="socials" data-socials></div>
+      <h2 class="section-title" data-t="home.find">Find me</h2>
+      <div class="socials" data-socials data-items="contact.socials" data-fields="name:Name, e.g. Instagram|handle:Handle, e.g. @rettesu|url:Link:url"></div>
     </section>
 
     <!-- ============ COMMISSION ============ -->
     <section class="page" data-page="commission" hidden>
       <header class="page-head">
-        <p class="eyebrow">Commissions</p>
-        <h1 class="display sm">Commission me</h1>
-        <p class="lede">Pick a service to see examples and send an inquiry. It arrives in my Gmail with your reference pictures.</p>
+        <p class="eyebrow" data-t="comm.eyebrow">Commissions</p>
+        <h1 class="display sm" data-t="comm.title">Commission me</h1>
+        <p class="lede" data-t="comm.lede">Pick a service to see examples and send an inquiry. It arrives in my Gmail with your reference pictures.</p>
         <a href="#proofs" class="btn btn-ghost gloss proofs-link" data-proofs-link hidden>Client proofs</a>
       </header>
       <div class="services" id="services"></div>
+      <section class="process-wrap" data-process-wrap>
+        <h2 class="section-title" data-bind="payment.process_title">Commission process</h2>
+        <p class="process-tag" data-bind="payment.process_tagline">Payment to unlock!</p>
+        <div class="flows" data-process data-items="payment.flows"></div>
+      </section>
       <div id="comm-works-wrap" hidden>
-        <h2 class="section-title">Commissioned works</h2>
+        <h2 class="section-title" data-t="comm.works">Commissioned works</h2>
         <div class="gallery" id="comm-works"></div>
         <div class="see-more-wrap"><a class="btn btn-ghost gloss" id="comm-more" href="#artwork/commission">See more commissions →</a></div>
       </div>
-      <h2 class="section-title">Also on</h2>
-      <div class="platforms" data-platforms></div>
+      <h2 class="section-title" data-t="comm.also">Also on</h2>
+      <div class="platforms" data-platforms data-items="contact.platforms" data-fields="name:Name, e.g. VGen|url:Link:url|desc:Short description:textarea"></div>
     </section>
 
     <!-- ============ CLIENT PROOFS (not in the header) ============ -->
     <section class="page" data-page="proofs" hidden>
       <a href="#commission" class="back-link">← Commission</a>
       <header class="page-head">
-        <p class="eyebrow">Outside VGen</p>
+        <p class="eyebrow" data-t="proofs.eyebrow">Outside VGen</p>
         <h1 class="display sm" data-bind="proofs.title"></h1>
         <p class="lede" data-bind="proofs.intro"></p>
       </header>
-      <div class="proof-grid" id="proofs"></div>
+      <div class="proof-grid" id="proofs" data-items="proofs.items" data-add="proofs"></div>
       <div class="see-more-wrap"><a class="btn btn-primary gloss" href="#commission">See commission rates →</a></div>
     </section>
 
@@ -113,8 +118,8 @@
     <!-- ============ ARTS ============ -->
     <section class="page" data-page="artwork" hidden>
       <header class="page-head">
-        <p class="eyebrow">Gallery</p>
-        <h1 class="display sm">Artworks</h1>
+        <p class="eyebrow" data-t="art.eyebrow">Gallery</p>
+        <h1 class="display sm" data-t="art.title">Artworks</h1>
       </header>
       <div class="art-bar">
         <div class="filters" role="tablist" aria-label="Artwork categories">
@@ -157,65 +162,64 @@
       <div id="gallery"></div>
       <aside class="cta-banner gloss">
         <div>
-          <h2>Like what you see?</h2>
-          <p>See my services, examples and rates.</p>
+          <h2 data-t="art.cta_title">Like what you see?</h2>
+          <p data-t="art.cta_text">See my services, examples and rates.</p>
         </div>
-        <a href="#commission" class="btn btn-primary gloss">See commission rates →</a>
+        <a href="#commission" class="btn btn-primary gloss" data-t="art.cta_btn">See commission rates →</a>
       </aside>
     </section>
 
     <!-- ============ RULES ============ -->
     <section class="page" data-page="rules" hidden>
       <header class="page-head">
-        <p class="eyebrow">Before you commission</p>
-        <h1 class="display sm">Rules</h1>
+        <p class="eyebrow" data-t="rules.eyebrow">Before you commission</p>
+        <h1 class="display sm" data-t="rules.title">Rules</h1>
       </header>
       <div class="grid-3" id="cando"></div>
       <article class="panel gloss rules-panel">
-        <h2 class="panel-title">Good to know</h2>
-        <ol class="rules-list" id="rules-general"></ol>
+        <h2 class="panel-title" data-t="rules.general">Good to know</h2>
+        <ol class="rules-list" id="rules-general" data-list="rules.general"></ol>
       </article>
       <div id="terms-wrap" hidden>
-        <h2 class="section-title">Terms &amp; conditions</h2>
-        <div class="terms-grid" id="terms"></div>
-        <p class="muted small terms-foot">By commissioning me, you agree to these terms.</p>
+        <h2 class="section-title" data-t="rules.terms">Terms &amp; conditions</h2>
+        <div class="terms-grid" id="terms" data-items="rules.sections" data-extra="tone"></div>
+        <p class="muted small terms-foot" data-t="rules.terms_foot">By commissioning me, you agree to these terms.</p>
       </div>
     </section>
 
     <!-- ============ PAYMENT ============ -->
     <section class="page" data-page="payment" hidden>
       <header class="page-head">
-        <p class="eyebrow">How payment works</p>
-        <h1 class="display sm">Payment</h1>
+        <p class="eyebrow" data-t="pay.eyebrow">How payment works</p>
+        <h1 class="display sm" data-t="pay.title">Payment</h1>
         <p class="lede" data-bind="payment.intro"></p>
       </header>
       <article class="panel gloss pay-terms" id="pay-terms-card" hidden>
-        <h2 class="panel-title">Payment terms</h2>
-        <ul class="pay-terms-list" id="pay-terms"></ul>
+        <h2 class="panel-title" data-t="pay.terms">Payment terms</h2>
+        <ul class="pay-terms-list" id="pay-terms" data-list="payment.terms"></ul>
       </article>
-      <div class="grid-2 pay-grid">
-        <article class="panel gloss">
-          <h2 class="panel-title" data-bind="payment.steps_title">Steps</h2>
-          <ol class="process" id="pay-steps"></ol>
-        </article>
-        <article class="panel gloss">
-          <h2 class="panel-title">Methods</h2>
-          <div class="method-groups" id="pay-methods"></div>
-          <p class="muted" data-bind="payment.note"></p>
-        </article>
-      </div>
+      <section class="process-wrap" data-process-wrap>
+        <h2 class="section-title" data-bind="payment.process_title">Commission process</h2>
+        <p class="process-tag" data-bind="payment.process_tagline">Payment to unlock!</p>
+        <div class="flows" data-process data-items="payment.flows"></div>
+      </section>
+      <article class="panel gloss methods-panel">
+        <h2 class="panel-title" data-t="pay.methods">Methods</h2>
+        <div class="method-groups" id="pay-methods" data-items="payment.method_groups" data-fields="label:Who, e.g. Local clients|methods:Methods, separated by commas, e.g. MariBank, GCash"></div>
+        <p class="muted" data-bind="payment.note" data-ph="Extra note (optional)"></p>
+      </article>
       <article class="panel gloss support-card" id="support-card" hidden>
         <div class="support-text">
-          <p class="eyebrow">No commission needed</p>
-          <h2>Support me</h2>
+          <p class="eyebrow" data-t="pay.support_eyebrow">No commission needed</p>
+          <h2 data-t="pay.support_title">Support me</h2>
           <p class="muted" data-bind="payment.support_text"></p>
         </div>
         <div class="support-actions">
-          <a class="kofi-btn gloss" id="kofi-btn" target="_blank" rel="noopener">
+          <a class="kofi-btn gloss" id="kofi-btn" target="_blank" rel="noopener" data-prop="payment.support_url" data-prop-label="Ko-fi link" data-prop-type="url">
             <img src="icons/kofi.svg" alt="" /><span><span data-bind="payment.support_button">Buy me a Ko-fi</span><small id="kofi-sub"></small></span>
           </a>
-          <button class="qr-btn gloss" type="button" id="paypal-btn" hidden><img src="icons/paypal.svg" alt="" />PayPal</button>
-          <div class="qr-btns" id="qr-btns"></div>
+          <button class="qr-btn gloss" type="button" id="paypal-btn" hidden data-prop="payment.paypal_email" data-prop-label="PayPal email" data-prop-type="email"><img src="icons/paypal.svg" alt="" />PayPal</button>
+          <div class="qr-btns" id="qr-btns" data-items="payment.support_qr" data-fields="name:Name, e.g. GCash|note:Note under the QR (optional), e.g. account name|image_path:QR picture:qr"></div>
         </div>
       </article>
     </section>
@@ -223,25 +227,25 @@
     <!-- ============ CONTACT ============ -->
     <section class="page" data-page="contact" hidden>
       <header class="page-head">
-        <p class="eyebrow">Get in touch</p>
-        <h1 class="display sm">Contact</h1>
+        <p class="eyebrow" data-t="contact.eyebrow">Get in touch</p>
+        <h1 class="display sm" data-t="contact.title">Contact</h1>
         <p class="lede" data-bind="contact.note"></p>
       </header>
-      <a class="mail-big gloss" id="mail-big" href="#contact" target="_blank" rel="noopener"><span class="muted small">Gmail</span><b data-bind="contact.email"></b><span class="p-go">Write to me →</span></a>
+      <a class="mail-big gloss" id="mail-big" href="#contact" target="_blank" rel="noopener"><span class="muted small" data-t="contact.mail_label">Gmail</span><b data-bind="contact.email"></b><span class="p-go" data-t="contact.mail_go">Write to me →</span></a>
       <p class="muted" data-bind="contact.reply_note"></p>
-      <h2 class="section-title">Commission platforms</h2>
-      <div class="platforms" data-platforms></div>
-      <h2 class="section-title">Social media</h2>
-      <div class="socials" data-socials></div>
+      <h2 class="section-title" data-t="contact.platforms">Commission platforms</h2>
+      <div class="platforms" data-platforms data-items="contact.platforms" data-fields="name:Name, e.g. VGen|url:Link:url|desc:Short description:textarea"></div>
+      <h2 class="section-title" data-t="contact.socials">Social media</h2>
+      <div class="socials" data-socials data-items="contact.socials" data-fields="name:Name, e.g. Instagram|handle:Handle, e.g. @rettesu|url:Link:url"></div>
     </section>
   </main>
 
   <footer class="footer">
     <a href="#home" class="sign" aria-label="Art of Rette, back to Home"><img class="only-dark" src="icons/fishbone-white.png" alt="" /><img class="only-light" src="icons/fishbone-black.png" alt="" /><span>Art of <span data-bind="profile.name">Rette</span></span></a>
-    <p>© <span id="year"></span> <span data-bind="profile.name">Rette</span> · All artworks are mine. Please don't trace or use for AI training.</p>
+    <p>© <span id="year"></span> <span data-bind="profile.name">Rette</span> · <span data-t="footer.note">All artworks are mine. Please don't trace or use for AI training.</span></p>
   </footer>
 
-  <a class="edit-fab gloss" id="edit-fab" href="#" aria-label="Edit this page" title="Edit this page" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 20l.9-4.3L16.2 4.4a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.3 19.1 4 20zM14.3 6.3l3.4 3.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+  <a class="edit-fab gloss" id="edit-fab" href="#" aria-label="Edit this site" title="Edit this site" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 20l.9-4.3L16.2 4.4a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.3 19.1 4 20zM14.3 6.3l3.4 3.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
 
   <!-- ============ LIGHTBOX ============ -->
   <dialog class="lightbox" id="lightbox" aria-label="Artwork viewer">

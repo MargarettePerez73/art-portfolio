@@ -1,4 +1,4 @@
-/* Shared by the public site (index.html) and the editor (admin.html). */
+/* Shared by the public site (script.js) and the on-page editor (editor.js). */
 (() => {
   const cfg = window.RETTE_CONFIG || {};
   let client = null;
@@ -11,7 +11,10 @@
     return client;
   }
 
+  /** Pictures added in the editor but not saved yet: "new/<id>" → { file, url (a preview), raw } */
+  const pending = new Map();
   function publicUrl(imagePath) {
+    if (pending.has(imagePath)) return pending.get(imagePath).url;
     const sb = getSupabase();
     return sb ? sb.storage.from(cfg.BUCKET).getPublicUrl(imagePath).data.publicUrl : imagePath;
   }
@@ -38,10 +41,8 @@
 
   function listenForSecret(onUnlock) {
     let buffer = "";
-    let fired = false;
     const fire = (field) => {
-      if (fired) return;
-      fired = true;
+      buffer = "";
       if (field) field.value = field.value.slice(0, -PHRASE_LEN); // don't leave it in the box
       onUnlock();
     };
@@ -190,12 +191,8 @@
   }
   setupDrawer();
 
-  const GATE_KEY = "rette-gate";
   window.Rette = {
-    cfg, getSupabase, publicUrl, listenForSecret, loadContent, mergeSite, fromDbArtwork, pickFeatured, byYear, esc,
+    cfg, getSupabase, publicUrl, pending, listenForSecret, loadContent, mergeSite, fromDbArtwork, pickFeatured, byYear, esc,
     CAT_LABEL, STATUS_LABEL, FRAMING_LABEL, CATEGORIES,
-    openGate(tab = "") { sessionStorage.setItem(GATE_KEY, String(Date.now())); location.href = "admin.html" + (tab ? "#" + tab : ""); },
-    gateIsOpen() { return Date.now() - Number(sessionStorage.getItem(GATE_KEY) || 0) < 30 * 60 * 1000; },
-    closeGate() { sessionStorage.removeItem(GATE_KEY); },
   };
 })();

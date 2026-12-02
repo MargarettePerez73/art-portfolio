@@ -1,6 +1,7 @@
 /* =========================================================
-   Rette — public site. All content comes from Supabase (edited
-   in admin.html); starter-content.js is the fallback.
+   Art of Rette — public site. All content comes from Supabase;
+   starter-content.js is the fallback. The editor (editor.js) runs
+   on top of this same page, so you edit exactly what visitors see.
    ========================================================= */
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -11,10 +12,21 @@ const MAX_TOTAL_MB = 10; // FormSubmit limit for all attachments together
 let DATA = { artworks: [], services: [], subcategories: [], site: Rette.mergeSite(null) };
 const { FRAMING_LABEL, CATEGORIES } = Rette;
 let galleryFilter = "all";
+let EDITING = false; // true while the editor is open: hidden things show, empty things stay editable
+
+/** Tells the editor the page was redrawn, so it can add its buttons again. */
+function rendered() {
+  if (rendered.queued) return;
+  rendered.queued = true;
+  queueMicrotask(() => { rendered.queued = false; document.dispatchEvent(new Event("rette:render")); });
+}
 
 /* ---------------- helpers ---------------- */
 const hiddenSub = (id) => !!id && DATA.subcategories.some((s) => s.id === id && s.hidden);
-const galleryArts = () => DATA.artworks.filter((a) => a.show_in_gallery && a.pics.length);
+/** What visitors see in the gallery. */
+const galleryArts = () => DATA.artworks.filter((a) => a.show_in_gallery && a.pics.length && !a.offSite);
+/** What the gallery shows right now: in the editor, hidden artworks too (dimmed). */
+const shownArts = () => (EDITING ? DATA.artworks.filter((a) => a.pics.length) : galleryArts());
 /** One picture of a post with its final details: its own where set ("individual"), the post's everywhere else ("general"). */
 function picOf(a, p) {
   const cat = p.category || a.cat;
@@ -28,10 +40,12 @@ function picOf(a, p) {
     client_name: p.client_type ? p.client_name || "" : same ? a.client_name : "",
   };
 }
-/** Fills a.pics, leaving out pictures that sit in a hidden sub-category. */
+/** Fills a.pics, leaving out pictures that sit in a hidden sub-category (the editor keeps them). */
 function preparePics() {
   DATA.artworks.forEach((a) => {
-    a.pics = (a.images?.length ? a.images : [{ url: a.url }]).map((p) => picOf(a, p)).filter((p) => !hiddenSub(p.subcategory_id));
+    const all = (a.images?.length ? a.images : [{ url: a.url }]).map((p) => picOf(a, p));
+    a.offSite = !a.show_in_gallery || all.every((p) => hiddenSub(p.subcategory_id)); // visitors don't see it
+    a.pics = EDITING ? all : all.filter((p) => !hiddenSub(p.subcategory_id));
     if (a.pics.length) a.url = a.pics[0].url;
   });
 }
@@ -99,17 +113,57 @@ function showRoute() {
   const page = $(`[data-page="${route}"]`);
   page.style.animation = "none"; page.offsetHeight; page.style.animation = "";
   window.scrollTo({ top: 0 });
-  $("#edit-fab").dataset.tab = { commission: "services", service: "services", proofs: "proofs", artwork: "artworks" }[route] || "site";
+  rendered();
 }
 window.addEventListener("hashchange", showRoute);
 
+/** Redraws everything from DATA, staying where you are (used by the editor after each change). */
+function refresh() {
+  preparePics();
+  renderSite();
+  renderServices();
+  renderGallery();
+  const { route, arg } = currentRoute();
+  if (route === "service" && !renderServiceDetail(arg)) location.replace("#commission");
+  rendered();
+}
+
 /* ---------------- render: site text ---------------- */
+/** [item, index] pairs of a list: empty ones are skipped, except in the editor (so they can be filled in). */
+const kept = (list, ok = Boolean) => (list || []).map((x, i) => [x, i]).filter(([x]) => EDITING || ok(x));
+/** <li> items of a list of text (data-i lets the editor find each one). */
+const listHtml = (items) => kept(items).map(([t, i]) => `<li data-i="${i}">${esc(t)}</li>`).join("");
+const LOCK = `<svg class="lock" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path class="shackle" d="M7.5 10.5V8a4.5 4.5 0 0 1 9 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.6" fill="currentColor"/><circle cx="12" cy="15.4" r="1.6" fill="#17181b"/></svg>`;
+
+/** Commission process cards: each step in order, payment steps locked until paid. */
+function processHtml(site) {
+  return kept(site.payment.flows, (f) => f.title || (f.steps || []).length).map(([f, fi]) => `
+    <article class="flow panel gloss" data-i="${fi}">
+      <header class="flow-head">
+        <h3 data-f="title" data-ph="Process name">${esc(f.title)}</h3>
+        ${f.note || EDITING ? `<span class="flow-note" data-f="note" data-ph="Short note (optional)">${esc(f.note)}</span>` : ""}
+      </header>
+      <ol class="flow-steps" data-items="payment.flows.${fi}.steps" data-extra="pay">${kept(f.steps, (s) => s.text).map(([s, si], n) => `
+        <li class="flow-step ${s.pay ? "is-pay" : ""}" data-i="${si}" style="--d:${n * 90}ms">
+          <span class="flow-num">${s.pay ? LOCK : n + 1}</span>
+          <span class="flow-text" data-f="text" data-ph="Step">${esc(s.text)}</span>
+          ${s.pay ? `<small class="flow-unlock">${esc(site.payment.unlock_label || "Unlocks the next step")}</small>` : ""}
+        </li>`).join("")}
+      </ol>
+    </article>`).join("");
+}
+
 function renderSite() {
   const site = DATA.site;
   $$("[data-bind]").forEach((el) => {
     const v = get(site, el.dataset.bind);
     el.textContent = v ?? "";
-    if (el.tagName === "P") el.hidden = !v;
+    if (el.tagName === "P") el.hidden = !v && !EDITING;
+  });
+  // fixed wording (headings, buttons…) that can be reworded in the editor; the page's own text is the default
+  $$("[data-t]").forEach((el) => {
+    el.dataset.def ??= el.textContent.trim();
+    el.textContent = site.texts?.[el.dataset.t] || el.dataset.def;
   });
   if (site.profile.avatar_path) {
     const url = Rette.publicUrl(site.profile.avatar_path);
@@ -117,23 +171,23 @@ function renderSite() {
   }
   document.title = `Art of ${site.profile.name}`;
 
-  $("#stats").innerHTML = (site.profile.stats || []).filter((s) => s.value)
-    .map((s) => `<div><dt>${esc(s.value)}</dt><dd>${esc(s.label)}</dd></div>`).join("");
+  $("#stats").innerHTML = kept(site.profile.stats, (s) => s.value)
+    .map(([s, i]) => `<div data-i="${i}"><dt data-f="value" data-ph="5.0★">${esc(s.value)}</dt><dd data-f="label" data-ph="label">${esc(s.label)}</dd></div>`).join("");
 
   // socials + platforms (both Home and Contact)
-  const socials = (site.contact.socials || []).filter((s) => s.url).map((s) => `
-    <a class="social gloss" href="${esc(s.url)}" target="_blank" rel="noopener">
+  const socials = kept(site.contact.socials, (s) => s.url).map(([s, i]) => `
+    <a class="social gloss" href="${esc(s.url)}" target="_blank" rel="noopener" data-i="${i}">
       ${iconHtml(s.name, s.url)}
       <span><b>${esc(s.name)}</b><small>${esc(s.handle)}</small></span>
     </a>`).join("");
   $$("[data-socials]").forEach((el) => (el.innerHTML = socials));
 
   const email = site.contact.email;
-  const platforms = (site.contact.platforms || []).filter((p) => p.url).map((p) => `
-    <a class="platform gloss" href="${esc(p.url)}" target="_blank" rel="noopener">
+  const platforms = kept(site.contact.platforms, (p) => p.url).map(([p, i]) => `
+    <a class="platform gloss" href="${esc(p.url)}" target="_blank" rel="noopener" data-i="${i}">
       <span class="p-name">${iconHtml(p.name, p.url)}${esc(p.name)}</span>
       <span class="p-desc">${esc(p.desc)}</span>
-      <span class="p-go">${esc(p.url.replace(/^https?:\/\/(www\.)?/, ""))} ↗</span>
+      <span class="p-go">${esc((p.url || "").replace(/^https?:\/\/(www\.)?/, ""))} ↗</span>
     </a>`).join("") + (email ? `
     <a class="platform gloss" href="${gmailLink(email, "Commission inquiry")}" target="_blank" rel="noopener">
       <span class="p-name">${iconHtml("Gmail", "mailto:")}Gmail</span>
@@ -144,33 +198,33 @@ function renderSite() {
   $("#mail-big").href = gmailLink(email, "Hello Rette!");
 
   // rules
-  const list = (items) => (items || []).filter(Boolean).map((i) => `<li>${esc(i)}</li>`).join("");
   $("#cando").innerHTML = `
-    <article class="panel gloss cando-col yes"><h2 class="panel-title"><span>✔</span> Can do</h2><ul>${list(site.rules.can)}</ul></article>
-    <article class="panel gloss cando-col maybe"><h2 class="panel-title"><span>◐</span> Will try</h2><ul>${list(site.rules.try)}</ul></article>
-    <article class="panel gloss cando-col no"><h2 class="panel-title"><span>✕</span> Cannot do</h2><ul>${list(site.rules.cannot)}</ul></article>`;
-  $("#rules-general").innerHTML = list(site.rules.general);
+    <article class="panel gloss cando-col yes"><h2 class="panel-title"><span>✔</span> <span data-t="rules.can">Can do</span></h2><ul data-list="rules.can">${listHtml(site.rules.can)}</ul></article>
+    <article class="panel gloss cando-col maybe"><h2 class="panel-title"><span>◐</span> <span data-t="rules.try">Will try</span></h2><ul data-list="rules.try">${listHtml(site.rules.try)}</ul></article>
+    <article class="panel gloss cando-col no"><h2 class="panel-title"><span>✕</span> <span data-t="rules.cannot">Cannot do</span></h2><ul data-list="rules.cannot">${listHtml(site.rules.cannot)}</ul></article>`;
+  $$("#cando [data-t]").forEach((el) => (el.textContent = site.texts?.[el.dataset.t] || el.textContent));
+  $("#rules-general").innerHTML = listHtml(site.rules.general);
 
   // terms & conditions
-  const sections = (site.rules.sections || []).filter((s) => s.title || (s.items || []).length);
-  $("#terms-wrap").hidden = !sections.length;
-  $("#terms").innerHTML = sections.map((s) => `
-    <article class="panel gloss term ${s.tone === "yes" ? "yes" : s.tone === "no" ? "no" : ""}">
-      <h3 class="term-title">${s.tone === "yes" ? "<span>✔</span>" : s.tone === "no" ? "<span>✕</span>" : ""}${esc(s.title)}</h3>
-      ${s.intro ? `<p class="term-intro">${esc(s.intro)}</p>` : ""}
-      ${(s.items || []).filter(Boolean).length ? `<ul>${list(s.items)}</ul>` : ""}
-      ${s.note ? `<p class="term-note">${esc(s.note)}</p>` : ""}
+  const sections = kept(site.rules.sections, (s) => s.title || (s.items || []).length);
+  $("#terms-wrap").hidden = !sections.length && !EDITING;
+  $("#terms").innerHTML = sections.map(([s, i]) => `
+    <article class="panel gloss term ${s.tone === "yes" ? "yes" : s.tone === "no" ? "no" : ""}" data-i="${i}">
+      <h3 class="term-title">${s.tone === "yes" ? "<span>✔</span>" : s.tone === "no" ? "<span>✕</span>" : ""}<span data-f="title" data-ph="Section title">${esc(s.title)}</span></h3>
+      ${s.intro || EDITING ? `<p class="term-intro" data-f="intro" data-ph="Intro sentence (optional)">${esc(s.intro)}</p>` : ""}
+      ${kept(s.items).length || EDITING ? `<ul data-list="rules.sections.${i}.items">${listHtml(s.items)}</ul>` : ""}
+      ${s.note || EDITING ? `<p class="term-note" data-f="note" data-ph="Closing note (optional)">${esc(s.note)}</p>` : ""}
     </article>`).join("");
 
   // payment
-  $("#pay-steps").innerHTML = (site.payment.steps || []).filter(Boolean).map((s) => `<li>${esc(s)}</li>`).join("");
-  $("[data-bind='payment.steps_title']").textContent = site.payment.steps_title || "Steps";
-  const payTerms = (site.payment.terms || []).filter(Boolean);
-  $("#pay-terms-card").hidden = !payTerms.length;
-  $("#pay-terms").innerHTML = payTerms.map((t) => `<li>${esc(t)}</li>`).join("");
+  const payTerms = kept(site.payment.terms);
+  $("#pay-terms-card").hidden = !payTerms.length && !EDITING;
+  $("#pay-terms").innerHTML = listHtml(site.payment.terms);
+  $$("[data-process]").forEach((el) => (el.innerHTML = processHtml(site)));
+  $$("[data-process-wrap]").forEach((el) => (el.hidden = !el.querySelector(".flow")));
   const groups = methodGroups(site);
   $("#pay-methods").innerHTML = groups.map((g) => `
-    <div class="method-group">
+    <div class="method-group" data-i="${g.i}">
       ${g.label ? `<h3>${esc(g.label)}</h3>` : ""}
       <div class="methods-chips">${g.methods.map((m) => `<span class="chip gloss">${iconFile(m) ? `<img src="icons/${iconFile(m)}" alt="" />` : ""}${esc(m)}</span>`).join("")}</div>
     </div>`).join("");
@@ -178,29 +232,33 @@ function renderSite() {
 
   // support me: Ko-fi link + QR pop-ups
   const supportUrl = site.payment.support_url;
-  const qrs = (site.payment.support_qr || []).filter((q) => q.name && q.image_path);
+  const qrs = kept(site.payment.support_qr, (q) => q.name && q.image_path);
   const paypal = site.payment.paypal_email;
-  $("#support-card").hidden = !supportUrl && !qrs.length && !paypal;
-  $("#paypal-btn").hidden = !paypal;
+  $("#support-card").hidden = !supportUrl && !qrs.length && !paypal && !EDITING;
+  $("#paypal-btn").hidden = !paypal && !EDITING;
+  $("#paypal-btn").classList.toggle("is-empty", !paypal);
   $("#paypal-email").textContent = paypal || "";
-  $("#kofi-btn").hidden = !supportUrl;
-  if (supportUrl) {
-    $("#kofi-btn").href = supportUrl;
-    $("#kofi-btn img").src = `icons/${iconFile("", supportUrl) || "kofi.svg"}`;
-    $("#kofi-sub").textContent = supportUrl.replace(/^https?:\/\/(www\.)?/, "");
-  }
-  $("#qr-btns").innerHTML = qrs.map((q, i) => `
-    <button class="qr-btn gloss" type="button" data-qr="${i}">${iconFile(q.name) ? `<img src="icons/${iconFile(q.name)}" alt="" />` : ""}${esc(q.name)}</button>`).join("");
-  $("#qr-btns").onclick = (e) => { const b = e.target.closest("[data-qr]"); if (b) openQr(qrs[+b.dataset.qr]); };
+  $("#kofi-btn").hidden = !supportUrl && !EDITING;
+  $("#kofi-btn").classList.toggle("is-empty", !supportUrl);
+  $("#kofi-btn").href = supportUrl || "#payment";
+  $("#kofi-btn img").src = `icons/${(supportUrl && iconFile("", supportUrl)) || "kofi.svg"}`;
+  $("#kofi-sub").textContent = supportUrl ? supportUrl.replace(/^https?:\/\/(www\.)?/, "") : "No link yet";
+  $("#qr-btns").innerHTML = qrs.map(([q, i]) => `
+    <button class="qr-btn gloss ${q.image_path ? "" : "is-empty"}" type="button" data-qr="${i}" data-i="${i}">${iconFile(q.name) ? `<img src="icons/${iconFile(q.name)}" alt="" />` : ""}${esc(q.name || "New QR")}</button>`).join("");
+  $("#qr-btns").onclick = (e) => {
+    const q = site.payment.support_qr[e.target.closest("[data-qr]")?.dataset.qr];
+    if (q?.image_path) openQr(q);
+  };
 
   renderProofs();
+  rendered();
 }
 
-/** Payment methods grouped by client type: [{ label, methods: [..] }] */
+/** Payment methods grouped by client type: [{ label, methods: [..], i }] */
 function methodGroups(site) {
   return (site.payment.method_groups || [])
-    .map((g) => ({ label: g.label || "", methods: String(g.methods || "").split(",").map((m) => m.trim()).filter(Boolean) }))
-    .filter((g) => g.methods.length);
+    .map((g, i) => ({ i, label: g.label || "", methods: String(g.methods || "").split(",").map((m) => m.trim()).filter(Boolean) }))
+    .filter((g) => g.methods.length || EDITING);
 }
 
 /* ---------- support PayPal pop-up ---------- */
@@ -237,14 +295,17 @@ $("#qr-download").addEventListener("click", () => {
 
 /* ---------- client proofs (own page, opened from Home and Commission) ---------- */
 function renderProofs() {
-  const list = (DATA.site.proofs?.items || []).filter((p) => p.image_path)
-    .map((p) => ({ title: p.caption || "Client proof", caption: p.caption, url: Rette.publicUrl(p.image_path), description: "" }));
-  $$("[data-proofs-link]").forEach((a) => { a.hidden = !list.length; a.textContent = DATA.site.proofs?.title || "Client proofs"; });
-  $("#proofs").innerHTML = list.map((p, i) => `
-    <button class="proof gloss" type="button" data-proof="${i}" aria-label="View ${esc(p.title)}">
-      <img src="${p.url}" alt="" loading="lazy" />${p.caption ? `<span>${esc(p.caption)}</span>` : ""}
-    </button>`).join("") || `<p class="muted">No proofs posted yet.</p>`;
-  $("#proofs").onclick = (e) => { const b = e.target.closest("[data-proof]"); if (b) openLightbox(list, +b.dataset.proof); };
+  const items = kept(DATA.site.proofs?.items, (p) => p.image_path);
+  const list = items.map(([p, i]) => ({ i, title: p.caption || "Client proof", caption: p.caption, url: Rette.publicUrl(p.image_path), description: "" }));
+  $$("[data-proofs-link]").forEach((a) => { a.hidden = !list.length && !EDITING; a.textContent = DATA.site.proofs?.title || "Client proofs"; });
+  $("#proofs").innerHTML = list.map((p, n) => `
+    <figure class="proof gloss" tabindex="0" role="button" data-proof="${n}" data-i="${p.i}" aria-label="View ${esc(p.title)}">
+      <img src="${p.url}" alt="" loading="lazy" />${p.caption || EDITING ? `<span data-f="caption" data-ph="Caption (optional)">${esc(p.caption)}</span>` : ""}
+    </figure>`).join("") || (EDITING ? "" : `<p class="muted">No proofs posted yet.</p>`);
+  const open = (e) => { const b = e.target.closest("[data-proof]"); if (b) openLightbox(list, +b.dataset.proof); };
+  $("#proofs").onclick = open;
+  $("#proofs").onkeydown = (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-proof]")) { e.preventDefault(); open(e); } };
+  rendered();
 }
 
 /* ---------------- render: services ---------------- */
@@ -253,7 +314,7 @@ const coverOf = (s) => s.photos[0]?.url;
 
 /** Art-preview cards linking to each service (Home + "Other services"). */
 const previewCards = (list) => `<div class="svc-previews">${list.map((s, i) => `
-  <a class="svc-preview gloss ${s.status === "closed" ? "is-closed" : ""}" href="#service/${s.id}" style="animation-delay:${i * 70}ms">
+  <a class="svc-preview gloss ${s.status === "closed" ? "is-closed" : ""}" href="#service/${s.id}" data-id="${s.id}" style="animation-delay:${i * 70}ms">
     ${coverOf(s) ? `<img src="${coverOf(s)}" alt="" loading="lazy" />` : `<span class="sp-empty">${esc(s.name.slice(0, 1))}</span>`}
     <span class="sp-top">
       <span class="sp-group">${esc(s.group_label)}</span>${badge(s)}
@@ -269,7 +330,7 @@ const previewCards = (list) => `<div class="svc-previews">${list.map((s, i) => `
 
 function renderServices() {
   $("#services").innerHTML = DATA.services.map((s) => `
-    <a class="service gloss" href="#service/${s.id}">
+    <a class="service gloss" href="#service/${s.id}" data-id="${s.id}">
       <div class="service-img">${coverOf(s) ? `<img src="${coverOf(s)}" alt="" loading="lazy" />` : `<span class="no-img">No photos yet</span>`}
         ${s.photos.length > 1 ? `<span class="photo-count">${s.photos.length} examples</span>` : ""}</div>
       <div class="service-body">
@@ -279,9 +340,10 @@ function renderServices() {
         ${s.no_revisions ? `<span class="flag">No sketch approval · no revisions</span>` : ""}
         <span class="btn btn-primary gloss">${s.status === "closed" ? "View" : "View & commission"}</span>
       </div>
-    </a>`).join("") || `<p class="muted">No services listed right now.</p>`;
+    </a>`).join("") || (EDITING ? "" : `<p class="muted">No services listed right now.</p>`);
 
   $("#status-list").innerHTML = previewCards(DATA.services);
+  rendered();
 }
 
 function renderServiceDetail(id) {
@@ -304,11 +366,11 @@ function renderServiceDetail(id) {
 
     <div class="svc-info">
       <div class="service-top"><span class="group">${esc(s.group_label)}</span>${badge(s)}</div>
-      <h1 class="display sm">${esc(s.name)}</h1>
+      <h1 class="display sm" data-edit="svc:${s.id}.name" data-ph="Service name">${esc(s.name)}</h1>
       <div class="price lg">${priceText(s)}</div>
       ${s.no_revisions ? `<p class="flag big">⚡ No sketch approval, no updates and no revisions for this service.</p>` : ""}
-      <ul class="svc-includes">${s.includes.filter(Boolean).map((i) => `<li>${esc(i)}</li>`).join("")}</ul>
-      ${s.notes ? `<p class="note">${esc(s.notes)}</p>` : ""}
+      <ul class="svc-includes" data-list="svc:${s.id}.includes">${listHtml(s.includes)}</ul>
+      ${s.notes || EDITING ? `<p class="note" data-edit="svc:${s.id}.notes" data-ph="Notes for clients (optional)">${esc(s.notes)}</p>` : ""}
       <div class="svc-cta">
         <button class="btn btn-primary gloss" type="button" id="commission-now" ${closed ? "disabled" : ""}>${closed ? "Closed for now" : s.status === "waitlist" ? "Join waitlist" : "Commission now"}</button>
         ${vgen ? `<a class="btn btn-ghost gloss" href="${esc(vgen.url)}" target="_blank" rel="noopener">Request on VGen ↗</a>` : ""}
@@ -373,6 +435,7 @@ function renderServiceDetail(id) {
     setTimeout(() => form.querySelector("input[name=name]").focus({ preventScroll: true }), 400);
   });
   setupInquiry();
+  rendered();
   return true;
 }
 
@@ -486,7 +549,7 @@ const TAB_LABEL = { commission: "Commission", fanart: "Fanart", oc: "OCs" };
 const refine = { framing: new Set(), bg: false, subs: new Set() };
 let searchQ = "";
 const subName = (id) => DATA.subcategories.find((s) => s.id === id)?.name;
-const visibleSubs = (cat) => DATA.subcategories.filter((s) => !s.hidden && (!cat || cat === "all" || s.category === cat));
+const visibleSubs = (cat) => DATA.subcategories.filter((s) => (EDITING || !s.hidden) && (!cat || cat === "all" || s.category === cat));
 const refineCount = () => refine.framing.size + (refine.bg ? 1 : 0) + refine.subs.size;
 const refineActive = () => refineCount() > 0;
 const passesRefine = (p) => (!refine.framing.size || refine.framing.has(p.framing)) && (!refine.bg || p.has_background)
@@ -525,7 +588,7 @@ const multiIcon = (a) => imagesOf(a).length < 2 ? "" : `<span class="multi" titl
 function artFigure({ a, j, byDesc }, i, tagOf) {
   const p = a.pics[j], n = a.pics.length, tag = tagOf(p);
   return `
-    <figure class="art gloss ${byDesc ? "has-hit" : ""}" tabindex="0" data-index="${i}" data-pic="${j}" style="animation-delay:${Math.min(i, 20) * 45}ms">
+    <figure class="art gloss ${byDesc ? "has-hit" : ""} ${a.offSite ? "is-off" : ""}" tabindex="0" data-index="${i}" data-pic="${j}" data-id="${esc(a.id)}" style="animation-delay:${Math.min(i, 20) * 45}ms">
       <img src="${p.url}" alt="${esc(a.title)} (${CAT_LABEL[p.cat]})" loading="lazy" onerror="this.closest('.art').remove()" />
       ${multiIcon(a)}
       ${n > 1 ? `<button class="pic-nav prev" type="button" data-flip="-1" aria-label="Previous picture" ${j === 0 ? "hidden" : ""}>‹</button>
@@ -558,7 +621,7 @@ function wireGallery(container, list) {
 }
 
 function renderGallery() {
-  const arts = galleryArts();
+  const arts = shownArts();
   const visible = entriesFor(arts, galleryFilter);
   const subOf = (x) => x.a.pics[x.j].subcategory_id;
 
@@ -574,7 +637,8 @@ function renderGallery() {
   const bySub = (items, prefix) => {
     if (galleryFilter === "all") return [{ title: prefix, items }];
     const subs = visibleSubs(galleryFilter);
-    const out = subs.map((s) => ({ title: prefix ? `${prefix} · ${s.name}` : s.name, items: items.filter((x) => subOf(x) === s.id) }));
+    const name = (s) => s.name + (s.hidden ? " (hidden from visitors)" : "");
+    const out = subs.map((s) => ({ title: prefix ? `${prefix} · ${name(s)}` : name(s), items: items.filter((x) => subOf(x) === s.id) }));
     const rest = items.filter((x) => !subs.some((s) => s.id === subOf(x)));
     const named = out.some((g) => g.items.length);
     out.push({ title: prefix ? (named ? `${prefix} · more` : prefix) : named ? `More ${TAB_LABEL[galleryFilter]}` : null, items: rest });
@@ -619,14 +683,15 @@ function renderGallery() {
   $("#art-search-count").textContent = `${flat.length} result${flat.length === 1 ? "" : "s"}`;
   renderRefineSubs();
 
-  const picks = Rette.pickFeatured(arts, DATA.site.featured, firstTone());
+  const picks = Rette.pickFeatured(galleryArts(), DATA.site.featured, firstTone());
   $$("#hero-stack img").forEach((img, j) => { if (picks[j]) img.src = picks[j].url; });
   renderCommissionWorks();
+  rendered();
 }
 
 /* commissioned works on the Commission page */
 function renderCommissionWorks() {
-  const all = entriesFor(galleryArts(), "commission", false);
+  const all = entriesFor(shownArts(), "commission", false);
   const list = [...all.filter((x) => toneOf(x.a) === firstTone()), ...all.filter((x) => toneOf(x.a) !== firstTone())];
   $("#comm-works-wrap").hidden = !list.length;
   $("#comm-works").innerHTML = list.slice(0, COMM_PREVIEW).map((x, j) => artFigure(x, j, (p) => FRAMING_LABEL[p.framing])).join("");
@@ -880,7 +945,21 @@ lb.addEventListener("touchend", (e) => {
   touchX = null;
 });
 
-/* ---------------- edit shortcut (only when you're signed in) ---------------- */
+/* ---------------- editor: loaded only when needed ---------------- */
+/** Loads the editor (editor.js) and opens it. Visitors never download it. */
+function loadEditor() {
+  if (window.RetteEditor) return window.RetteEditor.start();
+  if (loadEditor.busy) return;
+  loadEditor.busy = true;
+  document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "editor.css" }));
+  const add = (src) => new Promise((ok, no) => document.body.append(Object.assign(document.createElement("script"), { src, onload: ok, onerror: no })));
+  (window.Sortable ? Promise.resolve() : add("https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"))
+    .then(() => add("editor.js"))
+    .then(() => window.RetteEditor.start())
+    .catch(() => toast("Couldn't load the editor. Check your internet connection and try again."))
+    .finally(() => (loadEditor.busy = false));
+}
+/** The pencil button shows only when you're signed in. After a reload you go straight back to editing. */
 async function setupEditShortcut() {
   const sb = Rette.getSupabase();
   if (!sb) return;
@@ -888,12 +967,13 @@ async function setupEditShortcut() {
   if (!data.session) return;
   const fab = $("#edit-fab");
   fab.hidden = false;
-  fab.addEventListener("click", (e) => { e.preventDefault(); Rette.openGate(fab.dataset.tab); });
+  fab.addEventListener("click", (e) => { e.preventDefault(); loadEditor(); });
+  if (sessionStorage.getItem("rette-editing")) loadEditor();
 }
 
 /* ---------------- init ---------------- */
 $("#year").textContent = new Date().getFullYear();
-Rette.listenForSecret(() => Rette.openGate());
+Rette.listenForSecret(loadEditor);
 
 (async () => {
   DATA = await Rette.loadContent();

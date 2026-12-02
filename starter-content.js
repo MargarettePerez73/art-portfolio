@@ -101,6 +101,26 @@ window.STARTER_SITE = {
       "Skeb / Surprise commissions outside VGen are 100% upfront.",
       "Double the price for each additional character.",
     ],
+    /* commission process cards (Payment and Commission pages). pay: true = a payment step, it unlocks the next one */
+    process_title: "Commission process",
+    process_tagline: "Payment to unlock!",
+    unlock_label: "Unlocks the next step",
+    flows: [
+      { title: "Regular commission", note: "Outside VGen · 50/50", steps: [
+        { text: "You send your request", pay: false },
+        { text: "Pay half", pay: true },
+        { text: "I send you the sketch", pay: false },
+        { text: "Revisions, if there are any", pay: false },
+        { text: "Pay the other half", pay: true },
+        { text: "You get the final artwork", pay: false },
+      ] },
+      { title: "Skeb / Surprise", note: "100% upfront · no sketch or revisions", steps: [
+        { text: "You send your request", pay: false },
+        { text: "Pay in full", pay: true },
+        { text: "You get the final artwork", pay: false },
+      ] },
+    ],
+    /* older step list, no longer shown (the process cards replace it) */
     steps_title: "50/50 rule (outside VGen only)",
     steps: [
       "After I finish the sketch, I send it to you and you send half of the payment.",
