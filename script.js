@@ -23,16 +23,30 @@ function rendered() {
 
 /* ---------------- helpers ---------------- */
 const hiddenSub = (id) => !!id && DATA.subcategories.some((s) => s.id === id && s.hidden);
-/** What visitors see in the gallery. */
-const galleryArts = () => DATA.artworks.filter((a) => a.show_in_gallery && a.pics.length && !a.offSite);
+/** What visitors see in the gallery: an album without the pictures you hid from the Artwork page. */
+const galleryArts = () => DATA.artworks.filter((a) => a.pics.length && !a.offSite).map((a) => {
+  const pics = a.pics.filter((p) => p.show && !hiddenSub(p.subcategory_id));
+  return pics.length === a.pics.length ? a : { ...a, pics, url: pics[0].url };
+});
 /** What the gallery shows right now: in the editor, hidden artworks too (dimmed). */
 const shownArts = () => (EDITING ? DATA.artworks.filter((a) => a.pics.length) : galleryArts());
 /** One picture of a post with its final details: its own where set ("individual"), the post's everywhere else ("general"). */
 function picOf(a, p) {
-  const cat = p.category || a.cat;
+  if (p.own) { // its own full set of details ("Same as the post" unticked in the editor)
+    const cat = p.category || a.cat;
+    return {
+      own: true, url: p.url, description: p.description || "", cat, title: p.title || a.title, year: p.year || a.year,
+      show: p.show_in_gallery !== false, service_id: p.service_id || null, cta: p.cta_service || "auto",
+      tone: p.tone === "light" ? "light" : "dull", subcategory_id: p.subcategory_id || null, framing: p.framing || null,
+      has_background: !!p.has_background, client_type: cat === "commission" ? p.client_type || null : null,
+      client_name: cat === "commission" && p.client_type === "named" ? p.client_name || "" : "",
+    };
+  }
+  const cat = p.category || a.cat; // older albums: only the details that were set differ from the post
   const same = cat === a.cat; // a picture of another type doesn't inherit the post's sub-category or client
   return {
-    url: p.url, description: p.description || "", cat,
+    url: p.url, description: p.description || "", cat, title: a.title, year: a.year, tone: a.tone,
+    show: a.show_in_gallery, service_id: a.service_id, cta: a.cta,
     subcategory_id: p.subcategory_id !== undefined ? p.subcategory_id : same ? a.subcategory_id : null,
     framing: p.framing || a.framing,
     has_background: p.has_background ?? a.has_background,
@@ -44,7 +58,7 @@ function picOf(a, p) {
 function preparePics() {
   DATA.artworks.forEach((a) => {
     const all = (a.images?.length ? a.images : [{ url: a.url }]).map((p) => picOf(a, p));
-    a.offSite = !a.show_in_gallery || all.every((p) => hiddenSub(p.subcategory_id)); // visitors don't see it
+    a.offSite = all.every((p) => !p.show || hiddenSub(p.subcategory_id)); // visitors see none of its pictures
     a.pics = EDITING ? all : all.filter((p) => !hiddenSub(p.subcategory_id));
     if (a.pics.length) a.url = a.pics[0].url;
   });
@@ -306,7 +320,13 @@ function renderProofs() {
 
 /* ---------------- render: services ---------------- */
 const badge = (s) => `<span class="badge ${s.status}">${STATUS_LABEL[s.status] || s.status}</span>`;
-const coverOf = (s) => s.photos[0]?.url;
+/** The picture shown for a service's i-th example; k = where the viewer opens in that post. */
+function svcPic(s, i) {
+  const a = s.photos[i], imgs = imagesOf(a), want = a.images?.[s.photos.starts?.[i] || 0]?.url;
+  const k = Math.max(0, imgs.findIndex((p) => p.url === want));
+  return { url: imgs[k].url, title: imgs[k].title || a.title, k };
+}
+const coverOf = (s) => (s.photos.length ? svcPic(s, 0).url : undefined);
 
 /** Art-preview cards linking to each service (Home + "Other services"). */
 const previewCards = (list) => `<div class="svc-previews">${list.map((s, i) => `
@@ -315,7 +335,7 @@ const previewCards = (list) => `<div class="svc-previews">${list.map((s, i) => `
     <span class="sp-top">
       <span class="sp-group">${esc(s.group_label)}</span>${badge(s)}
     </span>
-    ${s.photos.length > 1 ? `<span class="sp-stack">${s.photos.slice(1, 4).map((p) => `<img src="${p.url}" alt="" loading="lazy" />`).join("")}
+    ${s.photos.length > 1 ? `<span class="sp-stack">${s.photos.slice(1, 4).map((_, k) => `<img src="${svcPic(s, k + 1).url}" alt="" loading="lazy" />`).join("")}
       ${s.photos.length > 4 ? `<b>+${s.photos.length - 4}</b>` : ""}</span>` : ""}
     <span class="sp-info">
       <b class="sp-name">${esc(s.name)}</b>
@@ -354,10 +374,10 @@ function renderServiceDetail(id) {
     <div class="svc-top">
     <div class="svc-media">
       <button class="svc-main gloss" type="button" data-photo="0" ${s.photos.length ? "" : "disabled"}>
-        ${s.photos.length ? `<img src="${s.photos[0].url}" alt="${esc(s.photos[0].title)}" />${multiIcon(s.photos[0])}` : `<span class="no-img">No photos yet</span>`}
+        ${s.photos.length ? `<img src="${svcPic(s, 0).url}" alt="${esc(svcPic(s, 0).title)}" />${multiIcon(s.photos[0])}` : `<span class="no-img">No photos yet</span>`}
       </button>
       ${s.photos.length > 1 ? `<div class="svc-thumbs">${s.photos.map((p, i) => `
-        <button class="svc-thumb gloss" type="button" data-photo="${i}" aria-label="View ${esc(p.title)}"><img src="${p.url}" alt="" loading="lazy" />${multiIcon(p)}</button>`).join("")}</div>` : ""}
+        <button class="svc-thumb gloss" type="button" data-photo="${i}" aria-label="View ${esc(svcPic(s, i).title)}"><img src="${svcPic(s, i).url}" alt="" loading="lazy" />${multiIcon(p)}</button>`).join("")}</div>` : ""}
     </div>
 
     <div class="svc-info">
@@ -423,7 +443,9 @@ function renderServiceDetail(id) {
       ${previewCards(DATA.services.filter((x) => x.id !== s.id))}
     </div>` : ""}`;
 
-  $$("#svc [data-photo]").forEach((b) => b.addEventListener("click", () => openLightbox(s.photos, +b.dataset.photo)));
+  const examples = [...s.photos];
+  examples.starts = s.photos.map((_, i) => svcPic(s, i).k); // the viewer starts on the example picture
+  $$("#svc [data-photo]").forEach((b) => b.addEventListener("click", () => openLightbox(examples, +b.dataset.photo, examples.starts[+b.dataset.photo])));
   $("#commission-now").addEventListener("click", () => {
     const form = $("#inq-form");
     form.hidden = false;
@@ -536,7 +558,7 @@ function currentFileName() {
   const a = lbList[lbIndex], pics = imagesOf(a);
   const ext = (pics[lbPic].url.split("?")[0].match(/\.(\w{3,4})$/) || [, "png"])[1];
   const clean = (s) => String(s).replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
-  return `${clean(`Art of ${DATA.site.profile.name}`)}_${clean(a.title) || "artwork"}${pics.length > 1 ? `_${lbPic + 1}` : ""}.${ext}`;
+  return `${clean(`Art of ${DATA.site.profile.name}`)}_${clean(pics[lbPic].title || a.title) || "artwork"}${pics.length > 1 ? `_${lbPic + 1}` : ""}.${ext}`;
 }
 
 /* ---------------- render: gallery ---------------- */
@@ -554,7 +576,7 @@ const passesRefine = (p) => (!refine.framing.size || refine.framing.has(p.framin
 /* search: every word must appear in the post's details or in one picture's details */
 const postText = (a) => [a.title, a.description, a.year, toneOf(a),
   DATA.services.find((s) => s.id === a.service_id)?.name].filter(Boolean).join(" ").toLowerCase();
-const picText = (p) => [CAT_LABEL[p.cat], TAB_LABEL[p.cat], subName(p.subcategory_id), FRAMING_LABEL[p.framing],
+const picText = (p) => [p.title, p.year, p.tone === "light" ? "light" : "", CAT_LABEL[p.cat], TAB_LABEL[p.cat], subName(p.subcategory_id), FRAMING_LABEL[p.framing],
   p.has_background ? "background" : "", p.cat === "commission" && p.client_type === "named" ? p.client_name : ""].filter(Boolean).join(" ").toLowerCase();
 
 /**
@@ -585,11 +607,11 @@ function artFigure({ a, j, byDesc }, i, tagOf) {
   const p = a.pics[j], n = a.pics.length, tag = tagOf(p);
   return `
     <figure class="art gloss ${byDesc ? "has-hit" : ""} ${a.offSite ? "is-off" : ""}" tabindex="0" data-index="${i}" data-pic="${j}" data-id="${esc(a.id)}" style="animation-delay:${Math.min(i, 20) * 45}ms">
-      <img src="${p.url}" alt="${esc(a.title)} (${CAT_LABEL[p.cat]})" loading="lazy" onerror="this.closest('.art').remove()" />
+      <img src="${p.url}" alt="${esc(p.title || a.title)} (${CAT_LABEL[p.cat]})" loading="lazy" onerror="this.closest('.art').remove()" />
       ${multiIcon(a)}
       ${n > 1 ? `<button class="pic-nav prev" type="button" data-flip="-1" aria-label="Previous picture" ${j === 0 ? "hidden" : ""}>‹</button>
       <button class="pic-nav next" type="button" data-flip="1" aria-label="Next picture" ${j === n - 1 ? "hidden" : ""}>›</button>` : ""}
-      <figcaption><span><b>${esc(a.title)}</b>${byDesc ? `<small class="hit">${esc(p.description)}</small>` : a.year ? `<small>${a.year}</small>` : ""}</span>${tag ? `<span class="tag ${p.cat}">${esc(tag)}</span>` : ""}</figcaption>
+      <figcaption><span><b>${esc(p.title || a.title)}</b>${byDesc ? `<small class="hit">${esc(p.description)}</small>` : p.year ? `<small>${p.year}</small>` : ""}</span>${tag ? `<span class="tag ${p.cat}">${esc(tag)}</span>` : ""}</figcaption>
     </figure>`;
 }
 /** Flip through an album right on its card. */
@@ -598,6 +620,9 @@ function flipCard(fig, a, d) {
   if (!img.style.aspectRatio && img.offsetHeight) { img.style.aspectRatio = `${img.offsetWidth} / ${img.offsetHeight}`; img.style.objectFit = "contain"; } // keep the card's size
   fig.dataset.pic = j;
   img.src = a.pics[j].url;
+  const title = $("figcaption b", fig), year = $("figcaption small:not(.hit)", fig); // a picture can have its own title and year
+  if (title) title.textContent = a.pics[j].title || a.title;
+  if (year) year.textContent = a.pics[j].year || "";
   $(".multi i", fig).textContent = `${j + 1}/${n}`;
   $("[data-flip='-1']", fig).hidden = j === 0;
   $("[data-flip='1']", fig).hidden = j === n - 1;
@@ -624,8 +649,9 @@ function renderGallery() {
   // dark mode: dull artworks first, light ones in their own section at the bottom. Light mode: the other way round.
   // If a tab has none of the leading tone, everything simply shows as usual, without a tone heading.
   const first = firstTone();
-  let top = visible.filter((x) => toneOf(x.a) === first);
-  let bottom = visible.filter((x) => toneOf(x.a) !== first);
+  const toneShown = (x) => toneOf(x.a.pics[x.j]);
+  let top = visible.filter((x) => toneShown(x) === first);
+  let bottom = visible.filter((x) => toneShown(x) !== first);
   if (!top.length) [top, bottom] = [bottom, []];
   const toneLabel = first === "dull" ? "Light colored" : "Dull colored";
 
@@ -688,7 +714,8 @@ function renderGallery() {
 /* commissioned works on the Commission page */
 function renderCommissionWorks() {
   const all = entriesFor(shownArts(), "commission", false);
-  const list = [...all.filter((x) => toneOf(x.a) === firstTone()), ...all.filter((x) => toneOf(x.a) !== firstTone())];
+  const toneShown = (x) => toneOf(x.a.pics[x.j]);
+  const list = [...all.filter((x) => toneShown(x) === firstTone()), ...all.filter((x) => toneShown(x) !== firstTone())];
   $("#comm-works-wrap").hidden = !list.length;
   $("#comm-works").innerHTML = list.slice(0, COMM_PREVIEW).map((x, j) => artFigure(x, j, (p) => FRAMING_LABEL[p.framing])).join("");
   wireGallery($("#comm-works"), listOf(list));
@@ -795,7 +822,8 @@ function openLightbox(list, i, pic = 0) {
   const pics = imagesOf(a);
   lbPic = pic < 0 ? pics.length - 1 : Math.min(pic, pics.length - 1);
   $("#lb-img").src = pics[lbPic].url;
-  $("#lb-img").alt = pics.length > 1 ? `${a.title} (${lbPic + 1} of ${pics.length})` : a.title;
+  const title = pics[lbPic].title || a.title;
+  $("#lb-img").alt = pics.length > 1 ? `${title} (${lbPic + 1} of ${pics.length})` : title;
   const multi = pics.length > 1;
   lb.classList.toggle("has-multi", multi);
   $("#lb-count").hidden = $("#lb-dots").hidden = !multi;
@@ -806,16 +834,16 @@ function openLightbox(list, i, pic = 0) {
   $("#lb-pic-next").hidden = !multi || lbPic === pics.length - 1;
   const p = pics[lbPic];
   if (multi && pics[lbPic + 1]) new Image().src = pics[lbPic + 1].url; // get the next picture ready
-  $("#lb-title").textContent = a.title;
-  $("#lb-meta").textContent = [a.year, CAT_LABEL[p.cat], subName(p.subcategory_id), FRAMING_LABEL[p.framing],
-    p.has_background ? "With background" : "", a.tone === "light" ? "Light colored" : ""].filter(Boolean).join(" · ");
-  const cta = ctaLink(a);
+  $("#lb-title").textContent = title;
+  $("#lb-meta").textContent = [p.year || a.year, CAT_LABEL[p.cat], subName(p.subcategory_id), FRAMING_LABEL[p.framing],
+    p.has_background ? "With background" : "", (p.tone || a.tone) === "light" ? "Light colored" : ""].filter(Boolean).join(" · ");
+  const cta = ctaLink(a, pics[lbPic]);
   $("#lb-cta").hidden = !cta;
   if (cta) { $("#lb-cta").setAttribute("href", cta.href); $("#lb-cta").title = cta.name; }
   $("#lb-meta").hidden = !$("#lb-meta").textContent;
   const client = clientLine(p);
   $("#lb-client").textContent = client; $("#lb-client").hidden = !client;
-  const desc = p.description || a.description || ""; // the picture's own words, else the post's
+  const desc = (p.own ? p.description : p.description || a.description) || ""; // its own words if it has its own details, else the post's
   $("#lb-desc").textContent = desc; $("#lb-desc").hidden = !desc;
   $$("#lb-strip button").forEach((b, j) => b.classList.toggle("is-active", j === lbIndex));
   $(`#lb-strip button[data-j="${lbIndex}"]`)?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
@@ -823,9 +851,10 @@ function openLightbox(list, i, pic = 0) {
   if (!lb.open) lb.showModal();
 }
 /** Where "Commission something like this" goes: the service picked in the editor, else the one it's an example of. */
-function ctaLink(a) {
-  if (!a.cat || a.cta === "none") return null; // client proofs have no category
-  const s = DATA.services.find((x) => x.id === a.cta) || DATA.services.find((x) => x.id === a.service_id);
+function ctaLink(a, p = a) {
+  const cta = p.cta ?? a.cta, sid = p.service_id !== undefined ? p.service_id : a.service_id;
+  if (!a.cat || cta === "none") return null; // client proofs have no category
+  const s = DATA.services.find((x) => x.id === cta) || DATA.services.find((x) => x.id === sid);
   return s ? { href: `#service/${s.id}`, name: s.name } : null; // not linked to a service: no button
 }
 $("#lb-cta").addEventListener("click", (e) => {

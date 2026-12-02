@@ -103,9 +103,24 @@
       [a, s, c, sub].forEach((r) => r.error && console.warn("Supabase:", r.error.message));
     }
     services.forEach((s) => {
-      s.photos = artworks.filter((a) => a.service_id === s.id).sort((x, y) => x.service_position - y.service_position);
+      s.photos = servicePhotos(artworks, s.id);
     });
     return { artworks, services, subcategories, site: mergeSite(site) };
+  }
+
+  /**
+   * A service's example photos, in your order. A post counts when the post is an example for it, or when one of
+   * its pictures with its own details is. list.starts says which picture (index in a.images) each one shows.
+   */
+  function servicePhotos(artworks, sid) {
+    const out = [], starts = [];
+    [...artworks].sort((x, y) => x.service_position - y.service_position).forEach((a) => {
+      const imgs = a.images?.length ? a.images : [{}];
+      const j = imgs.findIndex((p) => (p.own ? p.service_id : a.service_id) === sid);
+      if (j >= 0) { out.push(a); starts.push(j); }
+    });
+    out.starts = starts;
+    return out;
   }
 
   /**
@@ -157,7 +172,7 @@
   setupDrawer();
 
   window.Rette = {
-    cfg, getSupabase, publicUrl, pending, listenForSecret, loadContent, mergeSite, fromDbArtwork, pickFeatured, byYear, esc,
+    cfg, getSupabase, publicUrl, pending, listenForSecret, loadContent, mergeSite, fromDbArtwork, servicePhotos, pickFeatured, byYear, esc,
     CAT_LABEL, STATUS_LABEL, FRAMING_LABEL, CATEGORIES,
   };
 })();

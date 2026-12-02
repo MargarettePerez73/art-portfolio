@@ -31,7 +31,9 @@
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const titleFromName = (name) => name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "Untitled";
   const photosIn = (a) => (a.photos?.length > 1 ? a.photos : [{ path: a.image_path, description: "" }]);
-  const photosOf = (svcId) => E.arts.filter((a) => a.service_id === svcId).sort((x, y) => x.service_position - y.service_position);
+  /** A picture of an album that is an example for this service on its own (its own details). */
+  const ownPicFor = (a, svcId) => (a.photos?.length > 1 ? a.photos : []).find((p) => p.own && p.service_id === svcId);
+  const photosOf = (svcId) => E.arts.filter((a) => a.service_id === svcId || ownPicFor(a, svcId)).sort((x, y) => x.service_position - y.service_position);
   const subcatName = (id) => E.subcats.find((s) => s.id === id)?.name;
   const src = (path) => Rette.publicUrl(path);
   const ICON = {
@@ -89,17 +91,17 @@
       </div>
       <div class="ed-form-body">
         <div class="ed-preview">
-          <img id="art-preview" alt="" />
-          <label class="btn btn-ghost gloss ed-replace"><span id="art-replace-label">Replace image</span>
-            <input type="file" id="art-replace" accept="${IMG_TYPES}" hidden />
-          </label>
-          <div class="art-pics" id="art-pics"></div>
-          <label class="btn btn-ghost gloss ed-replace">＋ Add pictures to this post
-            <input type="file" id="art-add" accept="${IMG_TYPES}" multiple hidden />
-          </label>
+          <div class="art-stage"><img id="art-preview" alt="" /><span class="art-stage-badge" id="art-stage-badge" hidden>Cover</span></div>
+          <div class="art-strip" id="art-strip" aria-label="Pictures in this post"></div>
           <p class="muted small" id="art-pics-hint"></p>
+          <div class="art-pic-panel" id="art-pic-panel"></div>
+          <input type="file" id="art-replace" accept="${IMG_TYPES}" hidden />
+          <input type="file" id="art-add" accept="${IMG_TYPES}" multiple hidden />
         </div>
-        <div class="ed-fields">
+        <div class="ed-fields" id="art-fields">
+          <div class="pic-target" id="pic-target" hidden>
+            <label class="check"><input type="checkbox" id="pic-same" /><span><b id="pic-same-label"></b><small id="pic-target-note"></small></span></label>
+          </div>
           <label>Title<input type="text" id="f-title" required maxlength="120" /></label>
           <div class="row">
             <label>Year<input type="number" id="f-year" min="1900" max="2200" required /></label>
@@ -128,7 +130,7 @@
             </div>
             <p class="muted small" id="client-hint"></p>
           </div>
-          <label>Description <small class="muted">(general, for the whole post)</small><textarea id="f-desc" rows="5" maxlength="2000" placeholder="Story, character, tools…"></textarea></label>
+          <label><span id="f-desc-label">Description</span><textarea id="f-desc" rows="5" maxlength="2000" placeholder="Story, character, tools…"></textarea></label>
           <div class="row">
             <label>Service example for<select id="f-service"></select></label>
             <label class="check toggle"><input type="checkbox" id="f-gallery" /><span>Show on the Artwork page</span></label>
@@ -363,7 +365,7 @@
     DATA.site = E.site;
     DATA.services = E.services.map((s) => ({
       ...s, includes: s.includes || [],
-      photos: DATA.artworks.filter((a) => a.service_id === s.id).sort((x, y) => x.service_position - y.service_position),
+      photos: Rette.servicePhotos(DATA.artworks, s.id),
     }));
   }
   /** Draws the page again from the draft (keeps your scroll position). */
@@ -970,7 +972,7 @@
       list.map((s) => `<option value="${s.id}">${esc(s.name)}${s.hidden ? " (hidden)" : ""}</option>`).join("");
     $("#f-sub").value = list.some((s) => s.id === selected) ? selected : "";
   }
-  $("#f-cat").addEventListener("change", () => { syncClientBox(); fillSubOptions($("#f-cat").value, $("#f-sub").value); renderPics(); });
+  $("#f-cat").addEventListener("change", () => { syncClientBox(); fillSubOptions($("#f-cat").value, $("#f-sub").value); });
   $("#f-client-type").addEventListener("change", syncClientBox);
   function fillCtaOptions(selected) {
     const example = E.services.find((s) => s.id === $("#f-service").value);
@@ -984,132 +986,184 @@
   function openArt(item, isNew = false) {
     if (!item) return;
     editingArt = item; artIsNew = isNew;
-    pics = photosIn(item).map((p) => ({ key: uid(), path: p.path, description: p.description || "", o: ownDetails(p) }));
+    pics = photosIn(item).map((p) => ({ key: uid(), path: p.path, description: p.description || "", o: ownDetails(p, item) }));
+    selKey = pics[0].key;
     $("#art-modal-title").textContent = isNew ? "New post: add details" : "Edit artwork";
     $("#art-delete").hidden = isNew;
-    renderPics();
-    $("#f-title").value = item.title;
-    $("#f-year").value = item.year ?? THIS_YEAR;
-    $("#f-cat").value = item.category;
-    $("#f-client-type").value = item.client_type || "named";
-    $("#f-client-name").value = item.client_name || "";
-    $("#f-desc").value = item.description || "";
+    postV = toVals(item);
+    postDesc = item.description || "";
+    if (pics.length > 1) pics.forEach((p) => { if (p.o.same && p.description.trim() && p.description !== postDesc) p.o = { ...postV, same: false }; });
     $("#f-service").innerHTML = `<option value="">— Not a service example —</option>` + E.services.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join("");
-    $("#f-service").value = item.service_id || "";
-    $("#f-gallery").checked = item.show_in_gallery !== false;
-    fillSubOptions(item.category, item.subcategory_id || "");
-    $("#f-framing").value = item.framing || "";
-    $("#f-bg").checked = !!item.has_background;
-    $("#f-tone").value = item.tone === "light" ? "light" : "dull";
-    fillCtaOptions(item.cta_service || "auto");
     $("#art-error").hidden = true;
-    syncClientBox();
+    renderPics(); // fills the main fields with the post's details
     artModal.showModal();
     artSnap = artState();
     $("#f-title").select();
   }
-  /* A picture's own details. Empty ("same as post") means general; anything set is individual. */
-  const ownDetails = (p = {}) => ({
-    cat: p.category || "", sub: p.subcategory_id === undefined ? "same" : p.subcategory_id || "", framing: p.framing || "",
-    bg: p.has_background === undefined ? "" : p.has_background ? "yes" : "no", ct: p.client_type || "", cn: p.client_name || "",
+  /* A picture's own details: either "same as the post" (o.same), or a full set of its own
+     (title, year, category, sub-category, framing, color style, background, client). */
+  const OWN_KEYS = ["own", "title", "year", "category", "subcategory_id", "framing", "tone", "has_background", "client_type"];
+  let postV = null; // the post's own details while its window is open
+  let postDesc = ""; // the post's description: every picture that follows the post shows it
+  const toVals = (r) => ({
+    title: r.title || "", year: String(r.year ?? THIS_YEAR), cat: r.category, sub: r.subcategory_id || "", framing: r.framing || "",
+    tone: r.tone === "light" ? "light" : "dull", bg: !!r.has_background, ct: r.client_type || "named", cn: r.client_name || "",
+    svc: r.service_id || "", show: r.show_in_gallery !== false, cta: r.cta_service || "auto",
   });
-  const picCat = (o) => o.cat || $("#f-cat").value;
+  /** What the main fields are editing right now: the selected picture's own details, or the whole post's. */
+  const editTarget = () => { const p = selPic(); return pics.length > 1 && p && !p.o.same ? p.o : postV; };
+  const isDetailField = (el) => el.matches?.("#f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-client-type, #f-client-name, #f-service, #f-gallery, #f-cta");
+  function readFields() {
+    Object.assign(editTarget(), {
+      title: $("#f-title").value, year: $("#f-year").value, cat: $("#f-cat").value, sub: $("#f-sub").value, framing: $("#f-framing").value,
+      tone: $("#f-tone").value, bg: $("#f-bg").checked, ct: $("#f-client-type").value, cn: $("#f-client-name").value,
+      svc: $("#f-service").value, show: $("#f-gallery").checked, cta: $("#f-cta").value,
+    });
+  }
+  function loadFields() {
+    const v = editTarget(), p = selPic(), i = pics.indexOf(p), album = pics.length > 1, own = album && !p.o.same;
+    $("#f-title").value = v.title; $("#f-year").value = v.year; $("#f-cat").value = v.cat;
+    fillSubOptions(v.cat, v.sub);
+    $("#f-framing").value = v.framing || ""; $("#f-tone").value = v.tone; $("#f-bg").checked = !!v.bg;
+    $("#f-client-type").value = v.ct || "named"; $("#f-client-name").value = v.cn || "";
+    syncClientBox();
+    $("#f-service").value = v.svc || ""; $("#f-gallery").checked = v.show !== false;
+    fillCtaOptions(v.cta || "auto");
+    $("#f-desc-label").textContent = own ? `Description of picture ${i + 1}` : "Description";
+    $("#f-desc").placeholder = own ? "What's in this picture? (optional)" : "Story, character, tools…";
+    $("#f-desc").value = own ? p.description : postDesc;
+    $("#pic-target").hidden = !album;
+    $("#art-fields").classList.toggle("is-pic", own);
+    if (!album) return;
+    $("#pic-same").checked = p.o.same;
+    $("#pic-same-label").textContent = `Picture ${i + 1} uses the post's details`;
+    $("#pic-target-note").textContent = p.o.same
+      ? `These fields (description, service, gallery and button too) are the whole post's. Untick to give picture ${i + 1} its own.`
+      : `These fields are now picture ${i + 1}'s own. Tick the box to make it follow the post again.`;
+  }
+  $("#f-desc").addEventListener("input", (e) => { const p = selPic(); if (pics.length > 1 && !p.o.same) p.description = e.target.value; else postDesc = e.target.value; });
+  $("#f-desc").addEventListener("change", () => renderStrip()); // the dot shows which pictures have their own words
+  $("#pic-same").addEventListener("change", (e) => {
+    const p = selPic();
+    p.o = e.target.checked ? { same: true } : { ...postV, same: false }; // untick: starts as a copy of the post
+    p.description = e.target.checked ? "" : postDesc;
+    loadFields();
+    renderStrip();
+    if (!e.target.checked) $("#f-title").select();
+  });
+  ["input", "change"].forEach((type) => $("#art-form").addEventListener(type, (e) => { if (isDetailField(e.target)) { readFields(); if (type === "change") renderStrip(); } }));
+  /** A saved picture → its details (older albums saved only some fields: the rest come from the post). */
+  function ownDetails(p = {}, post = null) {
+    if (!post || !OWN_KEYS.some((k) => p[k] !== undefined)) return { same: true };
+    const otherCat = p.category && p.category !== post.category;
+    return {
+      same: false,
+      title: p.title ?? post.title ?? "", year: String(p.year ?? post.year ?? ""), cat: p.category || post.category,
+      sub: p.subcategory_id !== undefined ? p.subcategory_id || "" : otherCat ? "" : post.subcategory_id || "",
+      framing: p.framing !== undefined ? p.framing || "" : post.framing || "", tone: p.tone || post.tone || "dull",
+      bg: p.has_background ?? !!post.has_background,
+      ct: p.client_type || (otherCat ? "named" : post.client_type || "named"), cn: p.client_type ? p.client_name || "" : otherCat ? "" : post.client_name || "",
+      svc: p.service_id !== undefined ? p.service_id || "" : post.service_id || "", show: (p.show_in_gallery ?? post.show_in_gallery) !== false,
+      cta: p.cta_service || post.cta_service || "auto",
+    };
+  }
   function detailsToSave(o) {
-    const d = {};
-    if (o.cat) d.category = o.cat;
-    if (o.sub !== "same") d.subcategory_id = o.sub || null;
-    if (o.framing) d.framing = o.framing;
-    if (o.bg) d.has_background = o.bg === "yes";
-    if (o.ct && picCat(o) === "commission") { d.client_type = o.ct; d.client_name = o.ct === "named" ? o.cn.trim() : ""; }
-    return d;
+    if (o.same) return {};
+    const yr = Number(o.year);
+    return {
+      own: true, title: o.title.trim(), year: Number.isInteger(yr) && yr > 0 ? yr : null, category: o.cat, subcategory_id: o.sub || null,
+      framing: o.framing || null, tone: o.tone === "light" ? "light" : "dull", has_background: !!o.bg,
+      service_id: o.svc || null, show_in_gallery: o.show !== false, cta_service: o.cta || "auto",
+      ...(o.cat === "commission" ? { client_type: o.ct, client_name: o.ct === "named" ? o.cn.trim() : "" } : {}),
+    };
   }
-  function detailsLabel(o) {
-    const t = [CAT_LABEL[o.cat], o.sub === "same" ? "" : subcatName(o.sub) || "No sub-category", FRAMING_LABEL[o.framing],
-      { yes: "Background", no: "No background" }[o.bg], o.ct && picCat(o) === "commission" ? { named: o.cn || "Client", anonymous: "Anonymous", private: "Private client" }[o.ct] : ""].filter(Boolean);
-    return t.length ? `Individual: ${t.join(" · ")}` : "General: same as the post";
+  /* pictures of the post: one big preview; click a thumbnail to edit that picture */
+  let selKey = null;
+  const selPic = () => pics.find((p) => p.key === selKey) || pics[0];
+  const hasOwn = (p) => !p.o.same;
+  function renderStrip() {
+    const p = selPic(), many = pics.length > 1;
+    $("#art-strip").innerHTML = pics.map((x, k) => `
+      <button type="button" class="art-thumb ${x === p ? "is-on" : ""}" data-key="${x.key}" aria-pressed="${x === p}"
+        aria-label="Picture ${k + 1}${k === 0 && many ? " (cover)" : ""}" title="${many ? "Click to edit · drag to reorder" : ""}">
+        <img src="${esc(src(x.path))}" alt="" draggable="false" />
+        ${k === 0 && many ? "<span>Cover</span>" : ""}${many && hasOwn(x) ? '<i title="Has its own description or details"></i>' : ""}
+      </button>`).join("") +
+      `<label class="art-thumb art-thumb-add" for="art-add" title="Add pictures to this post" aria-label="Add pictures">＋</label>`;
   }
-  function detailsHtml(p) {
-    const o = p.o, cat = picCat(o), other = o.cat && o.cat !== $("#f-cat").value;
-    const sel = (k, label, opts) => `<label>${label}<select data-o="${k}">${opts.map(([v, t]) => `<option value="${v}" ${o[k] === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
-    return `<details class="pic-details" ${p.open ? "open" : ""}><summary>${esc(detailsLabel(o))}</summary>
-      <div class="pic-details-grid">
-        ${sel("cat", "Type", [["", "Same as post"], ["commission", "Commission"], ["fanart", "Fanart"], ["oc", "OC"]])}
-        ${sel("framing", "Framing", [["", "Same as post"], ["headshot", "Headshot"], ["halfbody", "Half body"], ["fullbody", "Full body"]])}
-        ${sel("sub", "Sub-category", [["same", other ? "None" : "Same as post"], ...(other ? [] : [["", "None"]]), ...E.subcats.filter((s) => s.category === cat).map((s) => [s.id, s.name])])}
-        ${sel("bg", "Background", [["", "Same as post"], ["yes", "With background"], ["no", "No background"]])}
-        ${cat === "commission" ? sel("ct", "Commissioned by", [["", other ? "Not shown" : "Same as post"], ["named", "Client name"], ["anonymous", "Anonymous"], ["private", "Rather not say"]]) : ""}
-        ${cat === "commission" && o.ct === "named" ? `<label>Client name<input data-o="cn" maxlength="80" value="${esc(o.cn)}" placeholder="e.g. @username" /></label>` : ""}
-      </div></details>`;
+  function renderPanel() {
+    const p = selPic(), i = pics.indexOf(p), many = pics.length > 1;
+    $("#art-preview").src = src(p.path);
+    $("#art-stage-badge").hidden = !many || i !== 0;
+    $("#art-pics-hint").textContent = many
+      ? `${pics.length} pictures. Click one to edit it, drag to reorder. The first is the cover.`
+      : "Press ＋ to add more pictures and make this post an album.";
+    $("#art-pic-panel").innerHTML = `
+      <div class="art-pic-bar">
+        <b>${many ? `Picture ${i + 1} of ${pics.length}` : "This picture"}</b>
+        <span>
+          ${many && i > 0 ? '<button type="button" class="btn btn-ghost gloss" data-pic-cover>★ Make cover</button>' : ""}
+          <label class="btn btn-ghost gloss" for="art-replace">Replace</label>
+          ${many ? '<button type="button" class="btn btn-danger gloss" data-pic-del>Remove</button>' : ""}
+        </span>
+      </div>
+      ${many ? '<p class="muted small">Its description, title and the rest are in the main fields on the right.</p>' : ""}`;
   }
-  function renderPics() {
-    $("#art-preview").src = src(pics[0].path);
-    $("#art-replace-label").textContent = pics.length > 1 ? "Replace cover" : "Replace image";
-    $("#art-pics").innerHTML = pics.length < 2 ? "" : pics.map((p, i) => `
-      <div class="art-pic" data-key="${p.key}" title="Drag to reorder">
-        <img src="${esc(src(p.path))}" alt="Picture ${i + 1}" draggable="false" />
-        <textarea data-pic-desc rows="2" maxlength="500" placeholder="Description of this picture (optional)" aria-label="Description of picture ${i + 1}">${esc(p.description)}</textarea>
-        ${i === 0 ? `<span class="art-pic-cover">Cover</span>` : `<button type="button" class="lb-btn pic-star" data-pic-cover aria-label="Make cover" title="Make cover">★</button>`}
-        <button type="button" class="lb-btn pic-del" data-pic-del aria-label="Remove picture" title="Remove picture">✕</button>
-        ${detailsHtml(p)}
-      </div>`).join("");
-    $("#art-pics-hint").textContent = pics.length > 1 ? `${pics.length} pictures. Drag to reorder, ★ makes it the cover. Open a picture's details to give it its own type, framing and so on.` : "";
-  }
+  function renderPics() { selKey = selPic().key; renderStrip(); renderPanel(); loadFields(); }
+
   const newPic = (file, description = "", o = ownDetails()) => ({ key: uid(), path: stage(file), description, o });
   $("#art-add").addEventListener("change", (e) => {
-    pics.push(...usableImages(e.target.files).map((f) => newPic(f)));
+    const added = usableImages(e.target.files).map((f) => newPic(f));
     e.target.value = "";
+    if (!added.length) return;
+    pics.push(...added);
+    selKey = added[0].key;
     renderPics();
   });
-  $("#art-pics").addEventListener("input", (e) => {
-    const p = pics.find((x) => x.key === e.target.closest(".art-pic")?.dataset.key);
-    if (p && e.target.matches("[data-pic-desc]")) p.description = e.target.value;
-    if (p && e.target.matches("input[data-o]")) { p.o[e.target.dataset.o] = e.target.value; $("summary", e.target.closest("details")).textContent = detailsLabel(p.o); }
-  });
-  $("#art-pics").addEventListener("change", (e) => {
-    if (!e.target.matches("select[data-o]")) return;
-    const p = pics.find((x) => x.key === e.target.closest(".art-pic").dataset.key);
-    p.o[e.target.dataset.o] = e.target.value;
-    if (e.target.dataset.o === "cat") { p.o.sub = "same"; p.o.ct = ""; } // those lists depend on the type
-    const at = $("#art-pics").scrollTop;
+  $("#art-strip").addEventListener("click", (e) => {
+    const t = e.target.closest(".art-thumb[data-key]");
+    if (!t || t.dataset.key === selKey) return;
+    selKey = t.dataset.key;
     renderPics();
-    $("#art-pics").scrollTop = at;
   });
-  $("#art-pics").addEventListener("toggle", (e) => { // remember which details are open
-    const p = pics.find((x) => x.key === e.target.closest?.(".art-pic")?.dataset.key);
-    if (p) p.open = e.target.open;
-  }, true);
-  $("#art-pics").addEventListener("click", async (e) => {
-    const i = pics.findIndex((p) => p.key === e.target.closest(".art-pic")?.dataset.key);
-    if (i < 0) return;
-    if (e.target.closest("[data-pic-cover]")) pics.unshift(...pics.splice(i, 1));
-    else if (e.target.closest("[data-pic-del]")) {
-      const p = pics[i];
-      if (!p.path.startsWith("new/") && !await ask({ title: "Remove this picture from the post?", yes: "Remove", imgs: [src(p.path)],
-        text: "It's deleted for good when you press Save page. Until then you can still cancel." })) return;
-      pics.splice(i, 1);
-    } else return;
+  $("#art-pic-panel").addEventListener("input", (e) => {
+    const p = selPic();
+    if (e.target.matches("[data-pic-desc]")) p.description = e.target.value;
+  });
+  $("#art-pic-panel").addEventListener("change", () => renderStrip()); // shows which pictures have their own description
+  $("#art-pic-panel").addEventListener("click", async (e) => {
+    const p = selPic(), i = pics.indexOf(p);
+    if (e.target.closest("[data-pic-cover]")) { pics.unshift(...pics.splice(i, 1)); return renderPics(); }
+    if (!e.target.closest("[data-pic-del]")) return;
+    if (!p.path.startsWith("new/") && !await ask({ title: `Remove picture ${i + 1} from the post?`, yes: "Remove", imgs: [src(p.path)],
+      text: "It's deleted for good when you press Save page. Until then you can still cancel." })) return;
+    pics.splice(i, 1);
+    selKey = (pics[i] || pics[i - 1]).key;
     renderPics();
   });
   $("#art-replace").addEventListener("change", async (e) => {
     const [f] = usableImages(e.target.files);
     e.target.value = "";
     if (!f) return;
-    if (!pics[0].path.startsWith("new/") && !await ask({ title: pics.length > 1 ? "Replace the cover?" : "Replace this image?", yes: "Replace", imgs: [src(pics[0].path)],
+    const p = selPic(), i = pics.indexOf(p);
+    if (!p.path.startsWith("new/") && !await ask({ title: pics.length > 1 ? `Replace picture ${i + 1}?` : "Replace this image?", yes: "Replace", imgs: [src(p.path)],
       text: "The current picture is deleted for good when you press Save page. Until then you can still cancel." })) return;
-    pics[0] = newPic(f, pics[0].description, pics[0].o);
+    pics[i] = newPic(f, p.description, p.o);
+    selKey = pics[i].key;
     renderPics();
   });
-  new Sortable($("#art-pics"), {
-    animation: 220, filter: "button, textarea, details", preventOnFilter: false, ghostClass: "is-ghost", delay: 150, delayOnTouchOnly: true,
-    onEnd: () => {
-      const keys = $$("#art-pics .art-pic").map((el) => el.dataset.key);
+  new Sortable($("#art-strip"), {
+    draggable: ".art-thumb[data-key]", filter: ".art-thumb-add", animation: 200, ghostClass: "is-ghost", delay: 120, delayOnTouchOnly: true,
+    onEnd: (ev) => {
+      if (ev.oldIndex === ev.newIndex) return;
+      const keys = $$("#art-strip .art-thumb[data-key]").map((el) => el.dataset.key);
       pics.sort((x, y) => keys.indexOf(x.key) - keys.indexOf(y.key));
       renderPics();
     },
   });
 
   const formState = (form, skip) => JSON.stringify($$("input:not([type=file]), select, textarea", form).filter((el) => !skip || !el.closest(skip)).map((el) => (el.type === "checkbox" ? el.checked : el.value)));
-  const artState = () => formState($("#art-form"), "#art-pics") + JSON.stringify(pics.map((p) => [p.key, p.path, p.description, p.o]));
+  const artState = () => formState($("#art-form"), "#art-pic-panel, #pic-target, #f-desc, #f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-client-type, #f-client-name, #f-service, #f-gallery, #f-cta") + JSON.stringify([postV, postDesc, pics.map((p) => [p.path, p.description, p.o])]);
   const askDiscard = () => ask({ title: "Close without keeping these changes?", text: "What you changed in this window will be lost.", yes: "Discard", no: "Keep editing" });
   function closeArt() {
     artModal.close();
@@ -1122,35 +1176,40 @@
     e.preventDefault();
     const err = $("#art-error");
     err.hidden = true;
-    const isCommission = $("#f-cat").value === "commission";
+    readFields();
+    const P = postV, isCommission = P.cat === "commission";
     const problem = (sel, msg) => { err.textContent = msg; err.hidden = false; $(sel).focus(); err.scrollIntoView({ block: "nearest" }); };
-    const yr = Number($("#f-year").value);
-    if (!$("#f-title").value.trim()) return problem("#f-title", "Please add a title.");
-    if (!Number.isInteger(yr) || yr < 1900 || yr > THIS_YEAR + 1) return problem("#f-year", `The year should be between 1900 and ${THIS_YEAR + 1}.`);
-    const noName = isCommission && $("#f-client-type").value === "named" && !$("#f-client-name").value.trim();
+    /** Shows the post's details in the main fields (an album may be showing a picture's own). */
+    const toPost = () => { const p = pics.find((x) => x.o.same); if (p) { selKey = p.key; renderPics(); } };
+    const yr = Number(P.year);
+    if (!P.title.trim()) { toPost(); return problem("#f-title", "Please give the post a title."); }
+    if (!Number.isInteger(yr) || yr < 1900 || yr > THIS_YEAR + 1) { toPost(); return problem("#f-year", `The post's year should be between 1900 and ${THIS_YEAR + 1}.`); }
+    const noName = isCommission && P.ct === "named" && !P.cn.trim();
     if (noName && !await ask({ title: "Keep it without a client name?", danger: false, yes: "Yes, keep it", no: "Add a name",
-      text: "“Client name” is selected but empty, so no client will be shown. You can also choose Anonymous or Rather not say." })) return $("#f-client-name").focus();
-    if (editingArt.show_in_gallery !== false && !$("#f-gallery").checked && !await ask({ title: "Hide from the Artwork page?", yes: "Hide it", no: "Keep it visible", danger: false,
+      text: "“Client name” is selected but empty, so no client will be shown. You can also choose Anonymous or Rather not say." })) { toPost(); return $("#f-client-name").focus(); }
+    if (editingArt.show_in_gallery !== false && !P.show && !await ask({ title: "Hide from the Artwork page?", yes: "Hide it", no: "Keep it visible", danger: false,
       text: "Visitors won't find it in the gallery or on Home. Nothing is deleted, and it can still show as a service example.", imgs: [src(pics[0].path)] })) return;
+    const badYear = pics.findIndex((p) => !p.o.same && p.o.year !== "" && !(Number(p.o.year) >= 1900 && Number(p.o.year) <= THIS_YEAR + 1));
+    if (badYear >= 0) { selKey = pics[badYear].key; renderPics(); return problem("#f-year", `Picture ${badYear + 1}: the year should be between 1900 and ${THIS_YEAR + 1}.`); }
     const row = editingArt;
-    const serviceId = $("#f-service").value || null;
+    const serviceId = P.svc || null;
     if (serviceId && serviceId !== row.service_id) row.service_position = photosOf(serviceId).length + 1;
     Object.assign(row, {
-      title: $("#f-title").value.trim(),
+      title: P.title.trim(),
       year: yr,
-      category: $("#f-cat").value,
-      description: $("#f-desc").value.trim(),
-      client_type: isCommission ? $("#f-client-type").value : null,
-      client_name: isCommission && $("#f-client-type").value === "named" ? $("#f-client-name").value.trim() : "",
+      category: P.cat,
+      description: postDesc.trim(),
+      client_type: isCommission ? P.ct : null,
+      client_name: isCommission && P.ct === "named" ? P.cn.trim() : "",
       service_id: serviceId,
-      show_in_gallery: $("#f-gallery").checked,
-      subcategory_id: $("#f-sub").value || null,
-      framing: $("#f-framing").value || null,
-      has_background: $("#f-bg").checked,
-      tone: $("#f-tone").value,
-      cta_service: $("#f-cta").value,
+      show_in_gallery: P.show,
+      subcategory_id: P.sub || null,
+      framing: P.framing || null,
+      has_background: !!P.bg,
+      tone: P.tone,
+      cta_service: P.cta,
       image_path: pics[0].path,
-      photos: pics.length > 1 ? pics.map((p) => ({ path: p.path, description: p.description.trim(), ...detailsToSave(p.o) })) : [],
+      photos: pics.length > 1 ? pics.map((p) => ({ path: p.path, description: p.o.same ? "" : p.description.trim(), ...detailsToSave(p.o) })) : [],
     });
     artIsNew = false;
     closeArt();
@@ -1198,7 +1257,7 @@
     const photos = photosOf(editingSvc.id);
     $("#svc-photo-grid").innerHTML = photos.map((p, i) => `
       <figure class="svc-photo" data-id="${p.id}" title="Click to edit · drag to reorder">
-        <img src="${esc(src(p.image_path))}" alt="" draggable="false" />
+        <img src="${esc(src(p.service_id === editingSvc.id ? p.image_path : ownPicFor(p, editingSvc.id).path))}" alt="" draggable="false" />
         ${i === 0 ? `<span class="ed-featured">Cover</span>` : ""}
         <figcaption>${esc(p.title)}${p.description ? `<small>${esc(p.description)}</small>` : ""}</figcaption>
         <button type="button" class="lb-btn svc-unlink" data-unlink="${p.id}" aria-label="Remove from this service" title="Remove from this service">✕</button>
@@ -1222,7 +1281,8 @@
       const art = E.arts.find((a) => a.id === unlink.dataset.unlink);
       if (!await ask({ title: "Remove this photo from the service?", yes: "Remove", danger: false, imgs: [src(art.image_path)],
         text: `“${art.title}” stays in your gallery. It just won't be an example for ${editingSvc.name || "this service"} anymore.` })) return;
-      art.service_id = null;
+      if (art.service_id === editingSvc.id) art.service_id = null;
+      (art.photos || []).forEach((p) => { if (p.service_id === editingSvc.id) p.service_id = null; });
       refreshSvcPhotos(); redraw();
       return;
     }
@@ -1299,6 +1359,10 @@
     E.arts.forEach((a) => {
       if (a.service_id === svc.id) a.service_id = null;
       if (a.cta_service === svc.id) a.cta_service = "auto";
+      (a.photos || []).forEach((p) => {
+        if (p.service_id === svc.id) p.service_id = null;
+        if (p.cta_service === svc.id) p.cta_service = "auto";
+      });
     });
     E.services = E.services.filter((s) => s.id !== svc.id);
     if (currentRoute().arg === svc.id) location.hash = "#commission";
