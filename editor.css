@@ -434,4 +434,3 @@ html[data-theme="light"] .q-edit-box { background: rgba(255, 255, 255, .45); }
 .q-dates-hint { margin: -.4rem 0 0; text-transform: none; letter-spacing: 0; }
 .q-note-field small { text-transform: none; letter-spacing: 0; font-weight: 500; }
 input[type="date"]:disabled { opacity: .5; }
-.q-email-no { margin-left: auto; padding: .15rem .45rem; border-radius: 999px; border: 1px dashed rgba(200, 162, 74, .55); color: #c8a24a; font: 700 .62rem/1 var(--body); letter-spacing: .06em; text-transform: uppercase; }

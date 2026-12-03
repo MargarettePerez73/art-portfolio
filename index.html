@@ -314,6 +314,18 @@
     </div>
   </dialog>
 
+  <!-- ============ QUEUE: ALL COMPLETED COMMISSIONS ============ -->
+  <dialog class="modal q-done-modal" id="q-done-modal" aria-labelledby="q-done-title">
+    <div class="q-done-body">
+      <div class="modal-head">
+        <h2 id="q-done-title" data-t="queue.done_title">Completed commissions</h2>
+        <button class="lb-btn modal-close" type="button" id="q-done-close" aria-label="Close">✕</button>
+      </div>
+      <p class="muted small" data-t="queue.done_note">Finished commissions from outside VGen. Click one to see the artwork, or open the proof of the conversation.</p>
+      <div class="q-done-grid" id="q-done-grid"></div>
+    </div>
+  </dialog>
+
   <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>

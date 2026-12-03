@@ -234,10 +234,10 @@
     <form class="inq-form" id="queue-form" novalidate>
       <div class="modal-head"><h2 id="queue-title">Queue entry</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
       <div class="row">
-        <label>Number in their email<input id="q-code" inputmode="numeric" maxlength="4" autocomplete="off" title="The number they got when they joined. On the queue page, the number shown is their current place in line." /></label>
+        <label>Service<select id="q-service"></select></label>
         <label>Status<select id="q-status"><option value="new">New</option><option value="paid">Paid</option><option value="wip">In progress</option><option value="completed">Completed</option></select></label>
       </div>
-      <label>Service<select id="q-service"></select></label>
+      <p class="muted small">Its number on the queue page counts itself: whoever is first in line is #1.</p>
       <div class="row q-dates-row">
         <label>Date started<input type="date" id="q-start" /></label>
         <label>Date finished<input type="date" id="q-finish" /></label>
@@ -1663,7 +1663,7 @@
   }
 
   /* =========================================================
-     COMMISSION QUEUE: requests from the form arrive by themselves; you move them along
+     COMMISSION QUEUE: you add each request yourself and move it along
      ========================================================= */
   let hasQueue = false, hasStart = false, hasNotes = false;
   const Q_ORDER = ["new", "paid", "wip", "completed"];
@@ -1691,13 +1691,12 @@
     if (!box || !hasQueue || !box.firstElementChild) return;
     if (!$(".ed-queue-tools", box)) box.insertAdjacentHTML("afterbegin", `<div class="ed-ui ed-gallery-tools ed-queue-tools">
       <button class="btn btn-primary gloss" type="button" data-act="q-add">＋ Add to queue</button>
-      <span class="muted small">Requests sent with the form show up here by themselves, with only the service and a queue number. Their details are in your Gmail under the same number. Drag a card to another column or use ‹ › to move it. A completed one needs its finished artwork.</span></div>`);
+      <span class="muted small">Add a request here once you accept it (from Gmail, Twitter, anywhere outside VGen). Visitors only see the service; the numbers count themselves. Drag a card to another column or use ‹ › to move it. A completed one needs its finished artwork, and can have proof of the conversation.</span></div>`);
     $$(".q-card[data-qid]", box).forEach((card) => {
       const x = E.queue.find((r) => r.id === card.dataset.qid);
       if (card.dataset.dec || !x) return;
       card.dataset.dec = "1";
       const k = Q_ORDER.indexOf(x.status);
-      $(".q-top", card)?.insertAdjacentHTML("beforeend", `<span class="ed-ui q-email-no" title="The number in their inquiry email">Email #${esc(x.code)}</span>`);
       card.insertAdjacentHTML("beforeend", `<span class="ed-ui ed-tools ed-q-tools">
         ${k > 0 ? `<span class="ed-btn" role="button" tabindex="0" data-act="q-back" title="Move back to ${Q_LABEL[Q_ORDER[k - 1]]}">‹</span>` : ""}
         ${k < 3 ? `<span class="ed-btn" role="button" tabindex="0" data-act="q-next" title="Move on to ${Q_LABEL[Q_ORDER[k + 1]]}">›</span>` : ""}
@@ -1740,7 +1739,7 @@
           <img src="${esc(src(a.image_path))}" alt="" loading="lazy" /><span>${esc(a.title)}<small>${CAT_LABEL[a.category]} · ${a.year ?? ""}</small></span></button>`).join("")
         || '<p class="muted">No artwork matches.</p>';
     };
-    $("#qart-title").textContent = `Finished artwork for #${x.code}`;
+    $("#qart-title").textContent = `Finished artwork: ${x.service_name || "commission"}`;
     $("#qart-search").value = "";
     $("#qart-search").oninput = (e) => draw(e.target.value.trim().toLowerCase());
     draw();
@@ -1760,8 +1759,7 @@
       status: "new", artwork_id: null, proofs: [], created_at: new Date().toISOString(), completed_at: null, ...(hasStart ? { started_at: null } : {}),
     };
     qDraft.proofs ||= [];
-    $("#queue-title").textContent = x ? `Queue #${x.code}` : "Add to the queue";
-    $("#q-code").value = qDraft.code;
+    $("#queue-title").textContent = x ? "Edit request" : "Add to the queue";
     $("#q-status").value = qDraft.status;
     $("#q-start").value = dayOf(qDraft.started_at);
     $("#q-finish").value = dayOf(qDraft.completed_at);
@@ -1780,7 +1778,7 @@
   }
   function syncQueueForm() {
     qDraft.status = $("#q-status").value;
-    $("#q-art-box").hidden = qDraft.status !== "completed";
+    $("#q-art-box").hidden = $("#q-proof-box").hidden = qDraft.status !== "completed"; // only finished ones have these
     $("#q-finish").disabled = qDraft.status !== "completed";
     if (qDraft.status === "completed" && !$("#q-finish").value) $("#q-finish").value = dayOf(new Date().toISOString());
     if (hasStart && (qDraft.status === "wip" || qDraft.status === "completed") && !$("#q-start").value) $("#q-start").value = dayOf(new Date().toISOString());
@@ -1811,8 +1809,7 @@
     e.preventDefault();
     syncQueueForm();
     const problem = (msg) => { $("#q-error").textContent = msg; $("#q-error").hidden = false; };
-    const code = String(Number($("#q-code").value.trim().replace(/^#/, "")) || "");
-    if (!/^\d{1,4}$/.test(code)) return problem("The queue number should be a number, like 3.");
+    const code = qDraft.code || newCode(); // kept behind the scenes; the queue page shows the live place in line
     if (qDraft.status === "completed" && !qDraft.artwork_id) return problem("A completed commission needs its finished artwork. Choose it above.");
     const start = $("#q-start").value, finish = $("#q-finish").value;
     if (start && finish && finish < start) return problem("The finish date is before the start date.");
@@ -1829,7 +1826,7 @@
   });
   $("#q-delete").addEventListener("click", async () => { if (await deleteQueueEntry(qEditing)) $("#queue-modal").close(); });
   async function deleteQueueEntry(x) {
-    if (!x || !await ask({ title: `Remove #${x.code} from the queue?`, yes: "Remove", forever: true,
+    if (!x || !await ask({ title: "Remove this request from the queue?", yes: "Remove", forever: true,
       text: `${x.service_name || "This request"}. Visitors won't see it any more once you press Save page. Its artwork stays in your gallery.` })) return false;
     E.queue = E.queue.filter((r) => r !== x);
     E.notes = E.notes.filter((n) => n.id !== x.id);

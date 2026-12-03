@@ -442,7 +442,6 @@ function renderServiceDetail(id) {
       <input type="hidden" name="_template" value="table" />
       <input type="hidden" name="_url" id="inq-url" />
       <input type="hidden" name="_next" id="inq-next" />
-      <input type="hidden" name="Queue number" id="inq-queue" value="(not added to the queue)" />
       <input type="text" name="_honey" style="display:none" tabindex="-1" autocomplete="off" />
       <input type="hidden" name="Service" value="${esc(s.name)} (${esc(s.currency)}${s.price ?? "?"}${s.price_prefix ? "+" : ""})" />
       <div class="row">
@@ -532,7 +531,7 @@ function setupInquiry(service) {
   ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, () => drop.classList.add("is-over")));
   ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove("is-over")));
 
-  form.addEventListener("submit", async (e) => {
+  form.addEventListener("submit", (e) => {
     const fail = (msg) => {
       e.preventDefault();
       errorEl.textContent = msg; errorEl.hidden = false;
@@ -542,16 +541,13 @@ function setupInquiry(service) {
     if (location.protocol === "file:") return fail("This page is opened as a file on a computer, so the form can't send. Use the live website, or press “Open in Gmail instead”.");
     if (!chosen.length) return fail("Please attach at least one reference picture.");
     if (totalMB() > MAX_TOTAL_MB) return fail(`Your pictures add up to ${totalMB().toFixed(1)} MB. Please keep them under ${MAX_TOTAL_MB} MB in total.`);
-    e.preventDefault(); // first a spot in the queue, then the email
-    $("#inq-submit").textContent = "Sending…";
-    $("#inq-submit").disabled = true;
-    const code = await joinQueue(service);
+    // only the email goes out: you add the request to the queue yourself once you accept it
     const back = new URL(location.href);
     back.searchParams.set("sent", "1");
-    if (code) { back.searchParams.set("q", code); $("#inq-queue").value = `#${code}`; }
     $("#inq-next").value = back.href;
     $("#inq-url").value = location.href;
-    form.submit();
+    $("#inq-submit").textContent = "Sending…";
+    setTimeout(() => { $("#inq-submit").disabled = true; }); // after the browser has started sending
   });
 }
 // coming back with the browser's Back button: make the form usable again
@@ -1029,11 +1025,9 @@ $("#sign").addEventListener("click", () => {
 
 /* ---------------- commission queue (its own page, opened from the Commission page) ---------------- */
 const Q_STAGES = [["new", "New"], ["paid", "Paid"], ["wip", "In progress"], ["completed", "Completed"]];
-const Q_DONE_SHOWN = 6; // only the newest finished ones show at first, so the page stays short
-let qAllDone = false;
+const Q_DONE_SHOWN = 3; // the newest finished ones; the rest open in a popup
 /** The next queue number: one more than the highest still waiting or in progress (1 when nobody is). */
 const nextQueueNumber = (q) => 1 + Math.max(0, ...(q || []).filter((x) => x.status !== "completed" && /^\d+$/.test(x.code)).map((x) => +x.code));
-const myQueue = () => { try { return JSON.parse(localStorage.getItem("rette-queue") || "[]"); } catch { return []; } };
 const qDate = (d) => (d ? new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "");
 /** Waiting in line: paid ones first, then new ones, oldest first. In progress / done: their own lists. */
 function queueParts() {
@@ -1054,11 +1048,11 @@ function queueLine() {
 const qArt = (x) => DATA.artworks.find((a) => a.id === x.artwork_id);
 const qProofs = (x) => ((x.proofs || []).map((path, k) => ({ title: `Proof of the conversation (${k + 1})`, url: Rette.publicUrl(path), description: "" })));
 function qCard(x, pos) {
-  const mine = myQueue().includes(x.id), done = x.status === "completed", art = done && qArt(x);
+  const done = x.status === "completed", art = done && qArt(x);
   const name = x.service_name || DATA.services.find((s) => s.id === x.service_id)?.name || "Commission";
   return `
-    <article class="q-card is-${x.status} ${mine ? "is-mine" : ""}" data-qid="${esc(x.id)}">
-      <div class="q-top"><b class="q-code ${done ? "is-done" : ""}" ${done ? 'title="Finished: this number is free again"' : 'title="Place in the queue"'}>#${done ? esc(x.code) : pos}</b>${mine ? '<span class="q-you">You</span>' : ""}</div>
+    <article class="q-card is-${x.status}" data-qid="${esc(x.id)}">
+      ${done ? "" : `<div class="q-top"><b class="q-code" title="Place in the queue">#${pos}</b></div>`}
       ${art ? `<button class="q-art" type="button" data-q-art="${esc(x.id)}" aria-label="View the finished artwork"><img src="${art.url}" alt="" loading="lazy" /><span>View artwork</span></button>` : ""}
       <span class="q-svc">${esc(name)}</span>
       <span class="q-dates">${[["Requested", x.created_at], ["Started", x.started_at], ["Finished", done && (x.completed_at || x.created_at)]]
@@ -1077,7 +1071,8 @@ function renderQueue() {
     $(".q-count", a).textContent = n ? n : "";
   });
   if (!on) { box.innerHTML = EDITING ? '<p class="muted">The queue needs its database table first: run the queue SQL in Supabase, then reload.</p>' : ""; return rendered(); }
-  const lists = { new: line.filter((x) => x.status === "new"), paid: line.filter((x) => x.status === "paid"), wip, completed: qAllDone ? done : done.slice(0, Q_DONE_SHOWN) };
+  const more = !EDITING && done.length > Q_DONE_SHOWN; // in the editor every card stays on the board, so you can edit it
+  const lists = { new: line.filter((x) => x.status === "new"), paid: line.filter((x) => x.status === "paid"), wip, completed: more ? done.slice(0, Q_DONE_SHOWN) : done };
   const order = [...wip, ...line]; // being drawn first, then paid, then new (oldest first)
   const posOf = (x) => order.indexOf(x) + 1; // so when #1 is done, everyone moves up one
   box.innerHTML = `
@@ -1089,32 +1084,27 @@ function renderQueue() {
         <header class="q-head"><b>${label}</b><small>${st === "completed" ? done.length : lists[st].length}</small></header>
         <div class="q-list" data-status="${st}">${lists[st].map((x) => qCard(x, st === "completed" ? 0 : posOf(x))).join("")}</div>
         ${lists[st].length ? "" : `<p class="q-empty">${{ new: "No new requests", paid: "Nobody waiting", wip: "Nothing in progress", completed: "Nothing finished yet" }[st]}</p>`}
-        ${st === "completed" && done.length > Q_DONE_SHOWN ? `<button class="q-more" type="button" data-q-more>${qAllDone ? "Show fewer" : `Show all ${done.length} completed`}</button>` : ""}
+        ${st === "completed" && more ? `<button class="q-more" type="button" data-q-more>See more <small>(${done.length})</small></button>` : ""}
       </section>`).join("")}
     </div>`;
   const doneArts = done.filter(qArt);
-  box.onclick = (e) => {
+  // a finished artwork or its proof: from the board or from the popup
+  const open = (e) => {
     const art = e.target.closest("[data-q-art]"), proof = e.target.closest("[data-q-proof]");
-    if (e.target.closest("[data-q-more]")) { qAllDone = !qAllDone; return renderQueue(); }
     if (art) { const list = doneArts.map(qArt); return openLightbox(list, doneArts.findIndex((x) => x.id === art.dataset.qArt)); }
     if (proof) return openLightbox(qProofs(DATA.queue.find((x) => x.id === proof.dataset.qProof)), 0);
   };
+  box.onclick = (e) => {
+    if (!e.target.closest("[data-q-more]")) return open(e);
+    $("#q-done-grid").innerHTML = done.map((x) => qCard(x, 0)).join("");
+    $("#q-done-grid").onclick = open;
+    $("#q-done-modal").showModal();
+    $("#q-done-grid").scrollTop = 0;
+  };
   rendered();
 }
-/** Sending the form adds you to the queue (only the service is saved). Returns your queue number, or "". */
-async function joinQueue(service) {
-  const sb = Rette.getSupabase();
-  if (!sb || !DATA.queue || !service) return "";
-  // the database gives the real number (one more than the highest still in line); this is just the best guess
-  const code = String(nextQueueNumber(DATA.queue));
-  const res = await Promise.race([
-    sb.from("queue").insert({ code, service_id: service.id, service_name: service.name, via: "site", status: "new" }).select("id, code").single(),
-    new Promise((r) => setTimeout(() => r({ error: { message: "timeout" } }), 6000)),
-  ]);
-  if (res.error || !res.data) return ""; // the inquiry still goes out
-  try { localStorage.setItem("rette-queue", JSON.stringify([...myQueue(), res.data.id].slice(-20))); } catch { /* private mode */ }
-  return res.data.code;
-}
+$("#q-done-close").onclick = () => $("#q-done-modal").close();
+$("#q-done-modal").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }); // click outside to close
 
 /* ---------------- editor: loaded only when needed ---------------- */
 /** Loads the editor (editor.js) and opens it. Visitors never download it. */
@@ -1158,9 +1148,7 @@ Rette.listenForSecret(loadEditor);
   setupEditShortcut();
   const params = new URLSearchParams(location.search);
   if (params.get("sent")) {
-    const q = (params.get("q") || "").replace(/[^0-9]/g, "");
-    q ? toast(`Inquiry sent! You're <b>#${q}</b> in the queue. I'll reply to your email soon ♡ <a href="#queue">See the queue →</a>`, true)
-      : toast("Inquiry sent! I'll reply to your email soon. Thank you ♡");
+    toast("Inquiry sent! I'll reply to your email soon. Thank you ♡");
     params.delete("sent"); params.delete("q");
     history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params : "") + location.hash);
   }
