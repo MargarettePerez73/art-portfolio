@@ -1580,3 +1580,40 @@ html[data-theme="light"] .q-proof, html[data-theme="light"] .q-more { border-col
 .q-done-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .8rem; align-items: start; }
 .q-done-grid .q-card { animation: none; }
 @media (max-width: 560px) { .q-done-body { padding: 1.1rem; } .q-done-grid { grid-template-columns: 1fr 1fr; gap: .55rem; } .q-done-grid .q-card { padding: .55rem; } }
+
+/* v26: folders fold away behind one heading (closed by default) */
+.folder-block { margin: .2rem 0 2rem; }
+.folders-heading { margin-bottom: 1rem; font-size: clamp(1.25rem, 2.6vw, 1.6rem); }
+.folders-toggle::before { content: none; }
+.folders-toggle .folder-ico { flex: none; color: var(--gold); }
+.folders-peek { display: none; min-width: 0; flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font: 600 .82rem/1.2 var(--body); letter-spacing: .04em; text-transform: none; color: var(--bone-dim); }
+.folder-block.is-collapsed .folders-peek:not(:empty) { display: block; }
+.folder-block.is-collapsed .folders-heading { margin-bottom: 0; }
+.folder-block.is-collapsed .sub-chev { transform: rotate(-90deg); }
+.folder-block.is-collapsed > .folders { display: none; }
+.folder-block .folders { margin-bottom: 0; }
+@media (max-width: 640px) { .folders-peek { font-size: .74rem; } }
+
+/* v26: VGen queue button and popup */
+.vgen-link { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; cursor: pointer; }
+.vgen-link img { width: 18px; height: 18px; object-fit: contain; }
+.vgen-link .q-count { margin-left: 0; }
+#vgen-title { display: flex; align-items: center; gap: .6rem; }
+#vgen-title img { width: 30px; height: 30px; object-fit: contain; }
+.vgen-modal { width: min(760px, 94vw); }
+.vgen-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 900px) { .vgen-board .q-col { flex-basis: min(86%, 340px); } }
+
+/* v26: light mode mirrors dark mode: a see-through dark Filter button (dark mode has a see-through light one) */
+html[data-theme="light"] .refine-btn {
+  background: rgba(43, 37, 34, .1); color: var(--bone); border-color: rgba(43, 37, 34, .38); box-shadow: none;
+}
+html[data-theme="light"] .refine-btn:not(.is-on):not([aria-expanded="true"]):hover {
+  background: rgba(43, 37, 34, .18); color: #1d1916; border-color: rgba(43, 37, 34, .6); box-shadow: none;
+}
+
+/* v27: the deadline on a queue card (when the art will surely be delivered) */
+.q-dates small.is-deadline { color: var(--gold); font-weight: 700; }
+.q-dates small.is-deadline span { color: var(--gold); opacity: 1; }
+html[data-theme="light"] .q-dates small.is-deadline, html[data-theme="light"] .q-dates small.is-deadline span { color: #8a6a22; }

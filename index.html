@@ -82,6 +82,7 @@
         <p class="lede" data-t="comm.lede">Pick a service to see examples and send an inquiry. It arrives in my Gmail with your reference pictures.</p>
         <span class="head-links">
           <a href="#queue" class="btn btn-ghost gloss proofs-link" data-queue-link hidden><span data-t="queue.button">Queue</span> <span class="q-count"></span></a>
+          <button type="button" class="btn btn-ghost gloss proofs-link vgen-link" data-vgen-link hidden><img src="icons/vgen.png" alt="" /><span>VGen queue</span> <span class="q-count"></span></button>
           <a href="#proofs" class="btn btn-ghost gloss proofs-link" data-proofs-link hidden>Client proofs</a>
         </span>
       </header>
@@ -102,6 +103,7 @@
         <p class="eyebrow" data-t="queue.eyebrow">Commissions</p>
         <h1 class="display sm" data-t="queue.title">Queue</h1>
         <p class="lede" data-t="queue.lede">Where every commission stands right now. Only the service is shown; everything else stays private.</p>
+        <span class="head-links"><button type="button" class="btn btn-ghost gloss proofs-link vgen-link" data-vgen-link hidden><img src="icons/vgen.png" alt="" /><span>VGen queue</span> <span class="q-count"></span></button></span>
       </header>
       <div id="queue"></div>
     </section>
@@ -189,10 +191,6 @@
         <h1 class="display sm" data-t="pay.title">Payment</h1>
         <p class="lede" data-bind="payment.intro"></p>
       </header>
-      <article class="panel gloss pay-terms" id="pay-terms-card" hidden>
-        <h2 class="panel-title" data-t="pay.terms">Payment terms</h2>
-        <ul class="pay-terms-list" id="pay-terms" data-list="payment.terms"></ul>
-      </article>
       <section class="process-wrap" data-process-wrap>
         <h2 class="section-title" data-bind="payment.process_title">Commission process</h2>
         <p class="process-tag" data-bind="payment.process_tagline">Payment to unlock!</p>
@@ -323,6 +321,18 @@
       </div>
       <p class="muted small" data-t="queue.done_note">Finished commissions from outside VGen. Click one to see the artwork, or open the proof of the conversation.</p>
       <div class="q-done-grid" id="q-done-grid"></div>
+    </div>
+  </dialog>
+
+  <!-- ============ QUEUE: COMMISSIONS ON VGEN ============ -->
+  <dialog class="modal q-done-modal vgen-modal" id="vgen-modal" aria-labelledby="vgen-title">
+    <div class="q-done-body">
+      <div class="modal-head">
+        <h2 id="vgen-title"><img src="icons/vgen.png" alt="" /><span data-t="vgen.title">VGen queue</span></h2>
+        <button class="lb-btn modal-close" type="button" id="vgen-close" aria-label="Close">✕</button>
+      </div>
+      <p class="muted small" data-t="vgen.note">I take commissions on VGen too. These are the ones I'm handling there right now, so you know how busy I am.</p>
+      <div id="vgen-queue"></div>
     </div>
   </dialog>
 

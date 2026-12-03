@@ -234,15 +234,21 @@
     <form class="inq-form" id="queue-form" novalidate>
       <div class="modal-head"><h2 id="queue-title">Queue entry</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
       <div class="row">
+        <label>Where<select id="q-via"><option value="other">Outside VGen (Gmail, Twitter…)</option><option value="vgen">VGen</option></select></label>
+      </div>
+      <div class="row">
         <label>Service<select id="q-service"></select></label>
-        <label>Status<select id="q-status"><option value="new">New</option><option value="paid">Paid</option><option value="wip">In progress</option><option value="completed">Completed</option></select></label>
+        <label>Status<select id="q-status"></select></label>
       </div>
-      <p class="muted small">Its number on the queue page counts itself: whoever is first in line is #1.</p>
+      <div class="row" id="q-other-box" hidden>
+        <label>Service name<input type="text" id="q-service-other" maxlength="80" placeholder="e.g. Chibi emote pack, VTuber model…" /></label>
+      </div>
+      <p class="muted small" id="q-via-hint">Its number on the queue page counts itself: whoever is first in line is #1.</p>
       <div class="row q-dates-row">
-        <label>Date started<input type="date" id="q-start" /></label>
-        <label>Date finished<input type="date" id="q-finish" /></label>
+        <label>Date starts<input type="date" id="q-start" /></label>
+        <label><span id="q-finish-label">Deadline</span><input type="date" id="q-finish" /></label>
       </div>
-      <p class="muted small q-dates-hint">Shown on the queue. They fill in by themselves when you move a card to In progress or Completed; change them here if needed.</p>
+      <p class="muted small q-dates-hint">Shown on the queue, so people know when you'll start and when you'll surely deliver. Left empty, the start date fills in by itself when you move a card to In progress. Once it's Completed, the deadline becomes the date it was finished.</p>
       <div class="q-edit-box" id="q-art-box">
         <b>Finished artwork</b>
         <div class="q-edit-art" id="q-art-now"></div>
@@ -844,10 +850,11 @@
       case "feat": return openFeatured();
       case "art-move": return moveArt(artOf(b));
       case "folder-new": return newFolder();
-      case "q-add": return openQueueEntry(null);
+      case "q-add": return openQueueEntry(null, "other");
+      case "q-add-vgen": return openQueueEntry(null, "vgen");
       case "q-edit": return openQueueEntry(qRow(b));
       case "q-del": return deleteQueueEntry(qRow(b));
-      case "q-next": case "q-back": { const x = qRow(b); return setStatus(x, Q_ORDER[Q_ORDER.indexOf(x.status) + (kind === "q-next" ? 1 : -1)]); }
+      case "q-next": case "q-back": { const x = qRow(b), order = qOrder(x); return setStatus(x, order[order.indexOf(x.status) + (kind === "q-next" ? 1 : -1)]); }
       case "folder-rename": return renameFolder(folderOfCard(b));
       case "folder-hide": return toggleFolder(folderOfCard(b));
       case "folder-move": return moveFolder(folderOfCard(b));
@@ -1684,22 +1691,35 @@
   const dayOf = (iso) => (iso ? new Date(iso).toLocaleDateString("en-CA") : ""); // yyyy-mm-dd, your own time zone
   const fromDay = (day) => (day ? new Date(`${day}T12:00:00`).toISOString() : null);
   const Q_LABEL = { new: "New", paid: "Paid", wip: "In progress", completed: "Completed" };
+  /** VGen ones only go Accepted → Work in progress. Once done on VGen, you remove them. */
+  const VGEN_ORDER = ["new", "wip"];
+  const VGEN_LABEL = { new: "Accepted", wip: "Work in progress" };
+  const qOrder = (x) => (isVgen(x) ? VGEN_ORDER : Q_ORDER);
+  const qLabel = (x, st) => (isVgen(x) ? VGEN_LABEL : Q_LABEL)[st];
   const qRow = (b) => E.queue.find((x) => x.id === b.closest("[data-qid]")?.dataset.qid);
-  const newCode = () => String(nextQueueNumber(E.queue)); // 1, 2, 3… (1 when nobody is waiting or in progress)
+  // 1, 2, 3… (1 when nobody is waiting or in progress), counted apart for VGen
+  const newCode = (via) => String(nextQueueNumber(E.queue.filter((x) => isVgen(x) === (via === "vgen"))));
   function decorateQueue() {
-    const box = $("#queue");
-    if (!box || !hasQueue || !box.firstElementChild) return;
-    if (!$(".ed-queue-tools", box)) box.insertAdjacentHTML("afterbegin", `<div class="ed-ui ed-gallery-tools ed-queue-tools">
+    if (!hasQueue) return;
+    decorateBoard($("#queue"), false);
+    decorateBoard($("#vgen-queue"), true);
+  }
+  function decorateBoard(box, vgen) {
+    if (!box || !box.firstElementChild) return;
+    if (!$(".ed-queue-tools", box)) box.insertAdjacentHTML("afterbegin", vgen ? `<div class="ed-ui ed-gallery-tools ed-queue-tools">
+      <button class="btn btn-primary gloss" type="button" data-act="q-add-vgen">＋ Add VGen commission</button>
+      <span class="muted small">Commissions you're handling on VGen, so visitors know you're busy there too. Only Accepted and Work in progress show. Remove a card (✕) once it's finished on VGen.</span></div>`
+      : `<div class="ed-ui ed-gallery-tools ed-queue-tools">
       <button class="btn btn-primary gloss" type="button" data-act="q-add">＋ Add to queue</button>
-      <span class="muted small">Add a request here once you accept it (from Gmail, Twitter, anywhere outside VGen). Visitors only see the service; the numbers count themselves. Drag a card to another column or use ‹ › to move it. A completed one needs its finished artwork, and can have proof of the conversation.</span></div>`);
+      <span class="muted small">Add a request here once you accept it (from Gmail, Twitter, anywhere outside VGen). Visitors only see the service; the numbers count themselves. Drag a card to another column or use ‹ › to move it. A completed one needs its finished artwork, and can have proof of the conversation. VGen commissions go in the VGen queue button above.</span></div>`);
     $$(".q-card[data-qid]", box).forEach((card) => {
       const x = E.queue.find((r) => r.id === card.dataset.qid);
       if (card.dataset.dec || !x) return;
       card.dataset.dec = "1";
-      const k = Q_ORDER.indexOf(x.status);
+      const order = qOrder(x), k = order.indexOf(x.status);
       card.insertAdjacentHTML("beforeend", `<span class="ed-ui ed-tools ed-q-tools">
-        ${k > 0 ? `<span class="ed-btn" role="button" tabindex="0" data-act="q-back" title="Move back to ${Q_LABEL[Q_ORDER[k - 1]]}">‹</span>` : ""}
-        ${k < 3 ? `<span class="ed-btn" role="button" tabindex="0" data-act="q-next" title="Move on to ${Q_LABEL[Q_ORDER[k + 1]]}">›</span>` : ""}
+        ${k > 0 ? `<span class="ed-btn" role="button" tabindex="0" data-act="q-back" title="Move back to ${qLabel(x, order[k - 1])}">‹</span>` : ""}
+        ${k < order.length - 1 ? `<span class="ed-btn" role="button" tabindex="0" data-act="q-next" title="Move on to ${qLabel(x, order[k + 1])}">›</span>` : ""}
         <span class="ed-btn" role="button" tabindex="0" data-act="q-edit" title="Edit">${ICON.pencil}</span>
         <span class="ed-btn ed-x" role="button" tabindex="0" data-act="q-del" title="Remove from the queue">✕</span></span>
         ${x.status === "completed" && !x.artwork_id ? '<span class="ed-ui q-warn">Choose its finished artwork (✎)</span>' : ""}
@@ -1708,7 +1728,7 @@
     $$(".q-list", box).forEach((list) => {
       if (list._sortable) return;
       list._sortable = new Sortable(list, {
-        group: "queue", draggable: ".q-card", animation: 180, ghostClass: "is-ghost", delay: 120, delayOnTouchOnly: true,
+        group: vgen ? "vgen-queue" : "queue", draggable: ".q-card", animation: 180, ghostClass: "is-ghost", delay: 120, delayOnTouchOnly: true,
         filter: ".ed-ui, button", preventOnFilter: false,
         onAdd: (ev) => { const x = E.queue.find((r) => r.id === ev.item.dataset.qid); x ? setStatus(x, ev.to.dataset.status) : redraw(); },
       });
@@ -1716,16 +1736,17 @@
   }
   /** Moves a request to another column. Completed needs the finished artwork. */
   async function setStatus(x, status) {
-    if (!x || !Q_ORDER.includes(status) || status === x.status) return redraw();
+    if (!x || !qOrder(x).includes(status) || status === x.status) return redraw();
     if (status === "completed" && !x.artwork_id) {
       const id = await pickArtwork(x);
       if (!id) return redraw(); // no artwork chosen: the card goes back
       x.artwork_id = id;
     }
+    // before it's done the date is its deadline; done, it's the day it was finished (today)
+    if (status === "completed") x.completed_at = new Date().toISOString();
+    else if (x.status === "completed") x.completed_at = null; // back from Completed: no deadline yet
     x.status = status;
-    x.completed_at = status === "completed" ? x.completed_at || new Date().toISOString() : null;
     if (hasStart && (status === "wip" || status === "completed")) x.started_at ||= new Date().toISOString(); // work has begun
-    if (hasStart && (status === "new" || status === "paid")) x.started_at = null;
     redraw();
   }
   /** Choose the finished artwork. Resolves to its id, or null. */
@@ -1752,34 +1773,62 @@
   }
 
   let qEditing = null, qDraft = null;
-  function openQueueEntry(x) {
+  function openQueueEntry(x, via = "other") {
     qEditing = x;
     qDraft = x ? clone(x) : {
-      id: uid(), code: newCode(), service_id: E.services[0]?.id || null, service_name: E.services[0]?.name || "", via: "other",
+      id: uid(), code: newCode(via), service_id: E.services[0]?.id || null, service_name: E.services[0]?.name || "", via,
       status: "new", artwork_id: null, proofs: [], created_at: new Date().toISOString(), completed_at: null, ...(hasStart ? { started_at: null } : {}),
     };
     qDraft.proofs ||= [];
-    $("#queue-title").textContent = x ? "Edit request" : "Add to the queue";
-    $("#q-status").value = qDraft.status;
+    $("#queue-title").textContent = x ? "Edit request" : via === "vgen" ? "Add a VGen commission" : "Add to the queue";
+    $("#q-via").value = isVgen(qDraft) ? "vgen" : "other";
+    setStatusOptions(qDraft.status);
     $("#q-start").value = dayOf(qDraft.started_at);
     $("#q-finish").value = dayOf(qDraft.completed_at);
     $("#q-start").disabled = !hasStart;
     $("#q-note").value = noteOf(qDraft.id);
     $("#q-note").disabled = !hasNotes;
     $("#q-note").placeholder = hasNotes ? "e.g. @client on Twitter, wants it by the 20th, paid half via GCash" : "Run the short notes SQL in Supabase first, then reload.";
-    const known = E.services.some((sv) => sv.id === qDraft.service_id);
-    $("#q-service").innerHTML = E.services.map((sv) => `<option value="${sv.id}">${esc(sv.name)}</option>`).join("") +
-      (known ? "" : `<option value="">${esc(qDraft.service_name || "Other")}</option>`);
-    $("#q-service").value = known ? qDraft.service_id : "";
+    setServiceOptions(qDraft.service_id, qDraft.service_name);
     $("#q-delete").hidden = !x;
     $("#q-error").hidden = true;
     syncQueueForm();
     $("#queue-modal").showModal();
   }
+  /** The Status choices follow Where: VGen ones only have Accepted and Work in progress. */
+  function setStatusOptions(want) {
+    const vgen = $("#q-via").value === "vgen";
+    const order = vgen ? VGEN_ORDER : Q_ORDER, labels = vgen ? VGEN_LABEL : Q_LABEL;
+    $("#q-status").innerHTML = order.map((st) => `<option value="${st}">${labels[st]}</option>`).join("");
+    $("#q-status").value = order.includes(want) ? want : want === "paid" || !vgen ? "new" : "wip"; // paid / completed have no VGen column
+    $("#q-via-hint").textContent = vgen ? "Shown in the VGen queue popup, numbered by itself. Remove it once it's finished on VGen."
+      : "Its number on the queue page counts itself: whoever is first in line is #1.";
+  }
+  /** Your services, plus "Other", where you type the service yourself. */
+  function setServiceOptions(id, name) {
+    const known = E.services.some((sv) => sv.id === id);
+    $("#q-service").innerHTML = E.services.map((sv) => `<option value="${sv.id}">${esc(sv.name)}</option>`).join("") +
+      '<option value="__other">Other: type the service…</option>';
+    $("#q-service").value = known ? id : "__other";
+    $("#q-service-other").value = known ? "" : name || "";
+    syncOtherService();
+  }
+  const syncOtherService = () => { $("#q-other-box").hidden = $("#q-service").value !== "__other"; };
+  $("#q-service").addEventListener("change", () => { syncOtherService(); if ($("#q-service").value === "__other") $("#q-service-other").focus(); });
+  $("#q-via").addEventListener("change", () => {
+    const cur = $("#q-service").value; // keep what you picked or typed
+    qDraft.via = $("#q-via").value;
+    qDraft.code = newCode(qDraft.via); // its own line, its own number
+    setServiceOptions(cur, $("#q-service-other").value.trim());
+    const was = qDraft.status;
+    setStatusOptions(was);
+    if (was === "completed" && $("#q-status").value !== "completed") $("#q-finish").value = ""; // a finished date isn't a deadline
+    syncQueueForm();
+  });
   function syncQueueForm() {
     qDraft.status = $("#q-status").value;
     $("#q-art-box").hidden = $("#q-proof-box").hidden = qDraft.status !== "completed"; // only finished ones have these
-    $("#q-finish").disabled = qDraft.status !== "completed";
+    $("#q-finish-label").textContent = qDraft.status === "completed" ? "Date finished" : "Deadline";
     if (qDraft.status === "completed" && !$("#q-finish").value) $("#q-finish").value = dayOf(new Date().toISOString());
     if (hasStart && (qDraft.status === "wip" || qDraft.status === "completed") && !$("#q-start").value) $("#q-start").value = dayOf(new Date().toISOString());
     const art = E.arts.find((a) => a.id === qDraft.artwork_id);
@@ -1788,7 +1837,12 @@
     $("#q-art-pick").textContent = art ? "Change artwork" : "Choose artwork";
     $("#q-proof-thumbs").innerHTML = qDraft.proofs.map((p, k) => `<figure><img src="${esc(src(p))}" alt="" /><button type="button" class="lb-btn" data-q-unproof="${k}" aria-label="Remove this screenshot">✕</button></figure>`).join("");
   }
-  $("#q-status").addEventListener("change", syncQueueForm);
+  $("#q-status").addEventListener("change", () => {
+    const was = qDraft.status, now = $("#q-status").value;
+    if (now === "completed" && was !== "completed") $("#q-finish").value = dayOf(new Date().toISOString()); // finished today
+    else if (was === "completed" && now !== "completed") $("#q-finish").value = ""; // set a new deadline
+    syncQueueForm();
+  });
   $("#q-art-pick").addEventListener("click", async () => { const id = await pickArtwork(qDraft); if (id) { qDraft.artwork_id = id; syncQueueForm(); } });
   $("#q-proof-file").addEventListener("change", (e) => {
     const files = usableImages(e.target.files, ["png", "jpeg", "webp"]);
@@ -1809,14 +1863,16 @@
     e.preventDefault();
     syncQueueForm();
     const problem = (msg) => { $("#q-error").textContent = msg; $("#q-error").hidden = false; };
-    const code = qDraft.code || newCode(); // kept behind the scenes; the queue page shows the live place in line
+    const code = qDraft.code || newCode(qDraft.via); // kept behind the scenes; the queue page shows the live place in line
     if (qDraft.status === "completed" && !qDraft.artwork_id) return problem("A completed commission needs its finished artwork. Choose it above.");
     const start = $("#q-start").value, finish = $("#q-finish").value;
-    if (start && finish && finish < start) return problem("The finish date is before the start date.");
-    const sid = $("#q-service").value || null;
+    if (start && finish && finish < start) return problem(qDraft.status === "completed" ? "The finish date is before the start date." : "The deadline is before the start date.");
+    const pick = $("#q-service").value, typed = $("#q-service-other").value.trim();
+    if (pick === "__other" && !typed) return problem("Type the service name, or choose one from the list.");
+    const sid = pick && pick !== "__other" ? pick : null;
     Object.assign(qDraft, {
-      code, service_id: sid, service_name: sid ? E.services.find((sv) => sv.id === sid).name : qDraft.service_name,
-      completed_at: qDraft.status === "completed" ? fromDay(finish) || qDraft.completed_at || new Date().toISOString() : null,
+      code, service_id: sid, service_name: sid ? E.services.find((sv) => sv.id === sid).name : typed || qDraft.service_name,
+      completed_at: qDraft.status === "completed" ? fromDay(finish) || qDraft.completed_at || new Date().toISOString() : fromDay(finish), // or its deadline
       ...(hasStart ? { started_at: qDraft.status === "new" || qDraft.status === "paid" ? fromDay(start) : fromDay(start) || qDraft.started_at || null } : {}),
     });
     if (hasNotes) setNote(qDraft.id, $("#q-note").value.trim());
@@ -1826,8 +1882,11 @@
   });
   $("#q-delete").addEventListener("click", async () => { if (await deleteQueueEntry(qEditing)) $("#queue-modal").close(); });
   async function deleteQueueEntry(x) {
-    if (!x || !await ask({ title: "Remove this request from the queue?", yes: "Remove", forever: true,
-      text: `${x.service_name || "This request"}. Visitors won't see it any more once you press Save page. Its artwork stays in your gallery.` })) return false;
+    if (!x || !await ask(isVgen(x)
+      ? { title: "Remove this from the VGen queue?", yes: "Remove", forever: true,
+        text: `${x.service_name || "This commission"}. Finished or cancelled on VGen? It leaves the VGen queue once you press Save page.` }
+      : { title: "Remove this request from the queue?", yes: "Remove", forever: true,
+        text: `${x.service_name || "This request"}. Visitors won't see it any more once you press Save page. Its artwork stays in your gallery.` })) return false;
     E.queue = E.queue.filter((r) => r !== x);
     E.notes = E.notes.filter((n) => n.id !== x.id);
     redraw();

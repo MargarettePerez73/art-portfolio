@@ -251,9 +251,6 @@ function renderSite() {
     </article>`).join("");
 
   // payment
-  const payTerms = kept(site.payment.terms);
-  $("#pay-terms-card").hidden = !payTerms.length && !EDITING;
-  $("#pay-terms").innerHTML = listHtml(site.payment.terms);
   $$("[data-process]").forEach((el) => (el.innerHTML = processHtml(site)));
   $$("[data-process-wrap]").forEach((el) => (el.hidden = !el.querySelector(".flow")));
   const groups = methodGroups(site);
@@ -719,7 +716,18 @@ function renderGallery() {
 
   const crumbs = byFolder && galleryFolder ? `<nav class="crumbs" aria-label="Folders">${FOLDER}<a href="#artwork/${cat}">${TAB_LABEL[cat]}</a>${folderPath(galleryFolder)
     .map((f, k, all) => ` <span class="crumb-sep">›</span> ${k === all.length - 1 ? `<b>${esc(f.name)}</b>` : `<a href="#artwork/${cat}/${f.id}">${esc(f.name)}</a>`}`).join("")}</nav>` : "";
-  const folderGrid = byFolder && (kids.length || EDITING) ? `<div class="folders" data-parent="${galleryFolder || ""}">${kids.map((f) => folderCard(f, arts, cat)).join("")}</div>` : "";
+  // the folders fold away behind one heading (closed by default) so they don't push the artworks down
+  const fKey = `${cat}|${galleryFolder || ""}`;
+  const fShut = fKey in foldersShut ? foldersShut[fKey] : !EDITING; // in the editor they start open, to drop artworks on
+  const folderGrid = byFolder && (kids.length || EDITING) ? `
+    <section class="folder-block ${fShut ? "is-collapsed" : ""}">
+      <h2 class="sub-heading folders-heading"><button type="button" class="sub-toggle folders-toggle" data-folders="${esc(fKey)}" aria-expanded="${!fShut}">
+        ${FOLDER}<span class="sub-name">${galleryFolder ? "Folders inside" : "Folders"}</span>
+        <span class="folders-peek">${esc(kids.map((f) => f.name).join(" · "))}</span><span class="sub-line"></span><small>${kids.length}</small>
+        <span class="sub-chev" aria-hidden="true"><svg viewBox="0 0 12 8" width="12" height="8"><path d="M1 1.5l5 5 5-5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </button></h2>
+      <div class="folders" data-parent="${galleryFolder || ""}">${kids.map((f) => folderCard(f, arts, cat)).join("")}</div>
+    </section>` : "";
   let i = 0;
   const content = flat.length ? groups.map((g) => {
     const key = `${cat}|${galleryFolder || ""}|${g.key || ""}`;
@@ -779,8 +787,20 @@ $$("[data-filter]").forEach((btn) => btn.addEventListener("click", () => {
 
 /* collapsible sub-category headings (remembered while you browse) */
 const collapsedGroups = new Set(JSON.parse(sessionStorage.getItem("rette-collapsed") || "[]"));
+/* the folders heading: opened or closed per place, remembered while you browse */
+const foldersShut = JSON.parse(sessionStorage.getItem("rette-folders") || "{}");
 $("#gallery").addEventListener("click", (e) => {
-  const t = e.target.closest(".sub-toggle");
+  const t = e.target.closest(".folders-toggle");
+  if (!t) return;
+  const block = t.closest(".folder-block");
+  const shut = !block.classList.contains("is-collapsed");
+  block.classList.toggle("is-collapsed", shut);
+  t.setAttribute("aria-expanded", !shut);
+  foldersShut[t.dataset.folders] = shut;
+  sessionStorage.setItem("rette-folders", JSON.stringify(foldersShut));
+});
+$("#gallery").addEventListener("click", (e) => {
+  const t = e.target.closest(".sub-toggle:not(.folders-toggle)");
   if (!t) return;
   const group = t.closest(".art-group");
   const shut = !group.classList.contains("is-collapsed");
@@ -1029,9 +1049,12 @@ const Q_DONE_SHOWN = 3; // the newest finished ones; the rest open in a popup
 /** The next queue number: one more than the highest still waiting or in progress (1 when nobody is). */
 const nextQueueNumber = (q) => 1 + Math.max(0, ...(q || []).filter((x) => x.status !== "completed" && /^\d+$/.test(x.code)).map((x) => +x.code));
 const qDate = (d) => (d ? new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "");
+/** Commissions you're handling on VGen sit in the same table, marked via "vgen". They get their own popup. */
+const isVgen = (x) => x.via === "vgen";
+const VGEN_STAGES = [["new", "Accepted"], ["wip", "Work in progress"]];
 /** Waiting in line: paid ones first, then new ones, oldest first. In progress / done: their own lists. */
-function queueParts() {
-  const q = DATA.queue || [];
+function queueParts(vgen = false) {
+  const q = (DATA.queue || []).filter((x) => isVgen(x) === vgen);
   const by = (k) => (a, b) => String(a[k] || "").localeCompare(String(b[k] || ""));
   const line = [...q.filter((x) => x.status === "paid").sort(by("created_at")), ...q.filter((x) => x.status === "new").sort(by("created_at"))];
   return {
@@ -1055,8 +1078,8 @@ function qCard(x, pos) {
       ${done ? "" : `<div class="q-top"><b class="q-code" title="Place in the queue">#${pos}</b></div>`}
       ${art ? `<button class="q-art" type="button" data-q-art="${esc(x.id)}" aria-label="View the finished artwork"><img src="${art.url}" alt="" loading="lazy" /><span>View artwork</span></button>` : ""}
       <span class="q-svc">${esc(name)}</span>
-      <span class="q-dates">${[["Requested", x.created_at], ["Started", x.started_at], ["Finished", done && (x.completed_at || x.created_at)]]
-        .filter(([, d]) => d).map(([label, d]) => `<small><span>${label}</span>${qDate(d)}</small>`).join("")}</span>
+      <span class="q-dates">${[["Requested", x.created_at], [done ? "Started" : "Starts", x.started_at], done ? ["Finished", x.completed_at || x.created_at] : ["Deadline", x.completed_at, "is-deadline"]]
+        .filter(([, d]) => d).map(([label, d, cls]) => `<small class="${cls || ""}"><span>${label}</span>${qDate(d)}</small>`).join("")}</span>
       ${x.status === "wip" ? '<span class="q-pos is-wip">Being drawn now</span>' : pos ? `<span class="q-pos">${pos === 1 ? "Next up" : `${pos - 1} ahead`}</span>` : ""}
       ${done && qProofs(x).length ? `<button class="q-proof" type="button" data-q-proof="${esc(x.id)}">Proof of the conversation</button>` : ""}
     </article>`;
@@ -1101,8 +1124,32 @@ function renderQueue() {
     $("#q-done-modal").showModal();
     $("#q-done-grid").scrollTop = 0;
   };
+  renderVgenQueue();
   rendered();
 }
+/** The VGen popup: the same board, with only Accepted and Work in progress. */
+function renderVgenQueue() {
+  const box = $("#vgen-queue");
+  const { line, wip } = queueParts(true), n = line.length + wip.length;
+  $$("[data-vgen-link]").forEach((b) => {
+    b.hidden = !DATA.queue || (!n && !EDITING); // visitors see it only while something is on it
+    $(".q-count", b).textContent = n || "";
+  });
+  if (!DATA.queue) { box.innerHTML = ""; return; }
+  const lists = { new: line, wip };
+  const order = [...wip, ...line];
+  box.innerHTML = `
+    <div class="q-board vgen-board">${VGEN_STAGES.map(([st, label]) => `
+      <section class="q-col is-${st === "new" ? "paid" : st}">
+        <header class="q-head"><b>${label}</b><small>${lists[st].length}</small></header>
+        <div class="q-list" data-status="${st}">${lists[st].map((x) => qCard(x, order.indexOf(x) + 1)).join("")}</div>
+        ${lists[st].length ? "" : `<p class="q-empty">${st === "new" ? "Nothing accepted right now" : "Nothing in progress"}</p>`}
+      </section>`).join("")}
+    </div>`;
+}
+$$("[data-vgen-link]").forEach((b) => (b.onclick = () => { $("#vgen-modal").showModal(); $("#vgen-modal .q-done-body").scrollTop = 0; }));
+$("#vgen-close").onclick = () => $("#vgen-modal").close();
+$("#vgen-modal").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 $("#q-done-close").onclick = () => $("#q-done-modal").close();
 $("#q-done-modal").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }); // click outside to close
 
