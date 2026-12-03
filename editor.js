@@ -256,7 +256,7 @@
       </div>
       <div class="q-edit-box" id="q-proof-box">
         <b>Proof of the conversation</b>
-        <p class="muted small">Screenshots of your chat with the client. Cover private details such as names, emails and numbers first. Visitors open them from the completed card.</p>
+        <p class="muted small">Screenshots of your chat with the client. Cover private details such as names, emails and numbers first. Visitors open them from the completed card, and they show on the Client proofs page too.</p>
         <div class="q-proof-thumbs" id="q-proof-thumbs"></div>
         <label class="btn btn-ghost gloss">Add screenshots<input type="file" id="q-proof-file" accept="image/png, image/jpeg, image/webp" multiple hidden /></label>
       </div>
@@ -275,10 +275,10 @@
   <dialog class="modal ed-modal" id="qart-modal" aria-labelledby="qart-title">
     <div class="inq-form">
       <div class="modal-head"><h2 id="qart-title">Finished artwork</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
-      <p class="muted small">A completed commission shows its artwork. Not posted yet? Post it on the Artwork page first, then choose it here.</p>
+      <p class="muted small" id="qart-hint">A completed commission shows its artwork. Not posted yet? Post it on the Artwork page first, then choose it here.</p>
       <input type="search" class="qart-search" id="qart-search" placeholder="Search by title…" aria-label="Search artworks" autocomplete="off" />
       <div class="pick-grid" id="qart-grid"></div>
-      <div class="modal-actions"><button class="btn btn-ghost gloss" type="button" data-close>Cancel</button></div>
+      <div class="modal-actions"><button class="btn btn-danger gloss" type="button" id="qart-none" hidden>Unlink artwork</button><span class="spacer"></span><button class="btn btn-ghost gloss" type="button" data-close>Cancel</button></div>
     </div>
   </dialog>
 
@@ -708,6 +708,8 @@
         ? `<span class="ed-btn ed-wide" role="button" tabindex="0" data-act="tone" title="Change the list style">${(TONES.find(([t]) => t === (obj.tone || "")) || TONES[0])[1]}</span>`
         : box.dataset.extra === "pay"
           ? `<span class="ed-btn ${obj.pay ? "is-on" : ""}" role="button" tabindex="0" data-act="pay" title="${obj.pay ? "Payment step (locked until paid). Click to make it a normal step" : "Click to make this a payment step"}">${obj.pay ? "🔒" : "🔓"}</span>`
+          : box.dataset.extra === "artlink"
+            ? `<span class="ed-btn ${obj.artwork_id ? "is-on" : ""}" role="button" tabindex="0" data-act="proof-link" title="${obj.artwork_id ? "Linked to an artwork. Click to change or unlink" : "Link to its artwork, so visitors can go from one to the other (and it shows on the queue)"}">🔗</span>`
           : box.dataset.extra === "kind"
             ? `<span class="ed-btn ed-wide" role="button" tabindex="0" data-act="kind" title="Which service pages show this process">For: ${{ regular: "regular services", skeb: "Skeb / Surprise", none: "no service" }[flowKind(obj)]}</span>` : "";
       item.insertAdjacentHTML("beforeend", `<span class="ed-ui ed-tools">${grip(box)}${extra}
@@ -835,6 +837,15 @@
       case "tone": {
         const o = listAt(path)[item.dataset.i];
         o.tone = TONES[(TONES.findIndex(([t]) => t === (o.tone || "")) + 1) % TONES.length][0];
+        return redraw();
+      }
+      case "proof-link": {
+        const o = listAt(path)[item.dataset.i];
+        const id = await pickArtwork(o, { title: "Link this proof to an artwork", none: !!o.artwork_id,
+          hint: "Visitors can open the artwork from this proof, and the proof from the artwork. If a completed queue card has the same artwork, its proof button shows this too." });
+        if (id === null) return; // cancelled
+        o.artwork_id = id || null;
+        say(id ? "Linked. Press Save page to keep it." : "Unlinked.");
         return redraw();
       }
       case "pay": { const o = listAt(path)[item.dataset.i]; o.pay = !o.pay; return redraw(); }
@@ -1055,6 +1066,7 @@
       text: `${n > 1 ? `This whole album of ${n} pictures` : "This artwork"} is removed from your site and storage when you press Save page.${svc ? ` It's also an example for ${svc.name}.` : ""} To only hide it, use the eye button instead.` })) return false;
     E.arts = E.arts.filter((a) => a.id !== row.id);
     E.queue.forEach((q) => { if (q.artwork_id === row.id) q.artwork_id = null; }); // a completed request loses its artwork
+    (E.site.proofs?.items || []).forEach((p) => { if (p.artwork_id === row.id) p.artwork_id = null; }); // so does a linked client proof
     redraw();
     return true;
   }
@@ -1749,8 +1761,8 @@
     if (hasStart && (status === "wip" || status === "completed")) x.started_at ||= new Date().toISOString(); // work has begun
     redraw();
   }
-  /** Choose the finished artwork. Resolves to its id, or null. */
-  function pickArtwork(x) {
+  /** Choose the finished artwork. Resolves to its id, "" for "Unlink" (when opts.none), or null when cancelled. */
+  function pickArtwork(x, opts = {}) {
     const d = $("#qart-modal");
     const arts = [...Rette.byYear(E.arts)].sort((a, b) => (b.category === "commission") - (a.category === "commission")); // commissions first
     const draw = (q = "") => {
@@ -1760,7 +1772,9 @@
           <img src="${esc(src(a.image_path))}" alt="" loading="lazy" /><span>${esc(a.title)}<small>${CAT_LABEL[a.category]} · ${a.year ?? ""}</small></span></button>`).join("")
         || '<p class="muted">No artwork matches.</p>';
     };
-    $("#qart-title").textContent = `Finished artwork: ${x.service_name || "commission"}`;
+    $("#qart-title").textContent = opts.title || `Finished artwork: ${x.service_name || "commission"}`;
+    $("#qart-hint").textContent = opts.hint || "A completed commission shows its artwork. Not posted yet? Post it on the Artwork page first, then choose it here.";
+    $("#qart-none").hidden = !opts.none;
     $("#qart-search").value = "";
     $("#qart-search").oninput = (e) => draw(e.target.value.trim().toLowerCase());
     draw();
@@ -1768,6 +1782,7 @@
     d.showModal();
     return new Promise((done) => {
       $("#qart-grid").onclick = (e) => { const b = e.target.closest("[data-id]"); if (!b) return; done(b.dataset.id); d.close("picked"); };
+      $("#qart-none").onclick = () => { done(""); d.close("picked"); };
       d.addEventListener("close", () => { if (d.returnValue !== "picked") done(null); }, { once: true });
     });
   }

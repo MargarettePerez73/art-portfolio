@@ -984,7 +984,7 @@ select option:checked { background: #3a2a2a; color: #f0e4d0; }
   transition: transform .45s var(--ease), border-color .3s, box-shadow .45s;
 }
 .proof img { width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: inherit; }
-.proof span {
+.proof > span:not(.ed-ui) { /* the caption only, not the editor's buttons */
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 2rem .8rem .7rem; text-align: left;
   font: 700 .9rem/1.2 var(--body); background: linear-gradient(transparent, rgba(8,8,9,.92));
 }
@@ -1225,7 +1225,7 @@ html[data-theme="light"] :is(.zoom, .svc-preview, .art figcaption, .proof, .mult
   --ink: #0b0b0c; --coal: #121214; --slate: #1a1b1e; --slate-2: #222328; --line: #2c2d33;
   --bone: #cfc7bc; --bone-dim: #948d85; --rose: #8c5b5b; --gold: #c8a24a; --gold-dim: #9c8146; --tan: #a89272;
 }
-html[data-theme="light"] .proof span { color: #e9e2d8; }
+html[data-theme="light"] .proof > span:not(.ed-ui) { color: #e9e2d8; }
 
 /* light mode touch-ups */
 html[data-theme="light"] .photo-count { --bone: #e9e2d8; color: #e9e2d8; }
@@ -1617,3 +1617,15 @@ html[data-theme="light"] .refine-btn:not(.is-on):not([aria-expanded="true"]):hov
 .q-dates small.is-deadline { color: var(--gold); font-weight: 700; }
 .q-dates small.is-deadline span { color: var(--gold); opacity: 1; }
 html[data-theme="light"] .q-dates small.is-deadline, html[data-theme="light"] .q-dates small.is-deadline span { color: #8a6a22; }
+
+/* v28: a client proof linked to its artwork (and back, in the viewer) */
+.lb-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+.proof-art {
+  position: absolute; top: .5rem; left: .5rem; z-index: 4; display: inline-flex; align-items: center; gap: .4rem; max-width: calc(100% - 1rem);
+  padding: .25rem .55rem .25rem .25rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(200, 162, 74, .6); background: rgba(11, 11, 12, .82); color: #ecd9a6; backdrop-filter: blur(4px);
+  font: 800 .64rem/1 var(--body); letter-spacing: .08em; text-transform: uppercase; transition: background .2s, transform .2s var(--ease);
+}
+.proof-art img { width: 26px; height: 26px; flex: none; border-radius: 50%; object-fit: cover; object-position: top; }
+.proof-art b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: inherit; }
+.proof-art:hover { background: rgba(42, 36, 22, .92); transform: translateY(-1px); }

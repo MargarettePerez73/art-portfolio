@@ -82,7 +82,6 @@
         <p class="lede" data-t="comm.lede">Pick a service to see examples and send an inquiry. It arrives in my Gmail with your reference pictures.</p>
         <span class="head-links">
           <a href="#queue" class="btn btn-ghost gloss proofs-link" data-queue-link hidden><span data-t="queue.button">Queue</span> <span class="q-count"></span></a>
-          <button type="button" class="btn btn-ghost gloss proofs-link vgen-link" data-vgen-link hidden><img src="icons/vgen.png" alt="" /><span>VGen queue</span> <span class="q-count"></span></button>
           <a href="#proofs" class="btn btn-ghost gloss proofs-link" data-proofs-link hidden>Client proofs</a>
         </span>
       </header>
@@ -116,7 +115,7 @@
         <h1 class="display sm" data-bind="proofs.title"></h1>
         <p class="lede" data-bind="proofs.intro"></p>
       </header>
-      <div class="proof-grid" id="proofs" data-items="proofs.items" data-add="proofs"></div>
+      <div class="proof-grid" id="proofs" data-items="proofs.items" data-add="proofs" data-extra="artlink"></div>
       <div class="see-more-wrap"><a class="btn btn-primary gloss" href="#commission">See commission rates →</a></div>
     </section>
 
@@ -259,7 +258,10 @@
         <em id="lb-client" hidden></em>
         <p id="lb-desc" hidden></p>
       </figcaption>
-      <a class="btn btn-primary gloss lb-cta" id="lb-cta" href="#commission" hidden>Commission something like this</a>
+      <div class="lb-actions" id="lb-actions">
+        <a class="btn btn-primary gloss lb-cta" id="lb-cta" href="#commission" hidden>Commission something like this</a>
+        <button class="btn btn-ghost gloss lb-cta lb-goto" id="lb-goto" type="button" hidden></button>
+      </div>
       <div class="lb-row">
         <button class="lb-btn" type="button" data-art="-1" aria-label="Previous artwork">‹</button>
         <div class="lb-strip" id="lb-strip"></div>

@@ -327,13 +327,35 @@ $("#qr-download").addEventListener("click", () => {
 /* ---------- client proofs (own page, opened from Home and Commission) ---------- */
 function renderProofs() {
   const items = kept(DATA.site.proofs?.items, (p) => p.image_path);
-  const list = items.map(([p, i]) => ({ i, title: p.caption || "Client proof", caption: p.caption, url: Rette.publicUrl(p.image_path), description: "" }));
+  const own = items.map(([p, i]) => ({ i, title: p.caption || "Client proof", caption: p.caption, url: Rette.publicUrl(p.image_path), description: "", artwork_id: p.artwork_id || null }));
+  // proof of the conversation added to finished queue cards shows here too (newest first), linked to its artwork
+  const svcName = (x) => x.service_name || DATA.services.find((s) => s.id === x.service_id)?.name || "Commission";
+  const fromQueue = (DATA.queue || []).filter((x) => x.status === "completed" && (x.proofs || []).length)
+    .sort((a, b) => String(b.completed_at || b.created_at).localeCompare(String(a.completed_at || a.created_at)))
+    .flatMap((x) => x.proofs.map((path, k) => ({ queue: true, title: `${svcName(x)}${x.proofs.length > 1 ? ` (${k + 1})` : ""}`, caption: svcName(x),
+      url: Rette.publicUrl(path), description: "", artwork_id: x.artwork_id || null })));
+  const list = [...own, ...fromQueue];
   $$("[data-proofs-link]").forEach((a) => { a.hidden = !list.length && !EDITING; a.textContent = DATA.site.proofs?.title || "Client proofs"; });
-  $("#proofs").innerHTML = list.map((p, n) => `
+  $("#proofs").innerHTML = list.map((p, n) => {
+    const art = artById(p.artwork_id);
+    if (p.queue) return `
+    <figure class="proof gloss is-queue" tabindex="0" role="button" data-proof="${n}" aria-label="View ${esc(p.title)}">
+      <img src="${p.url}" alt="" loading="lazy" /><span>${esc(p.caption)}</span>
+      ${art ? `<button type="button" class="proof-art" data-proof-art="${esc(art.id)}" title="${esc(art.title)}"><img src="${art.url}" alt="" loading="lazy" /><b>View artwork</b></button>` : ""}
+      ${EDITING ? '<span class="ed-ui q-from" title="Change or remove it on the queue card">From the queue</span>' : ""}
+    </figure>`;
+    return `
     <figure class="proof gloss" tabindex="0" role="button" data-proof="${n}" data-i="${p.i}" aria-label="View ${esc(p.title)}">
       <img src="${p.url}" alt="" loading="lazy" />${p.caption || EDITING ? `<span data-f="caption" data-ph="Caption (optional)">${esc(p.caption)}</span>` : ""}
-    </figure>`).join("") || (EDITING ? "" : `<p class="muted">No proofs posted yet.</p>`);
-  const open = (e) => { const b = e.target.closest("[data-proof]"); if (b) openLightbox(list, +b.dataset.proof); };
+      ${art ? `<button type="button" class="proof-art" data-proof-art="${esc(art.id)}" title="${esc(art.title)}"><img src="${art.url}" alt="" loading="lazy" /><b>View artwork</b></button>` : ""}
+    </figure>`;
+  }).join("") || (EDITING ? "" : `<p class="muted">No proofs posted yet.</p>`);
+  const open = (e) => {
+    const go = e.target.closest("[data-proof-art]");
+    if (go) return openLightbox([artById(go.dataset.proofArt)], 0); // straight to the finished artwork
+    const b = e.target.closest("[data-proof]");
+    if (b) openLightbox(list, +b.dataset.proof);
+  };
   $("#proofs").onclick = open;
   $("#proofs").onkeydown = (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-proof]")) { e.preventDefault(); open(e); } };
   rendered();
@@ -886,6 +908,12 @@ function openLightbox(list, i, pic = 0) {
   const cta = ctaLink(a, pics[lbPic]);
   $("#lb-cta").hidden = !cta;
   if (cta) { $("#lb-cta").setAttribute("href", cta.href); $("#lb-cta").title = cta.name; }
+  // a proof leads to its finished artwork; an artwork leads to its proof of the conversation
+  const goArt = !a.cat && artById(a.artwork_id), goProofs = a.cat ? proofsOf(a.id) : [];
+  $("#lb-goto").hidden = !goArt && !goProofs.length;
+  $("#lb-goto").textContent = goArt ? "View the artwork" : "Proof of the conversation";
+  $("#lb-goto").onclick = () => (goArt ? openLightbox([goArt], 0) : openLightbox(goProofs, 0));
+  $("#lb-actions").hidden = $("#lb-cta").hidden && $("#lb-goto").hidden;
   $("#lb-meta").hidden = !$("#lb-meta").textContent;
   const client = clientLine(p);
   $("#lb-client").textContent = client; $("#lb-client").hidden = !client;
@@ -1068,8 +1096,19 @@ function queueLine() {
   const { line, wip } = queueParts(), n = line.length + wip.length;
   return `<p class="muted small q-line">${n ? `${n} commission${n === 1 ? "" : "s"} in the queue · <a href="#queue">see the queue</a>` : `Nobody's in the queue right now, <a href="#queue">you'd be first</a>!`}</p>`;
 }
-const qArt = (x) => DATA.artworks.find((a) => a.id === x.artwork_id);
-const qProofs = (x) => ((x.proofs || []).map((path, k) => ({ title: `Proof of the conversation (${k + 1})`, url: Rette.publicUrl(path), description: "" })));
+const artById = (id) => (id ? DATA.artworks.find((a) => a.id === id) : null);
+const qArt = (x) => artById(x.artwork_id);
+/** Client proofs (from the Client proofs page) linked to an artwork. */
+const clientProofsFor = (artId) => (artId ? (DATA.site.proofs?.items || []).filter((p) => p.image_path && p.artwork_id === artId)
+  .map((p) => ({ title: p.caption || "Client proof", url: Rette.publicUrl(p.image_path), description: "", artwork_id: artId })) : []);
+/** A queue card's proof: its own screenshots, then the client proofs linked to its artwork. */
+const ownProofs = (x) => (x.proofs || []).map((path, k) => ({ title: `Proof of the conversation (${k + 1})`, url: Rette.publicUrl(path), description: "", artwork_id: x.artwork_id || null }));
+const qProofs = (x) => [...ownProofs(x), ...clientProofsFor(x.artwork_id)];
+/** Every proof for an artwork: from finished queue cards and from the Client proofs page. */
+const proofsOf = (artId) => (artId ? [
+  ...(DATA.queue || []).filter((x) => x.status === "completed" && x.artwork_id === artId).flatMap(ownProofs),
+  ...clientProofsFor(artId),
+] : []);
 function qCard(x, pos) {
   const done = x.status === "completed", art = done && qArt(x);
   const name = x.service_name || DATA.services.find((s) => s.id === x.service_id)?.name || "Commission";

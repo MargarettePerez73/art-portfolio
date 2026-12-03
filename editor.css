@@ -434,3 +434,7 @@ html[data-theme="light"] .q-edit-box { background: rgba(255, 255, 255, .45); }
 .q-dates-hint { margin: -.4rem 0 0; text-transform: none; letter-spacing: 0; }
 .q-note-field small { text-transform: none; letter-spacing: 0; font-weight: 500; }
 input[type="date"]:disabled { opacity: .5; }
+
+/* v28: client proofs that come from finished queue cards (edited there) */
+.proof .q-from { position: absolute; top: .5rem; right: .5rem; z-index: 5; padding: .3rem .55rem; border-radius: 999px;
+  background: rgba(17, 17, 19, .9); color: #ecd9a6; border: 1px dashed rgba(200, 162, 74, .6); font: 700 .66rem/1 var(--body); }
