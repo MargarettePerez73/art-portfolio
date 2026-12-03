@@ -230,6 +230,52 @@
     </div>
   </dialog>
 
+  <dialog class="modal ed-modal queue-modal" id="queue-modal" aria-labelledby="queue-title">
+    <form class="inq-form" id="queue-form" novalidate>
+      <div class="modal-head"><h2 id="queue-title">Queue entry</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
+      <div class="row">
+        <label>Number in their email<input id="q-code" inputmode="numeric" maxlength="4" autocomplete="off" title="The number they got when they joined. On the queue page, the number shown is their current place in line." /></label>
+        <label>Status<select id="q-status"><option value="new">New</option><option value="paid">Paid</option><option value="wip">In progress</option><option value="completed">Completed</option></select></label>
+      </div>
+      <label>Service<select id="q-service"></select></label>
+      <div class="row q-dates-row">
+        <label>Date started<input type="date" id="q-start" /></label>
+        <label>Date finished<input type="date" id="q-finish" /></label>
+      </div>
+      <p class="muted small q-dates-hint">Shown on the queue. They fill in by themselves when you move a card to In progress or Completed; change them here if needed.</p>
+      <div class="q-edit-box" id="q-art-box">
+        <b>Finished artwork</b>
+        <div class="q-edit-art" id="q-art-now"></div>
+        <button class="btn btn-ghost gloss" type="button" id="q-art-pick">Choose artwork</button>
+      </div>
+      <div class="q-edit-box" id="q-proof-box">
+        <b>Proof of the conversation</b>
+        <p class="muted small">Screenshots of your chat with the client. Cover private details such as names, emails and numbers first. Visitors open them from the completed card.</p>
+        <div class="q-proof-thumbs" id="q-proof-thumbs"></div>
+        <label class="btn btn-ghost gloss">Add screenshots<input type="file" id="q-proof-file" accept="image/png, image/jpeg, image/webp" multiple hidden /></label>
+      </div>
+      <label class="q-note-field">Private notes <small class="muted">(only you see these: who it's for, where you talked, what to remember)</small>
+        <textarea id="q-note" rows="3" maxlength="2000" placeholder="e.g. @client on Twitter, wants it by the 20th, paid half via GCash"></textarea></label>
+      <p class="form-error" id="q-error" role="alert" hidden></p>
+      <div class="modal-actions ed-actions">
+        <button class="btn btn-danger gloss" type="button" id="q-delete">Remove from queue</button>
+        <span class="spacer"></span>
+        <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
+        <button class="btn btn-primary gloss" type="submit">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal ed-modal" id="qart-modal" aria-labelledby="qart-title">
+    <div class="inq-form">
+      <div class="modal-head"><h2 id="qart-title">Finished artwork</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
+      <p class="muted small">A completed commission shows its artwork. Not posted yet? Post it on the Artwork page first, then choose it here.</p>
+      <input type="search" class="qart-search" id="qart-search" placeholder="Search by title…" aria-label="Search artworks" autocomplete="off" />
+      <div class="pick-grid" id="qart-grid"></div>
+      <div class="modal-actions"><button class="btn btn-ghost gloss" type="button" data-close>Cancel</button></div>
+    </div>
+  </dialog>
+
   <dialog class="modal folder-modal" id="folder-modal" aria-labelledby="folder-title">
     <div class="inq-form">
       <div class="modal-head"><h2 id="folder-title">Move to folder</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
@@ -386,6 +432,7 @@
     E.subcats.sort((a, b) => a.position - b.position);
     DATA.artworks = Rette.byYear(E.arts.map(Rette.fromDbArtwork));
     DATA.subcategories = E.subcats;
+    DATA.queue = hasQueue ? E.queue : null;
     DATA.site = E.site;
     DATA.services = E.services.map((s) => ({
       ...s, includes: s.includes || [],
@@ -400,7 +447,7 @@
   function changeCount() {
     if (!E) return 0;
     let n = 0;
-    for (const key of ["arts", "services", "subcats"]) {
+    for (const key of ["arts", "services", "subcats", "queue", "notes"]) {
       const before = new Map(ORIG[key].map((r) => [r.id, JSON.stringify(r)]));
       const now = new Set();
       E[key].forEach((r) => { now.add(r.id); if (before.get(r.id) !== JSON.stringify(r)) n++; });
@@ -470,20 +517,28 @@
 
   async function enter() {
     say("Opening the editor…");
-    const [a, s, c, sub, nest] = await Promise.all([
+    const [a, s, c, sub, nest, queue, qStart, qNotes] = await Promise.all([
       sb.from("artworks").select("*").order("position").order("created_at", { ascending: false }),
       sb.from("services").select("*").order("position"),
       sb.from("site_content").select("value").eq("key", "site").maybeSingle(),
       sb.from("subcategories").select("*").order("position"),
       sb.from("subcategories").select("parent_id").limit(1),
+      sb.from("queue").select("*").order("created_at"),
+      sb.from("queue").select("started_at").limit(1),
+      sb.from("queue_notes").select("*"),
     ]);
+    hasStart = !qStart.error;
+    hasNotes = !qNotes.error;
     hasParent = !nest.error;
+    hasQueue = !queue.error; // until its table exists, the queue stays off
     const bad = [a, s, c, sub].find((r) => r.error);
     if (bad) return fail(bad.error, "Couldn't load your content: "); // never edit on top of something that didn't load
     E = {
       arts: a.data,
       services: s.data.map((r) => ({ ...r, includes: r.includes || [] })),
       subcats: sub.data,
+      queue: hasQueue ? queue.data : [],
+      notes: hasNotes ? qNotes.data.map((r) => ({ id: r.queue_id, note: r.note || "" })) : [], // private: never sent to visitors
       site: Rette.mergeSite(c.data?.value),
     };
     snapshot();
@@ -514,6 +569,7 @@
     decorateArts();
     decorateServices();
     decorateFolders();
+    decorateQueue();
     decorateExtras();
   }
 
@@ -788,6 +844,10 @@
       case "feat": return openFeatured();
       case "art-move": return moveArt(artOf(b));
       case "folder-new": return newFolder();
+      case "q-add": return openQueueEntry(null);
+      case "q-edit": return openQueueEntry(qRow(b));
+      case "q-del": return deleteQueueEntry(qRow(b));
+      case "q-next": case "q-back": { const x = qRow(b); return setStatus(x, Q_ORDER[Q_ORDER.indexOf(x.status) + (kind === "q-next" ? 1 : -1)]); }
       case "folder-rename": return renameFolder(folderOfCard(b));
       case "folder-hide": return toggleFolder(folderOfCard(b));
       case "folder-move": return moveFolder(folderOfCard(b));
@@ -987,6 +1047,7 @@
     if (!await ask({ title: `Delete “${row.title}”?`, yes: n > 1 ? `Delete all ${n} pictures` : "Delete post", forever: true, imgs: photosIn(row).map((p) => src(p.path)),
       text: `${n > 1 ? `This whole album of ${n} pictures` : "This artwork"} is removed from your site and storage when you press Save page.${svc ? ` It's also an example for ${svc.name}.` : ""} To only hide it, use the eye button instead.` })) return false;
     E.arts = E.arts.filter((a) => a.id !== row.id);
+    E.queue.forEach((q) => { if (q.artwork_id === row.id) q.artwork_id = null; }); // a completed request loses its artwork
     redraw();
     return true;
   }
@@ -1602,6 +1663,181 @@
   }
 
   /* =========================================================
+     COMMISSION QUEUE: requests from the form arrive by themselves; you move them along
+     ========================================================= */
+  let hasQueue = false, hasStart = false, hasNotes = false;
+  const Q_ORDER = ["new", "paid", "wip", "completed"];
+  const noteOf = (id) => E.notes.find((n) => n.id === id)?.note || "";
+  function setNote(id, text) {
+    const n = E.notes.find((x) => x.id === id);
+    if (n) n.note = text; else if (text) E.notes.push({ id, note: text });
+  }
+  /** Private notes live in their own table that only your login can read. */
+  async function saveNotes(before, after) {
+    const old = new Map(before.map((n) => [n.id, n.note]));
+    const keep = after.filter((n) => n.note.trim());
+    const changed = keep.filter((n) => old.get(n.id) !== n.note).map((n) => ({ queue_id: n.id, note: n.note, updated_at: new Date().toISOString() }));
+    const gone = before.filter((n) => !keep.some((k) => k.id === n.id)).map((n) => n.id);
+    if (changed.length) { const { error } = await sb.from("queue_notes").upsert(changed); if (error) throw error; }
+    if (gone.length) { const { error } = await sb.from("queue_notes").delete().in("queue_id", gone); if (error) throw error; }
+  }
+  const dayOf = (iso) => (iso ? new Date(iso).toLocaleDateString("en-CA") : ""); // yyyy-mm-dd, your own time zone
+  const fromDay = (day) => (day ? new Date(`${day}T12:00:00`).toISOString() : null);
+  const Q_LABEL = { new: "New", paid: "Paid", wip: "In progress", completed: "Completed" };
+  const qRow = (b) => E.queue.find((x) => x.id === b.closest("[data-qid]")?.dataset.qid);
+  const newCode = () => String(nextQueueNumber(E.queue)); // 1, 2, 3… (1 when nobody is waiting or in progress)
+  function decorateQueue() {
+    const box = $("#queue");
+    if (!box || !hasQueue || !box.firstElementChild) return;
+    if (!$(".ed-queue-tools", box)) box.insertAdjacentHTML("afterbegin", `<div class="ed-ui ed-gallery-tools ed-queue-tools">
+      <button class="btn btn-primary gloss" type="button" data-act="q-add">＋ Add to queue</button>
+      <span class="muted small">Requests sent with the form show up here by themselves, with only the service and a queue number. Their details are in your Gmail under the same number. Drag a card to another column or use ‹ › to move it. A completed one needs its finished artwork.</span></div>`);
+    $$(".q-card[data-qid]", box).forEach((card) => {
+      const x = E.queue.find((r) => r.id === card.dataset.qid);
+      if (card.dataset.dec || !x) return;
+      card.dataset.dec = "1";
+      const k = Q_ORDER.indexOf(x.status);
+      $(".q-top", card)?.insertAdjacentHTML("beforeend", `<span class="ed-ui q-email-no" title="The number in their inquiry email">Email #${esc(x.code)}</span>`);
+      card.insertAdjacentHTML("beforeend", `<span class="ed-ui ed-tools ed-q-tools">
+        ${k > 0 ? `<span class="ed-btn" role="button" tabindex="0" data-act="q-back" title="Move back to ${Q_LABEL[Q_ORDER[k - 1]]}">‹</span>` : ""}
+        ${k < 3 ? `<span class="ed-btn" role="button" tabindex="0" data-act="q-next" title="Move on to ${Q_LABEL[Q_ORDER[k + 1]]}">›</span>` : ""}
+        <span class="ed-btn" role="button" tabindex="0" data-act="q-edit" title="Edit">${ICON.pencil}</span>
+        <span class="ed-btn ed-x" role="button" tabindex="0" data-act="q-del" title="Remove from the queue">✕</span></span>
+        ${x.status === "completed" && !x.artwork_id ? '<span class="ed-ui q-warn">Choose its finished artwork (✎)</span>' : ""}
+        ${noteOf(x.id) ? `<p class="ed-ui q-note" title="Private: only you see this">🔒 ${esc(noteOf(x.id))}</p>` : ""}`);
+    });
+    $$(".q-list", box).forEach((list) => {
+      if (list._sortable) return;
+      list._sortable = new Sortable(list, {
+        group: "queue", draggable: ".q-card", animation: 180, ghostClass: "is-ghost", delay: 120, delayOnTouchOnly: true,
+        filter: ".ed-ui, button", preventOnFilter: false,
+        onAdd: (ev) => { const x = E.queue.find((r) => r.id === ev.item.dataset.qid); x ? setStatus(x, ev.to.dataset.status) : redraw(); },
+      });
+    });
+  }
+  /** Moves a request to another column. Completed needs the finished artwork. */
+  async function setStatus(x, status) {
+    if (!x || !Q_ORDER.includes(status) || status === x.status) return redraw();
+    if (status === "completed" && !x.artwork_id) {
+      const id = await pickArtwork(x);
+      if (!id) return redraw(); // no artwork chosen: the card goes back
+      x.artwork_id = id;
+    }
+    x.status = status;
+    x.completed_at = status === "completed" ? x.completed_at || new Date().toISOString() : null;
+    if (hasStart && (status === "wip" || status === "completed")) x.started_at ||= new Date().toISOString(); // work has begun
+    if (hasStart && (status === "new" || status === "paid")) x.started_at = null;
+    redraw();
+  }
+  /** Choose the finished artwork. Resolves to its id, or null. */
+  function pickArtwork(x) {
+    const d = $("#qart-modal");
+    const arts = [...Rette.byYear(E.arts)].sort((a, b) => (b.category === "commission") - (a.category === "commission")); // commissions first
+    const draw = (q = "") => {
+      const list = arts.filter((a) => !q || a.title.toLowerCase().includes(q));
+      $("#qart-grid").innerHTML = list.map((a) => `
+        <button type="button" class="pick-item qart-item ${a.id === x.artwork_id ? "is-on" : ""}" data-id="${a.id}">
+          <img src="${esc(src(a.image_path))}" alt="" loading="lazy" /><span>${esc(a.title)}<small>${CAT_LABEL[a.category]} · ${a.year ?? ""}</small></span></button>`).join("")
+        || '<p class="muted">No artwork matches.</p>';
+    };
+    $("#qart-title").textContent = `Finished artwork for #${x.code}`;
+    $("#qart-search").value = "";
+    $("#qart-search").oninput = (e) => draw(e.target.value.trim().toLowerCase());
+    draw();
+    d.returnValue = "";
+    d.showModal();
+    return new Promise((done) => {
+      $("#qart-grid").onclick = (e) => { const b = e.target.closest("[data-id]"); if (!b) return; done(b.dataset.id); d.close("picked"); };
+      d.addEventListener("close", () => { if (d.returnValue !== "picked") done(null); }, { once: true });
+    });
+  }
+
+  let qEditing = null, qDraft = null;
+  function openQueueEntry(x) {
+    qEditing = x;
+    qDraft = x ? clone(x) : {
+      id: uid(), code: newCode(), service_id: E.services[0]?.id || null, service_name: E.services[0]?.name || "", via: "other",
+      status: "new", artwork_id: null, proofs: [], created_at: new Date().toISOString(), completed_at: null, ...(hasStart ? { started_at: null } : {}),
+    };
+    qDraft.proofs ||= [];
+    $("#queue-title").textContent = x ? `Queue #${x.code}` : "Add to the queue";
+    $("#q-code").value = qDraft.code;
+    $("#q-status").value = qDraft.status;
+    $("#q-start").value = dayOf(qDraft.started_at);
+    $("#q-finish").value = dayOf(qDraft.completed_at);
+    $("#q-start").disabled = !hasStart;
+    $("#q-note").value = noteOf(qDraft.id);
+    $("#q-note").disabled = !hasNotes;
+    $("#q-note").placeholder = hasNotes ? "e.g. @client on Twitter, wants it by the 20th, paid half via GCash" : "Run the short notes SQL in Supabase first, then reload.";
+    const known = E.services.some((sv) => sv.id === qDraft.service_id);
+    $("#q-service").innerHTML = E.services.map((sv) => `<option value="${sv.id}">${esc(sv.name)}</option>`).join("") +
+      (known ? "" : `<option value="">${esc(qDraft.service_name || "Other")}</option>`);
+    $("#q-service").value = known ? qDraft.service_id : "";
+    $("#q-delete").hidden = !x;
+    $("#q-error").hidden = true;
+    syncQueueForm();
+    $("#queue-modal").showModal();
+  }
+  function syncQueueForm() {
+    qDraft.status = $("#q-status").value;
+    $("#q-art-box").hidden = qDraft.status !== "completed";
+    $("#q-finish").disabled = qDraft.status !== "completed";
+    if (qDraft.status === "completed" && !$("#q-finish").value) $("#q-finish").value = dayOf(new Date().toISOString());
+    if (hasStart && (qDraft.status === "wip" || qDraft.status === "completed") && !$("#q-start").value) $("#q-start").value = dayOf(new Date().toISOString());
+    const art = E.arts.find((a) => a.id === qDraft.artwork_id);
+    $("#q-art-now").innerHTML = art ? `<img src="${esc(src(art.image_path))}" alt="" /><span>${esc(art.title)}</span>`
+      : '<span class="muted small">None yet. Post it on the Artwork page first, then choose it here.</span>';
+    $("#q-art-pick").textContent = art ? "Change artwork" : "Choose artwork";
+    $("#q-proof-thumbs").innerHTML = qDraft.proofs.map((p, k) => `<figure><img src="${esc(src(p))}" alt="" /><button type="button" class="lb-btn" data-q-unproof="${k}" aria-label="Remove this screenshot">✕</button></figure>`).join("");
+  }
+  $("#q-status").addEventListener("change", syncQueueForm);
+  $("#q-art-pick").addEventListener("click", async () => { const id = await pickArtwork(qDraft); if (id) { qDraft.artwork_id = id; syncQueueForm(); } });
+  $("#q-proof-file").addEventListener("change", (e) => {
+    const files = usableImages(e.target.files, ["png", "jpeg", "webp"]);
+    e.target.value = "";
+    qDraft.proofs.push(...files.map((file) => stage(file)));
+    syncQueueForm();
+  });
+  $("#q-proof-thumbs").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-q-unproof]");
+    if (!b) return;
+    const p = qDraft.proofs[+b.dataset.qUnproof];
+    if (!p.startsWith("new/") && !await ask({ title: "Remove this proof screenshot?", yes: "Remove", forever: true, imgs: [src(p)],
+      text: "It's deleted for good when you press Save page. Until then, Cancel in the bottom bar brings it back." })) return;
+    qDraft.proofs.splice(+b.dataset.qUnproof, 1);
+    syncQueueForm();
+  });
+  $("#queue-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    syncQueueForm();
+    const problem = (msg) => { $("#q-error").textContent = msg; $("#q-error").hidden = false; };
+    const code = String(Number($("#q-code").value.trim().replace(/^#/, "")) || "");
+    if (!/^\d{1,4}$/.test(code)) return problem("The queue number should be a number, like 3.");
+    if (qDraft.status === "completed" && !qDraft.artwork_id) return problem("A completed commission needs its finished artwork. Choose it above.");
+    const start = $("#q-start").value, finish = $("#q-finish").value;
+    if (start && finish && finish < start) return problem("The finish date is before the start date.");
+    const sid = $("#q-service").value || null;
+    Object.assign(qDraft, {
+      code, service_id: sid, service_name: sid ? E.services.find((sv) => sv.id === sid).name : qDraft.service_name,
+      completed_at: qDraft.status === "completed" ? fromDay(finish) || qDraft.completed_at || new Date().toISOString() : null,
+      ...(hasStart ? { started_at: qDraft.status === "new" || qDraft.status === "paid" ? fromDay(start) : fromDay(start) || qDraft.started_at || null } : {}),
+    });
+    if (hasNotes) setNote(qDraft.id, $("#q-note").value.trim());
+    if (qEditing) Object.assign(qEditing, qDraft); else E.queue.push(qDraft);
+    $("#queue-modal").close();
+    redraw();
+  });
+  $("#q-delete").addEventListener("click", async () => { if (await deleteQueueEntry(qEditing)) $("#queue-modal").close(); });
+  async function deleteQueueEntry(x) {
+    if (!x || !await ask({ title: `Remove #${x.code} from the queue?`, yes: "Remove", forever: true,
+      text: `${x.service_name || "This request"}. Visitors won't see it any more once you press Save page. Its artwork stays in your gallery.` })) return false;
+    E.queue = E.queue.filter((r) => r !== x);
+    E.notes = E.notes.filter((n) => n.id !== x.id);
+    redraw();
+    return true;
+  }
+
+  /* =========================================================
      SAVE PAGE / CANCEL / EXIT
      ========================================================= */
   /** Checks the site text before saving, fixing links that only miss https://. Returns what's wrong, or "". */
@@ -1644,6 +1880,7 @@
     st.arts.forEach((a) => { if (a.image_path) out.add(a.image_path); photosIn(a).forEach((p) => p.path && out.add(p.path)); });
     (st.site.payment?.support_qr || []).forEach((q) => q.image_path && out.add(q.image_path));
     (st.site.proofs?.items || []).forEach((p) => p.image_path && out.add(p.image_path));
+    (st.queue || []).forEach((q) => (q.proofs || []).forEach((p) => p && out.add(p)));
     if (st.site.profile?.avatar_path) out.add(st.site.profile.avatar_path);
     return out;
   }
@@ -1726,6 +1963,8 @@
       await writeRows("subcategories", ORIG.subcats, next.subcats);
       await writeRows("services", ORIG.services, next.services);
       await writeRows("artworks", ORIG.arts, next.arts);
+      if (hasQueue) { await writeRows("queue", ORIG.queue, next.queue); await removeRows("queue", ORIG.queue, next.queue); }
+      if (hasNotes) await saveNotes(ORIG.notes, next.notes);
       await removeRows("artworks", ORIG.arts, next.arts);
       await removeRows("services", ORIG.services, next.services);
       await removeRows("subcategories", ORIG.subcats, next.subcats);
@@ -1825,7 +2064,7 @@
   $("#ed-usage").addEventListener("click", openUsage);
 
   /* ---------------- closing the editor's windows ---------------- */
-  [artModal, svcModal, $("#how-modal"), $("#feat-modal"), $("#folder-modal"), $("#item-modal"), $("#pick-modal"), $("#usage-modal")].forEach((d) => {
+  [artModal, svcModal, $("#how-modal"), $("#feat-modal"), $("#folder-modal"), $("#queue-modal"), $("#qart-modal"), $("#item-modal"), $("#pick-modal"), $("#usage-modal")].forEach((d) => {
     const close = () => (d === artModal ? tryCloseArt() : d === svcModal ? tryCloseService() : d.close());
     $$("[data-close]", d).forEach((b) => (b.onclick = close));
     d.addEventListener("click", (e) => { if (e.target === d) close(); });

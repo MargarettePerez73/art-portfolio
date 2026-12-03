@@ -403,3 +403,35 @@ html[data-theme='light'] #art-fields.is-pic { border-left-color: #946f22; }
 @media (max-width: 640px) { .confirm-pass input { font-size: 16px; } }
 .confirm-modal .confirm-pass .form-error { color: #e8a39c; font-weight: 700; }
 html[data-theme="light"] .confirm-modal .confirm-pass .form-error, html[data-theme="light"] .confirm-modal .confirm-warn { color: #a13f37; }
+
+/* ---------- v23: the queue in the editor ---------- */
+.is-editing .q-card { padding-top: 2.6rem; cursor: grab; }
+.ed-q-tools .ed-btn { min-width: 26px; height: 26px; font-size: .9rem; }
+.q-warn { display: block; padding: .3rem .5rem; border-radius: 8px; background: rgba(214, 120, 110, .15); color: #f2a59c; font: 700 .72rem/1.3 var(--body); }
+html[data-theme="light"] .q-warn { color: #a13f37; }
+.q-card.is-ghost { opacity: .35; outline: 2px dashed #c8a24a; }
+.queue-modal { width: min(640px, 96vw); }
+.q-edit-box { display: grid; gap: .55rem; padding: .8rem .9rem; border-radius: 12px; border: 1px solid var(--line); background: rgba(0, 0, 0, .15); }
+.q-edit-box[hidden] { display: none; }
+.q-edit-box > b { font: 800 1rem/1 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--bone); }
+.q-edit-box p { margin: 0; text-transform: none; letter-spacing: 0; }
+.q-edit-box .btn { justify-self: start; padding: .55rem .9rem; font-size: .8rem; }
+.q-edit-art { display: flex; align-items: center; gap: .7rem; }
+.q-edit-art img { width: 64px; height: 64px; object-fit: cover; object-position: top; border-radius: 9px; border: 1px solid var(--line); }
+.q-proof-thumbs { display: flex; flex-wrap: wrap; gap: .5rem; }
+.q-proof-thumbs:empty { display: none; }
+.q-proof-thumbs figure { position: relative; margin: 0; }
+.q-proof-thumbs img { width: 74px; height: 96px; object-fit: cover; object-position: top; border-radius: 8px; border: 1px solid var(--line); }
+.q-proof-thumbs .lb-btn { position: absolute; top: .25rem; right: .25rem; width: 24px; height: 24px; font-size: .65rem; background: rgba(11, 11, 12, .85); color: #f2a59c; }
+html[data-theme="light"] .q-edit-box { background: rgba(255, 255, 255, .45); }
+.qart-search { width: 100%; padding: .6rem .9rem; border-radius: 999px; border: 1px solid var(--line); background: var(--ink); color: var(--bone); font: 500 .9rem var(--body); }
+.qart-item { text-align: left; font: inherit; color: inherit; }
+.qart-item.is-on { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(200, 162, 74, .25); }
+@media (max-width: 640px) { .qart-search { font-size: 16px; } }
+
+/* v24: queue dates and private notes */
+.q-note { margin: .1rem 0 0; padding: .35rem .5rem; border-radius: 8px; border: 1px dashed rgba(200, 162, 74, .5); background: rgba(200, 162, 74, .07); color: var(--bone); font: 500 .76rem/1.35 var(--body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.q-dates-hint { margin: -.4rem 0 0; text-transform: none; letter-spacing: 0; }
+.q-note-field small { text-transform: none; letter-spacing: 0; font-weight: 500; }
+input[type="date"]:disabled { opacity: .5; }
+.q-email-no { margin-left: auto; padding: .15rem .45rem; border-radius: 999px; border: 1px dashed rgba(200, 162, 74, .55); color: #c8a24a; font: 700 .62rem/1 var(--body); letter-spacing: .06em; text-transform: uppercase; }

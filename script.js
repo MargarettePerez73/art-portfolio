@@ -113,14 +113,14 @@ const gmailLink = (to, subject = "", body = "") =>
 const setHash = (h) => history.replaceState(null, "", location.href.split("#")[0] + "#" + h);
 const get = (obj, path) => path.split(".").reduce((o, k) => (o == null ? o : o[k]), obj);
 
-function toast(msg) {
+function toast(msg, html = false) {
   const t = $("#toast");
-  t.textContent = msg; t.hidden = false;
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.hidden = true), 6000);
+  t[html ? "innerHTML" : "textContent"] = msg; t.hidden = false;
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.hidden = true), html ? 12000 : 6000);
 }
 
 /* ---------------- routing ---------------- */
-const ROUTES = ["home", "commission", "service", "proofs", "artwork", "rules", "payment", "contact"];
+const ROUTES = ["home", "commission", "service", "proofs", "queue", "artwork", "rules", "payment", "contact"];
 function currentRoute() {
   let [route, arg, sub] = location.hash.slice(1).split("/");
   if (route === "arts") route = "artwork"; // old links keep working
@@ -133,7 +133,7 @@ function showRoute() {
   showRoute.last = route;
   if (route === "artwork") { galleryFilter = CATEGORIES.includes(arg) ? arg : "all"; galleryFolder = galleryFilter !== "all" && sub ? sub : null; renderGallery(); }
   $$(".page").forEach((p) => (p.hidden = p.dataset.page !== route));
-  const navRoute = ["service", "proofs"].includes(route) ? "commission" : route;
+  const navRoute = ["service", "proofs", "queue"].includes(route) ? "commission" : route;
   $$(".tab").forEach((t) => {
     const on = t.dataset.route === navRoute;
     t.classList.toggle("is-active", on);
@@ -153,6 +153,7 @@ function refresh() {
   renderSite();
   renderServices();
   renderGallery();
+  renderQueue();
   const { route, arg } = currentRoute();
   if (route === "service" && !renderServiceDetail(arg)) location.replace("#commission");
   rendered();
@@ -427,6 +428,7 @@ function renderServiceDetail(id) {
         <button class="btn btn-primary gloss" type="button" id="commission-now" ${closed ? "disabled" : ""}>${closed ? "Closed for now" : s.status === "waitlist" ? "Join waitlist" : "Commission now"}</button>
         ${vgen ? `<a class="btn btn-ghost gloss" href="${esc(vgen.url)}" target="_blank" rel="noopener">Request on VGen ↗</a>` : ""}
       </div>
+      ${queueLine()}
       <p class="muted small">Please read the <a href="#rules">rules</a> and <a href="#payment">payment</a> pages first.</p>
     </div>
     </div>
@@ -440,6 +442,7 @@ function renderServiceDetail(id) {
       <input type="hidden" name="_template" value="table" />
       <input type="hidden" name="_url" id="inq-url" />
       <input type="hidden" name="_next" id="inq-next" />
+      <input type="hidden" name="Queue number" id="inq-queue" value="(not added to the queue)" />
       <input type="text" name="_honey" style="display:none" tabindex="-1" autocomplete="off" />
       <input type="hidden" name="Service" value="${esc(s.name)} (${esc(s.currency)}${s.price ?? "?"}${s.price_prefix ? "+" : ""})" />
       <div class="row">
@@ -489,13 +492,13 @@ function renderServiceDetail(id) {
     form.scrollIntoView({ behavior: "smooth", block: "start" });
     setTimeout(() => form.querySelector("input[name=name]").focus({ preventScroll: true }), 400);
   });
-  setupInquiry();
+  setupInquiry(s);
   rendered();
   return true;
 }
 
 /* ---------------- inquiry form (FormSubmit → Gmail) ---------------- */
-function setupInquiry() {
+function setupInquiry(service) {
   const form = $("#inq-form");
   const picker = $("#file-picker");
   const slots = $$('input[name^="attachment"]', form);
@@ -529,7 +532,7 @@ function setupInquiry() {
   ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, () => drop.classList.add("is-over")));
   ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove("is-over")));
 
-  form.addEventListener("submit", (e) => {
+  form.addEventListener("submit", async (e) => {
     const fail = (msg) => {
       e.preventDefault();
       errorEl.textContent = msg; errorEl.hidden = false;
@@ -539,12 +542,16 @@ function setupInquiry() {
     if (location.protocol === "file:") return fail("This page is opened as a file on a computer, so the form can't send. Use the live website, or press “Open in Gmail instead”.");
     if (!chosen.length) return fail("Please attach at least one reference picture.");
     if (totalMB() > MAX_TOTAL_MB) return fail(`Your pictures add up to ${totalMB().toFixed(1)} MB. Please keep them under ${MAX_TOTAL_MB} MB in total.`);
-    const back = new URL(location.href);
-    back.searchParams.set("sent", "1");
-    $("#inq-next").value = back.href;
-    $("#inq-url").value = location.href;
+    e.preventDefault(); // first a spot in the queue, then the email
     $("#inq-submit").textContent = "Sending…";
     $("#inq-submit").disabled = true;
+    const code = await joinQueue(service);
+    const back = new URL(location.href);
+    back.searchParams.set("sent", "1");
+    if (code) { back.searchParams.set("q", code); $("#inq-queue").value = `#${code}`; }
+    $("#inq-next").value = back.href;
+    $("#inq-url").value = location.href;
+    form.submit();
   });
 }
 // coming back with the browser's Back button: make the form usable again
@@ -1020,6 +1027,95 @@ $("#sign").addEventListener("click", () => {
   }
 });
 
+/* ---------------- commission queue (its own page, opened from the Commission page) ---------------- */
+const Q_STAGES = [["new", "New"], ["paid", "Paid"], ["wip", "In progress"], ["completed", "Completed"]];
+const Q_DONE_SHOWN = 6; // only the newest finished ones show at first, so the page stays short
+let qAllDone = false;
+/** The next queue number: one more than the highest still waiting or in progress (1 when nobody is). */
+const nextQueueNumber = (q) => 1 + Math.max(0, ...(q || []).filter((x) => x.status !== "completed" && /^\d+$/.test(x.code)).map((x) => +x.code));
+const myQueue = () => { try { return JSON.parse(localStorage.getItem("rette-queue") || "[]"); } catch { return []; } };
+const qDate = (d) => (d ? new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "");
+/** Waiting in line: paid ones first, then new ones, oldest first. In progress / done: their own lists. */
+function queueParts() {
+  const q = DATA.queue || [];
+  const by = (k) => (a, b) => String(a[k] || "").localeCompare(String(b[k] || ""));
+  const line = [...q.filter((x) => x.status === "paid").sort(by("created_at")), ...q.filter((x) => x.status === "new").sort(by("created_at"))];
+  return {
+    line, wip: q.filter((x) => x.status === "wip").sort(by("created_at")),
+    done: q.filter((x) => x.status === "completed").sort((a, b) => String(b.completed_at || b.created_at).localeCompare(String(a.completed_at || a.created_at))),
+  };
+}
+/** "3 commissions in the queue" for a service page. */
+function queueLine() {
+  if (!DATA.queue) return "";
+  const { line, wip } = queueParts(), n = line.length + wip.length;
+  return `<p class="muted small q-line">${n ? `${n} commission${n === 1 ? "" : "s"} in the queue · <a href="#queue">see the queue</a>` : `Nobody's in the queue right now, <a href="#queue">you'd be first</a>!`}</p>`;
+}
+const qArt = (x) => DATA.artworks.find((a) => a.id === x.artwork_id);
+const qProofs = (x) => ((x.proofs || []).map((path, k) => ({ title: `Proof of the conversation (${k + 1})`, url: Rette.publicUrl(path), description: "" })));
+function qCard(x, pos) {
+  const mine = myQueue().includes(x.id), done = x.status === "completed", art = done && qArt(x);
+  const name = x.service_name || DATA.services.find((s) => s.id === x.service_id)?.name || "Commission";
+  return `
+    <article class="q-card is-${x.status} ${mine ? "is-mine" : ""}" data-qid="${esc(x.id)}">
+      <div class="q-top"><b class="q-code ${done ? "is-done" : ""}" ${done ? 'title="Finished: this number is free again"' : 'title="Place in the queue"'}>#${done ? esc(x.code) : pos}</b>${mine ? '<span class="q-you">You</span>' : ""}</div>
+      ${art ? `<button class="q-art" type="button" data-q-art="${esc(x.id)}" aria-label="View the finished artwork"><img src="${art.url}" alt="" loading="lazy" /><span>View artwork</span></button>` : ""}
+      <span class="q-svc">${esc(name)}</span>
+      <span class="q-dates">${[["Requested", x.created_at], ["Started", x.started_at], ["Finished", done && (x.completed_at || x.created_at)]]
+        .filter(([, d]) => d).map(([label, d]) => `<small><span>${label}</span>${qDate(d)}</small>`).join("")}</span>
+      ${x.status === "wip" ? '<span class="q-pos is-wip">Being drawn now</span>' : pos ? `<span class="q-pos">${pos === 1 ? "Next up" : `${pos - 1} ahead`}</span>` : ""}
+      ${done && qProofs(x).length ? `<button class="q-proof" type="button" data-q-proof="${esc(x.id)}">Proof of the conversation</button>` : ""}
+    </article>`;
+}
+function renderQueue() {
+  const box = $("#queue");
+  const on = !!DATA.queue;
+  const { line, wip, done } = queueParts();
+  $$("[data-queue-link]").forEach((a) => {
+    a.hidden = !on;
+    const n = line.length + wip.length;
+    $(".q-count", a).textContent = n ? n : "";
+  });
+  if (!on) { box.innerHTML = EDITING ? '<p class="muted">The queue needs its database table first: run the queue SQL in Supabase, then reload.</p>' : ""; return rendered(); }
+  const lists = { new: line.filter((x) => x.status === "new"), paid: line.filter((x) => x.status === "paid"), wip, completed: qAllDone ? done : done.slice(0, Q_DONE_SHOWN) };
+  const order = [...wip, ...line]; // being drawn first, then paid, then new (oldest first)
+  const posOf = (x) => order.indexOf(x) + 1; // so when #1 is done, everyone moves up one
+  box.innerHTML = `
+    ${line.length + wip.length ? "" : `<div class="q-first panel gloss">
+      <div><b>You're first in line!</b><p class="muted">Nobody is waiting right now, so your commission can start right away.</p></div>
+      <a class="btn btn-primary gloss" href="#commission">Commission now →</a></div>`}
+    <div class="q-board">${Q_STAGES.map(([st, label]) => `
+      <section class="q-col is-${st}">
+        <header class="q-head"><b>${label}</b><small>${st === "completed" ? done.length : lists[st].length}</small></header>
+        <div class="q-list" data-status="${st}">${lists[st].map((x) => qCard(x, st === "completed" ? 0 : posOf(x))).join("")}</div>
+        ${lists[st].length ? "" : `<p class="q-empty">${{ new: "No new requests", paid: "Nobody waiting", wip: "Nothing in progress", completed: "Nothing finished yet" }[st]}</p>`}
+        ${st === "completed" && done.length > Q_DONE_SHOWN ? `<button class="q-more" type="button" data-q-more>${qAllDone ? "Show fewer" : `Show all ${done.length} completed`}</button>` : ""}
+      </section>`).join("")}
+    </div>`;
+  const doneArts = done.filter(qArt);
+  box.onclick = (e) => {
+    const art = e.target.closest("[data-q-art]"), proof = e.target.closest("[data-q-proof]");
+    if (e.target.closest("[data-q-more]")) { qAllDone = !qAllDone; return renderQueue(); }
+    if (art) { const list = doneArts.map(qArt); return openLightbox(list, doneArts.findIndex((x) => x.id === art.dataset.qArt)); }
+    if (proof) return openLightbox(qProofs(DATA.queue.find((x) => x.id === proof.dataset.qProof)), 0);
+  };
+  rendered();
+}
+/** Sending the form adds you to the queue (only the service is saved). Returns your queue number, or "". */
+async function joinQueue(service) {
+  const sb = Rette.getSupabase();
+  if (!sb || !DATA.queue || !service) return "";
+  // the database gives the real number (one more than the highest still in line); this is just the best guess
+  const code = String(nextQueueNumber(DATA.queue));
+  const res = await Promise.race([
+    sb.from("queue").insert({ code, service_id: service.id, service_name: service.name, via: "site", status: "new" }).select("id, code").single(),
+    new Promise((r) => setTimeout(() => r({ error: { message: "timeout" } }), 6000)),
+  ]);
+  if (res.error || !res.data) return ""; // the inquiry still goes out
+  try { localStorage.setItem("rette-queue", JSON.stringify([...myQueue(), res.data.id].slice(-20))); } catch { /* private mode */ }
+  return res.data.code;
+}
+
 /* ---------------- editor: loaded only when needed ---------------- */
 /** Loads the editor (editor.js) and opens it. Visitors never download it. */
 function loadEditor() {
@@ -1057,12 +1153,15 @@ Rette.listenForSecret(loadEditor);
   renderSite();
   renderServices();
   renderGallery();
+  renderQueue();
   showRoute();
   setupEditShortcut();
   const params = new URLSearchParams(location.search);
   if (params.get("sent")) {
-    toast("Inquiry sent! I'll reply to your email soon. Thank you ♡");
-    params.delete("sent");
+    const q = (params.get("q") || "").replace(/[^0-9]/g, "");
+    q ? toast(`Inquiry sent! You're <b>#${q}</b> in the queue. I'll reply to your email soon ♡ <a href="#queue">See the queue →</a>`, true)
+      : toast("Inquiry sent! I'll reply to your email soon. Thank you ♡");
+    params.delete("sent"); params.delete("q");
     history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params : "") + location.hash);
   }
 })();

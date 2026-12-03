@@ -80,7 +80,10 @@
         <p class="eyebrow" data-t="comm.eyebrow">Commissions</p>
         <h1 class="display sm" data-t="comm.title">Commission me</h1>
         <p class="lede" data-t="comm.lede">Pick a service to see examples and send an inquiry. It arrives in my Gmail with your reference pictures.</p>
-        <a href="#proofs" class="btn btn-ghost gloss proofs-link" data-proofs-link hidden>Client proofs</a>
+        <span class="head-links">
+          <a href="#queue" class="btn btn-ghost gloss proofs-link" data-queue-link hidden><span data-t="queue.button">Queue</span> <span class="q-count"></span></a>
+          <a href="#proofs" class="btn btn-ghost gloss proofs-link" data-proofs-link hidden>Client proofs</a>
+        </span>
       </header>
       <div class="services" id="services"></div>
       <div id="comm-works-wrap" hidden>
@@ -90,6 +93,17 @@
       </div>
       <h2 class="section-title" data-t="comm.also">Also on</h2>
       <div class="platforms" data-platforms data-items="contact.platforms" data-fields="name:Name, e.g. VGen|url:Link:url|desc:Short description:textarea"></div>
+    </section>
+
+    <!-- ============ CLIENT PROOFS (not in the header) ============ -->
+    <section class="page" data-page="queue" hidden>
+      <a href="#commission" class="back-link">← Commission</a>
+      <header class="page-head">
+        <p class="eyebrow" data-t="queue.eyebrow">Commissions</p>
+        <h1 class="display sm" data-t="queue.title">Queue</h1>
+        <p class="lede" data-t="queue.lede">Where every commission stands right now. Only the service is shown; everything else stays private.</p>
+      </header>
+      <div id="queue"></div>
     </section>
 
     <!-- ============ CLIENT PROOFS (not in the header) ============ -->

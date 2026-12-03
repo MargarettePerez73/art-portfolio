@@ -96,14 +96,16 @@
   /** Loads artworks, services and site text. Site text falls back to the defaults in starter-content.js. */
   async function loadContent() {
     const sb = getSupabase();
-    let artworks = [], services = [], subcategories = [], site = null;
+    let artworks = [], services = [], subcategories = [], site = null, queue = null;
     if (sb) {
-      const [a, s, c, sub] = await Promise.all([
+      const [a, s, c, sub, q] = await Promise.all([
         sb.from("artworks").select("*").order("position", { ascending: true }),
         sb.from("services").select("*").order("position", { ascending: true }),
         sb.from("site_content").select("value").eq("key", "site").maybeSingle(),
         sb.from("subcategories").select("*").order("position", { ascending: true }),
+        sb.from("queue").select("*").order("created_at", { ascending: true }),
       ]);
+      if (!q.error) queue = q.data; // the queue page only shows once its table exists
       if (!a.error) artworks = a.data.map(fromDbArtwork);
       if (!s.error) services = s.data.map((r) => ({ ...r, includes: r.includes || [] }));
       if (!c.error && c.data) site = c.data.value;
@@ -113,7 +115,7 @@
     services.forEach((s) => {
       s.photos = servicePhotos(artworks, s.id);
     });
-    return { artworks, services, subcategories, site: mergeSite(site) };
+    return { artworks, services, subcategories, queue, site: mergeSite(site) };
   }
 
   /**
