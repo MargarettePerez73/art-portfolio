@@ -1094,7 +1094,11 @@ function queueParts(vgen = false) {
 function queueLine() {
   if (!DATA.queue) return "";
   const { line, wip } = queueParts(), n = line.length + wip.length;
-  return `<p class="muted small q-line">${n ? `${n} commission${n === 1 ? "" : "s"} in the queue · <a href="#queue">see the queue</a>` : `Nobody's in the queue right now, <a href="#queue">you'd be first</a>!`}</p>`;
+  const v = queueParts(true), nv = v.line.length + v.wip.length; // VGen ones count too: you're busy with them
+  const vgen = nv ? ` · ${nv} on VGen` : "";
+  return `<p class="muted small q-line">${n ? `${n} commission${n === 1 ? "" : "s"} in the queue${vgen} · <a href="#queue">see the queue</a>`
+    : nv ? `Nobody's waiting outside VGen, but I'm handling ${nv} commission${nv === 1 ? "" : "s"} on VGen · <a href="#queue">see the queue</a>`
+    : `Nobody's in the queue right now, <a href="#queue">you'd be first</a>!`}</p>`;
 }
 const artById = (id) => (id ? DATA.artworks.find((a) => a.id === id) : null);
 const qArt = (x) => artById(x.artwork_id);
@@ -1137,10 +1141,20 @@ function renderQueue() {
   const lists = { new: line.filter((x) => x.status === "new"), paid: line.filter((x) => x.status === "paid"), wip, completed: more ? done.slice(0, Q_DONE_SHOWN) : done };
   const order = [...wip, ...line]; // being drawn first, then paid, then new (oldest first)
   const posOf = (x) => order.indexOf(x) + 1; // so when #1 is done, everyone moves up one
+  const vgen = queueParts(true), vgenBusy = vgen.line.length + vgen.wip.length; // you're busy on VGen too
+  // the one VGen queue button: next to "Commission now" (always there in the editor, so you can add to it)
+  const vgenBtn = vgenBusy || EDITING ? `<button class="btn btn-ghost gloss vgen-link" type="button" data-open-vgen><img src="icons/vgen.png" alt="" />See VGen queue <span class="q-count">${vgenBusy || ""}</span></button>` : "";
+  const commNow = `<a class="btn btn-primary gloss" href="#commission">Commission now →</a>`;
+  const vgenText = `I'm handling ${vgenBusy} commission${vgenBusy === 1 ? "" : "s"} on VGen right now`;
   box.innerHTML = `
-    ${line.length + wip.length ? "" : `<div class="q-first panel gloss">
-      <div><b>You're first in line!</b><p class="muted">Nobody is waiting right now, so your commission can start right away.</p></div>
-      <a class="btn btn-primary gloss" href="#commission">Commission now →</a></div>`}
+    ${line.length + wip.length
+      ? vgenBusy || EDITING ? `<div class="q-first panel gloss q-vgen-note">
+      <div><p class="muted">${vgenBusy ? `${vgenText} too.` : "Nothing on your VGen queue right now."}</p></div>
+      <span class="q-first-btns">${vgenBtn}${commNow}</span></div>` : ""
+      : `<div class="q-first panel gloss">
+      <div>${vgenBusy ? `<b>Nobody waiting here</b><p class="muted">${vgenText}, so yours starts once ${vgenBusy === 1 ? "it's" : "they're"} done.</p>`
+        : `<b>You're first in line!</b><p class="muted">Nobody is waiting right now, so your commission can start right away.</p>`}</div>
+      <span class="q-first-btns">${vgenBtn}${commNow}</span></div>`}
     <div class="q-board">${Q_STAGES.map(([st, label]) => `
       <section class="q-col is-${st}">
         <header class="q-head"><b>${label}</b><small>${st === "completed" ? done.length : lists[st].length}</small></header>
@@ -1157,6 +1171,7 @@ function renderQueue() {
     if (proof) return openLightbox(qProofs(DATA.queue.find((x) => x.id === proof.dataset.qProof)), 0);
   };
   box.onclick = (e) => {
+    if (e.target.closest("[data-open-vgen]")) return $("#vgen-modal").showModal();
     if (!e.target.closest("[data-q-more]")) return open(e);
     $("#q-done-grid").innerHTML = done.map((x) => qCard(x, 0)).join("");
     $("#q-done-grid").onclick = open;
@@ -1174,6 +1189,10 @@ function renderVgenQueue() {
     b.hidden = !DATA.queue || (!n && !EDITING); // visitors see it only while something is on it
     $(".q-count", b).textContent = n || "";
   });
+  // "Go to VGen": the VGen link from your platforms ("Also on")
+  const vgenSite = (DATA.site.contact?.platforms || []).find((p) => /vgen/i.test(p.name) && p.url);
+  $("#vgen-go").hidden = !vgenSite;
+  if (vgenSite) $("#vgen-go").href = vgenSite.url;
   if (!DATA.queue) { box.innerHTML = ""; return; }
   const lists = { new: line, wip };
   const order = [...wip, ...line];

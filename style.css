@@ -1629,3 +1629,15 @@ html[data-theme="light"] .q-dates small.is-deadline, html[data-theme="light"] .q
 .proof-art img { width: 26px; height: 26px; flex: none; border-radius: 50%; object-fit: cover; object-position: top; }
 .proof-art b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: inherit; }
 .proof-art:hover { background: rgba(42, 36, 22, .92); transform: translateY(-1px); }
+
+/* v29: room under the queue page's header, and two buttons on the "nobody waiting" panel */
+[data-page="queue"] .page-head { margin-bottom: 1.6rem; }
+.q-first-btns { display: flex; flex-wrap: wrap; gap: .6rem; }
+@media (max-width: 640px) { .q-first-btns, .q-first-btns .btn { width: 100%; } }
+/* the short "also on VGen" panel when people are waiting here */
+.q-vgen-note { padding: .9rem 1.2rem; border-color: var(--line); }
+.q-vgen-note p { margin: 0; }
+/* "Go to VGen" at the bottom of the VGen queue popup */
+.vgen-go-wrap { display: flex; justify-content: center; }
+.vgen-go-wrap:has(> [hidden]) { display: none; }
+@media (max-width: 560px) { .vgen-go-wrap .btn { width: 100%; } }
