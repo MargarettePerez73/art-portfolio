@@ -59,7 +59,7 @@
 
   /* ---------- content loading ---------- */
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const CAT_LABEL = { fanart: "Fanart", oc: "OC", commission: "Commission" };
+  const CAT_LABEL = { fanart: "Fanart", oc: "Character", commission: "Commission" };
   const STATUS_LABEL = { open: "Open", waitlist: "Waitlist", closed: "Closed" };
   const FRAMING_LABEL = { headshot: "Headshot", halfbody: "Half body", fullbody: "Full body" };
   const CATEGORIES = ["commission", "fanart", "oc"]; // display order

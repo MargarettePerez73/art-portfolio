@@ -15,7 +15,7 @@
   const MAX_SIDE = 2560;          // uploads are resized to this longest side
   const MAX_UPLOAD_MB = 25;
   const THIS_YEAR = new Date().getFullYear();
-  const TAB_LABEL = { commission: "Commission", fanart: "Fanart", oc: "OCs" };
+  const TAB_LABEL = { commission: "Commission", fanart: "Fanart", oc: "Characters" };
   const IMG_TYPES = "image/png, image/jpeg, image/webp, image/gif";
 
   let E = null;     // the draft: { arts, services, subcats, site }, database rows as they will be saved
@@ -108,7 +108,7 @@
           <div class="row">
             <label>Year<input type="number" id="f-year" min="1900" max="2200" required /></label>
             <label>Category
-              <select id="f-cat"><option value="commission">Commission</option><option value="fanart">Fanart</option><option value="oc">OC</option></select>
+              <select id="f-cat"><option value="commission">Commission</option><option value="fanart">Fanart</option><option value="oc">Character</option></select>
             </label>
           </div>
           <div class="row">
@@ -117,6 +117,20 @@
               <select id="f-framing"><option value="">— Not set —</option><option value="headshot">Headshot</option><option value="halfbody">Half body</option><option value="fullbody">Full body</option></select>
             </label>
           </div>
+          <section class="art-character-tools">
+            <button class="btn btn-ghost gloss" type="button" id="character-tag-toggle" aria-expanded="false">＋ Tag character</button>
+            <div id="character-tag-panel" hidden>
+              <label>Character tags <small class="muted">Optional; searchable and browsable by visitors.</small>
+                <input type="text" id="f-characters" maxlength="500" placeholder="Type names separated by commas" autocomplete="off" />
+              </label>
+            </div>
+          </section>
+          <section class="client-box oc-credit-box" id="oc-credit-box" hidden>
+            <label>OC created by
+              <select id="f-oc-owner"><option value="me">By me</option><option value="other">Someone else</option></select>
+            </label>
+            <label id="oc-credit-wrap" hidden>Credit the creator<input type="text" id="f-oc-credit" maxlength="100" placeholder="Name or @username" /></label>
+          </section>
           <div class="row">
             <label>Color style
               <select id="f-tone"><option value="dull">Dull / dark</option><option value="light">Light (own section)</option></select>
@@ -885,6 +899,7 @@
       case "q-del": return deleteQueueEntry(qRow(b));
       case "q-next": case "q-back": { const x = qRow(b), order = qOrder(x); return setStatus(x, order[order.indexOf(x.status) + (kind === "q-next" ? 1 : -1)]); }
       case "folder-rename": return renameFolder(folderOfCard(b));
+      case "folder-thumbnail": return chooseFolderThumbnail(folderOfCard(b));
       case "folder-hide": return toggleFolder(folderOfCard(b));
       case "folder-move": return moveFolder(folderOfCard(b));
       case "folder-del": return deleteFolder(folderOfCard(b));
@@ -948,7 +963,8 @@
         <span class="qr-thumb">${values[f.key] ? `<img src="${esc(src(values[f.key]))}" alt="" />` : "No QR yet"}</span>
         <div class="qr-fields"><span class="muted small">${esc(f.label)}. It's kept exactly as you upload it, so banking apps can read it.</span>
           <label class="btn btn-ghost gloss">${values[f.key] ? "Replace QR" : "Upload QR"}<input type="file" data-qr-file accept="image/png, image/jpeg, image/webp" hidden /></label></div>
-      </div>` : `
+      </div>` : f.type === "select" ? `
+      <label>${esc(f.label)}<select data-key="${f.key}">${f.options.map(([value, label]) => `<option value="${esc(value)}" ${String(values[f.key] ?? "") === String(value) ? "selected" : ""}>${esc(label)}</option>`).join("")}</select></label>` : `
       <label>${esc(f.label)}${f.type === "textarea"
         ? `<textarea data-key="${f.key}" rows="3">${esc(values[f.key] || "")}</textarea>`
         : `<input data-key="${f.key}" type="${f.type === "email" ? "email" : "text"}" value="${esc(values[f.key] || "")}" ${f.type === "url" ? 'inputmode="url" placeholder="https://"' : ""} />`}</label>`).join("");
@@ -967,7 +983,7 @@
       $("#item-form").onsubmit = (e) => {
         e.preventDefault();
         const out = { ...values, ...staged };
-        $$("[data-key]:is(input, textarea)", d).forEach((el) => (out[el.dataset.key] = el.value.trim()));
+        $$("[data-key]:is(input, textarea, select)", d).forEach((el) => (out[el.dataset.key] = el.value.trim()));
         for (const f of fields) {
           const v = out[f.key];
           const wrong = f.type === "url" && v && !webLink(v) ? `“${v}” doesn't look like a link.`
@@ -1088,6 +1104,9 @@
     if (!await ask({ title: `Delete “${row.title}”?`, yes: n > 1 ? `Delete all ${n} pictures` : "Delete post", forever: true, imgs: photosIn(row).map((p) => src(p.path)),
       text: `${n > 1 ? `This whole album of ${n} pictures` : "This artwork"} is removed from your site and storage when you press Save page.${svc ? ` It's also an example for ${svc.name}.` : ""} To only hide it, use the eye button instead.` })) return false;
     E.arts = E.arts.filter((a) => a.id !== row.id);
+    if (E.site.artwork_characters) delete E.site.artwork_characters[row.id];
+    if (E.site.oc_credits) delete E.site.oc_credits[row.id];
+    Object.keys(E.site.folder_thumbnails || {}).forEach((folderId) => { if (E.site.folder_thumbnails[folderId] === row.id) delete E.site.folder_thumbnails[folderId]; });
     E.queue.forEach((q) => { if (q.artwork_id === row.id) q.artwork_id = null; }); // a completed request loses its artwork
     (E.site.proofs?.items || []).forEach((p) => { if (p.artwork_id === row.id) p.artwork_id = null; }); // so does a linked client proof
     redraw();
@@ -1141,6 +1160,8 @@
     const type = $("#f-client-type").value;
     $("#client-name-wrap").hidden = type !== "named";
     $("#art-proof").hidden = $("#f-cat").value !== "commission" || $("#f-via").value !== "other";
+    $("#oc-credit-box").hidden = $("#f-cat").value !== "oc";
+    $("#oc-credit-wrap").hidden = $("#f-oc-owner").value !== "other";
     $("#client-hint").textContent = { named: "Shown as “Commissioned by …” on the artwork.", anonymous: "Shown as “Commissioned by Anonymous”.", private: "Nothing about the client is shown." }[type];
   }
   function fillSubOptions(category, selected = "") {
@@ -1157,6 +1178,13 @@
   $("#f-cat").addEventListener("change", () => { syncClientBox(); fillSubOptions($("#f-cat").value, $("#f-sub").value); });
   $("#f-client-type").addEventListener("change", syncClientBox);
   $("#f-via").addEventListener("change", syncClientBox);
+  $("#f-oc-owner").addEventListener("change", syncClientBox);
+  $("#character-tag-toggle").addEventListener("click", () => {
+    const panel = $("#character-tag-panel"), show = panel.hidden;
+    panel.hidden = !show;
+    $("#character-tag-toggle").setAttribute("aria-expanded", String(show));
+    if (show) $("#f-characters").focus();
+  });
   function fillCtaOptions(selected) {
     const example = E.services.find((s) => s.id === $("#f-service").value);
     $("#f-cta").innerHTML = `<option value="auto">Automatic: ${esc(example ? example.name : "no button (not linked to a service)")}</option>` +
@@ -1171,6 +1199,13 @@
     editingArt = item; artIsNew = isNew;
     pics = photosIn(item).map((p) => ({ key: uid(), path: p.path, description: p.description || "", o: ownDetails(p, item) }));
     proofDraft = proofItemsFor(item.id).map((p) => ({ ...p }));
+    const tags = E.site.artwork_characters?.[item.id] || [];
+    $("#f-characters").value = tags.join(", ");
+    $("#character-tag-panel").hidden = tags.length === 0;
+    $("#character-tag-toggle").setAttribute("aria-expanded", String(tags.length > 0));
+    const credit = E.site.oc_credits?.[item.id] || { by: "me", credit: "" };
+    $("#f-oc-owner").value = credit.by === "other" ? "other" : "me";
+    $("#f-oc-credit").value = credit.credit || "";
     selKey = pics[0].key;
     $("#art-modal-title").textContent = isNew ? "New post: add details" : "Edit artwork";
     $("#art-delete").hidden = isNew;
@@ -1351,7 +1386,7 @@
   });
 
   const formState = (form, skip) => JSON.stringify($$("input:not([type=file]), select, textarea", form).filter((el) => !skip || !el.closest(skip)).map((el) => (el.type === "checkbox" ? el.checked : el.value)));
-  const artState = () => formState($("#art-form"), "#art-pic-panel, #pic-target, #f-desc, #f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta") + JSON.stringify([postV, postDesc, pics.map((p) => [p.path, p.description, p.o]), proofDraft]);
+  const artState = () => formState($("#art-form"), "#art-pic-panel, #pic-target, #f-desc, #f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta") + JSON.stringify([postV, postDesc, $("#f-characters").value, $("#f-oc-owner").value, $("#f-oc-credit").value, pics.map((p) => [p.path, p.description, p.o]), proofDraft]);
   const askDiscard = () => ask({ title: "Close without keeping these changes?", text: "What you changed in this window will be lost.", yes: "Discard", no: "Keep editing" });
   function closeArt() {
     artModal.close();
@@ -1375,6 +1410,9 @@
     const noName = isCommission && P.ct === "named" && !P.cn.trim();
     if (noName && !await ask({ title: "Keep it without a client name?", danger: false, yes: "Yes, keep it", no: "Add a name",
       text: "“Client name” is selected but empty, so no client will be shown. You can also choose Anonymous or Rather not say." })) { toPost(); return $("#f-client-name").focus(); }
+    if (P.cat === "oc" && $("#f-oc-owner").value === "other" && !$("#f-oc-credit").value.trim()) {
+      toPost(); problem("#f-oc-credit", "Add a creator name for this OC, or choose By me."); return;
+    }
     const badYear = pics.findIndex((p) => !p.o.same && p.o.year !== "" && !(Number(p.o.year) >= 1900 && Number(p.o.year) <= THIS_YEAR + 1));
     if (badYear >= 0) { selKey = pics[badYear].key; renderPics(); return problem("#f-year", `Picture ${badYear + 1}: the year should be between 1900 and ${THIS_YEAR + 1}.`); }
     const row = editingArt;
@@ -1402,6 +1440,15 @@
     else delete E.site.artwork_sources[row.id];
     E.site.proofs ??= {};
     E.site.proofs.items = [...(E.site.proofs.items || []).filter((p) => p.artwork_id !== row.id), ...proofDraft];
+    E.site.artwork_characters ??= {};
+    const characterTags = [...new Set($("#f-characters").value.split(",").map((name) => name.trim()).filter(Boolean))];
+    if (characterTags.length) E.site.artwork_characters[row.id] = characterTags;
+    else delete E.site.artwork_characters[row.id];
+    E.site.oc_credits ??= {};
+    if (P.cat === "oc" && $("#f-oc-owner").value === "other" && $("#f-oc-credit").value.trim()) {
+      E.site.oc_credits[row.id] = { by: "other", credit: $("#f-oc-credit").value.trim() };
+    } else if (P.cat === "oc") E.site.oc_credits[row.id] = { by: "me", credit: "" };
+    else delete E.site.oc_credits[row.id];
     artIsNew = false;
     closeArt();
     redraw();
@@ -1667,6 +1714,7 @@
       card.insertAdjacentHTML("beforeend", `<span class="ed-ui ed-art-tools ed-folder-tools">
         <span class="ed-btn ed-folder-grip" title="Drag to reorder" aria-hidden="true">⠿</span>
         <span class="ed-btn" role="button" tabindex="0" data-act="folder-rename" title="Rename">${ICON.pencil}</span>
+        <span class="ed-btn" role="button" tabindex="0" data-act="folder-thumbnail" title="Choose or remove thumbnail">▧</span>
         <span class="ed-btn" role="button" tabindex="0" data-act="folder-move" title="Move into another folder">${ICON.move}</span>
         <span class="ed-btn" role="button" tabindex="0" data-act="folder-hide" title="${f.hidden ? "Show to visitors again" : "Hide from visitors (with everything in it)"}">${f.hidden ? ICON.eyeOff : ICON.eye}</span>
         <span class="ed-btn ed-x" role="button" tabindex="0" data-act="folder-del" title="Delete folder">✕</span></span>`);
@@ -1709,7 +1757,7 @@
   }
 
   async function newFolder() {
-    if (!CATEGORIES.includes(galleryFilter)) return say("Open the Commission, Fanart or OCs tab first, then add folders there.");
+    if (!CATEGORIES.includes(galleryFilter)) return say("Open the Commission, Fanart or Characters tab first, then add folders there.");
     if (galleryFolder && !hasParent) return needSql();
     const where = placeName(galleryFilter, galleryFolder);
     const out = await itemWindow(`New folder in ${where}`, [{ key: "name", label: "Folder name, e.g. Minecraft" }], { name: "" });
@@ -1726,6 +1774,16 @@
     const out = await itemWindow("Rename folder", [{ key: "name", label: "Folder name" }], { name: f.name });
     if (!out?.name || out.name === f.name) return;
     f.name = out.name;
+    redraw();
+  }
+  async function chooseFolderThumbnail(f) {
+    const artwork = artsIn(f.id).sort((a, b) => a.title.localeCompare(b.title));
+    const options = [["", "Automatic collage"], ["none", "Remove thumbnail"] , ...artwork.map((a) => [a.id, a.title || "Untitled artwork"])];
+    const out = await itemWindow(`Thumbnail for ${f.name}`, [{ key: "cover", label: "Folder thumbnail", type: "select", options }], { cover: E.site.folder_thumbnails?.[f.id] || "" });
+    if (!out) return;
+    E.site.folder_thumbnails ??= {};
+    if (out.cover) E.site.folder_thumbnails[f.id] = out.cover;
+    else delete E.site.folder_thumbnails[f.id];
     redraw();
   }
   async function toggleFolder(f) {
@@ -1756,6 +1814,7 @@
       (a.photos || []).forEach((p) => { if (p.subcategory_id === f.id) p.subcategory_id = up; });
     });
     E.subcats = E.subcats.filter((x) => x.id !== f.id);
+    if (E.site.folder_thumbnails) delete E.site.folder_thumbnails[f.id];
     if (galleryFolder === f.id) location.hash = up ? `#artwork/${f.category}/${up}` : `#artwork/${f.category}`;
     redraw();
   }

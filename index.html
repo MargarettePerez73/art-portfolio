@@ -142,7 +142,7 @@
           <button class="filter gloss is-active" role="tab" aria-selected="true" data-filter="all">All <span class="count"></span></button>
           <button class="filter gloss" role="tab" aria-selected="false" data-filter="commission">Commission <span class="count"></span></button>
           <button class="filter gloss" role="tab" aria-selected="false" data-filter="fanart">Fanart <span class="count"></span></button>
-          <button class="filter gloss" role="tab" aria-selected="false" data-filter="oc">OCs <span class="count"></span></button>
+          <button class="filter gloss" role="tab" aria-selected="false" data-filter="oc">Characters <span class="count"></span></button>
         </div>
         <div class="refine">
           <button class="filter gloss refine-btn" type="button" id="refine-btn" aria-haspopup="true" aria-expanded="false" aria-controls="refine-pop">
@@ -183,8 +183,12 @@
         <button type="button" class="lb-btn" id="refine-advanced-close" aria-label="Close advanced filters">×</button>
       </header>
       <div class="refine-advanced" id="refine-advanced">
-        <label class="refine-field">Artwork title or character
-          <input type="search" data-advanced-filter="title" placeholder="Type a title or character" autocomplete="off" />
+        <label class="refine-field">Artwork title
+          <input type="search" data-advanced-filter="title" placeholder="Type an artwork title" autocomplete="off" />
+        </label>
+        <label class="refine-field">Tagged character
+          <input type="search" data-advanced-filter="character" list="refine-character-options" placeholder="Search tagged characters" autocomplete="off" />
+          <datalist id="refine-character-options"></datalist>
         </label>
         <label class="refine-field">Client name
           <input type="search" data-advanced-filter="client" list="refine-client-options" placeholder="Type a client name" autocomplete="off" />
@@ -296,7 +300,7 @@
         <div class="lb-detail-card"><dl class="lb-details" id="lb-meta"></dl></div>
         <section class="lb-description-card" id="lb-description-card" hidden>
           <h3>Description</h3>
-          <button type="button" id="lb-desc" class="art-filter-chip lb-detail-value lb-filter-description" data-art-filter="description"></button>
+          <p id="lb-desc" class="lb-description-value"></p>
         </section>
       </figcaption>
       <div class="lb-actions" id="lb-actions">

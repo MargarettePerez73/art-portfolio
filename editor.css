@@ -80,6 +80,10 @@
 /* client field */
 .client-box { padding: .9rem; border-radius: 12px; border: 1px dashed rgba(200,162,74,.4); background: rgba(200,162,74,.05); animation: pop .3s var(--ease); }
 .client-box p { margin: .5rem 0 0; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.art-character-tools { display: grid; gap: .65rem; }
+.art-character-tools > button { justify-self: start; }
+.art-character-tools label small { display: block; margin: .3rem 0; }
+.oc-credit-box { display: grid; gap: .7rem; }
 .client-proof-action { align-self: end; justify-self: start; margin-bottom: .1rem; }
 .check.toggle { align-self: end; padding: .75rem .9rem; border-radius: 10px; border: 1px solid var(--line); background: var(--ink); }
 .check input { accent-color: var(--red); }
