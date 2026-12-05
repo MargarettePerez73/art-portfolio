@@ -146,52 +146,6 @@ function toast(msg, html = false) {
   clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.hidden = true), html ? 12000 : 6000);
 }
 
-/* ---------------- page loading: the fish blubs while data or visible images catch up ---------------- */
-let pageLoads = 0, pageLoaderShownAt = 0, pageLoaderHideTimer = 0;
-function beginPageLoading(message) {
-  const loader = $("#page-loader");
-  if (!loader) return () => {};
-  clearTimeout(pageLoaderHideTimer);
-  if (pageLoads++ === 0) {
-    pageLoaderShownAt = performance.now();
-    loader.hidden = false;
-    document.body.setAttribute("aria-busy", "true");
-  }
-  $("#page-loader-text").textContent = message;
-  let finished = false;
-  return () => {
-    if (finished) return;
-    finished = true;
-    pageLoads = Math.max(0, pageLoads - 1);
-    if (pageLoads) return;
-    const keepVisibleFor = Math.max(0, 220 - (performance.now() - pageLoaderShownAt));
-    pageLoaderHideTimer = setTimeout(() => {
-      if (pageLoads) return;
-      loader.hidden = true;
-      document.body.removeAttribute("aria-busy");
-    }, keepVisibleFor);
-  };
-}
-function pageLoadingMessage() {
-  const { route } = currentRoute();
-  const label = { home: "Home", commission: "Commissions", service: "this service", artwork: "the artwork", rules: "the rules", payment: "payment info", contact: "contact info", queue: "the queue", proofs: "client proofs" }[route] || "the page";
-  return `The fish is swimming to ${label}…`;
-}
-function waitForVisibleImages(page) {
-  if (!page) return Promise.resolve();
-  const images = [...page.querySelectorAll("img")].filter((img) => {
-    const box = img.getBoundingClientRect();
-    return box.width && box.height && box.bottom > 0 && box.top < innerHeight;
-  }).slice(0, 6).filter((img) => !img.complete);
-  if (!images.length) return Promise.resolve();
-  const ready = images.map((img) => new Promise((resolve) => {
-    img.addEventListener("load", resolve, { once: true });
-    img.addEventListener("error", resolve, { once: true });
-    img.loading = "eager";
-  }));
-  return Promise.race([Promise.all(ready), new Promise((resolve) => setTimeout(resolve, 1400))]);
-}
-
 /* ---------------- routing ---------------- */
 const ROUTES = ["home", "commission", "service", "proofs", "queue", "artwork", "rules", "payment", "contact"];
 function currentRoute() {
@@ -218,16 +172,7 @@ function showRoute() {
   window.scrollTo({ top: inGallery ? Math.min(scrollY, bar) : 0 });
   rendered();
 }
-window.addEventListener("hashchange", () => {
-  const finishLoading = beginPageLoading(pageLoadingMessage());
-  requestAnimationFrame(() => setTimeout(async () => {
-    try {
-      showRoute();
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      await waitForVisibleImages($(`[data-page="${currentRoute().route}"]`));
-    } finally { finishLoading(); }
-  }, 0));
-});
+window.addEventListener("hashchange", showRoute);
 
 /** Redraws everything from DATA, staying where you are (used by the editor after each change). */
 function refresh() {
@@ -1351,8 +1296,6 @@ $("#year").textContent = new Date().getFullYear();
 Rette.listenForSecret(loadEditor);
 
 (async () => {
-  const finishLoading = beginPageLoading("The fish is swimming over…");
-  try {
   DATA = await Rette.loadContent();
   DATA.artworks = Rette.byYear(DATA.artworks);
   preparePics();
@@ -1361,8 +1304,6 @@ Rette.listenForSecret(loadEditor);
   renderGallery();
   renderQueue();
   showRoute();
-  await new Promise((resolve) => requestAnimationFrame(resolve));
-  await waitForVisibleImages($(`[data-page="${currentRoute().route}"]`));
   setupEditShortcut();
   const params = new URLSearchParams(location.search);
   if (params.get("sent")) {
@@ -1370,5 +1311,4 @@ Rette.listenForSecret(loadEditor);
     params.delete("sent"); params.delete("q");
     history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params : "") + location.hash);
   }
-  } finally { finishLoading(); }
 })();
