@@ -156,6 +156,8 @@
             <label class="refine-opt"><input type="checkbox" value="fullbody" data-framing /> Full body</label>
             <p class="refine-label">Background</p>
             <label class="refine-opt"><input type="checkbox" id="refine-bg" /> With background</label>
+            <button type="button" class="refine-advanced-toggle" id="refine-advanced-toggle" aria-haspopup="dialog" aria-expanded="false" aria-controls="refine-advanced-dialog">Advanced filters <span class="refine-count" id="refine-advanced-count" hidden></span><span class="advanced-arrow" aria-hidden="true">↗</span></button>
+            <div class="refine-active" id="refine-active" hidden aria-label="Active filters"></div>
             <button type="button" class="refine-clear" id="refine-clear">Clear filters</button>
           </div>
         </div>
@@ -174,6 +176,35 @@
         <a href="#commission" class="btn btn-primary gloss" data-t="art.cta_btn">See commission rates →</a>
       </aside>
     </section>
+
+    <dialog class="advanced-filter-dialog" id="refine-advanced-dialog" aria-labelledby="refine-advanced-title">
+      <header class="advanced-filter-head">
+        <div><p class="eyebrow">Refine results</p><h2 id="refine-advanced-title">Advanced filters</h2></div>
+        <button type="button" class="lb-btn" id="refine-advanced-close" aria-label="Close advanced filters">×</button>
+      </header>
+      <div class="refine-advanced" id="refine-advanced">
+        <label class="refine-field">Artwork title or character
+          <input type="search" data-advanced-filter="title" placeholder="Type a title or character" autocomplete="off" />
+        </label>
+        <label class="refine-field">Client name
+          <input type="search" data-advanced-filter="client" list="refine-client-options" placeholder="Type a client name" autocomplete="off" />
+          <datalist id="refine-client-options"></datalist>
+        </label>
+        <label class="refine-field">Service
+          <input type="search" data-advanced-filter="service" list="refine-service-options" placeholder="Search services" autocomplete="off" />
+          <datalist id="refine-service-options"></datalist>
+        </label>
+        <label class="refine-field">Year
+          <input type="number" data-advanced-filter="year" list="refine-year-options" placeholder="e.g. 2025" min="1900" max="2100" />
+          <datalist id="refine-year-options"></datalist>
+        </label>
+      </div>
+      <div class="refine-active" id="refine-advanced-active" hidden aria-label="Active advanced filters"></div>
+      <footer class="advanced-filter-actions">
+        <button type="button" class="refine-clear" id="refine-advanced-clear">Clear advanced filters</button>
+        <button type="button" class="btn btn-primary gloss" id="refine-advanced-done">Done</button>
+      </footer>
+    </dialog>
 
     <!-- ============ RULES ============ -->
     <section class="page" data-page="rules" hidden>
@@ -261,10 +292,12 @@
       </div>
       <div class="lb-dots" id="lb-dots" hidden></div>
       <figcaption class="lb-post">
-        <button type="button" id="lb-title" class="lb-filter-title" data-art-filter="title"></button>
-        <span id="lb-meta"></span>
-        <button type="button" id="lb-client" class="lb-filter-client" data-art-filter="client" hidden></button>
-        <button type="button" id="lb-desc" class="lb-filter-description" data-art-filter="description" hidden></button>
+        <h2><button type="button" id="lb-title" class="lb-filter-title" data-art-filter="title"></button></h2>
+        <div class="lb-detail-card"><dl class="lb-details" id="lb-meta"></dl></div>
+        <section class="lb-description-card" id="lb-description-card" hidden>
+          <h3>Description</h3>
+          <button type="button" id="lb-desc" class="art-filter-chip lb-detail-value lb-filter-description" data-art-filter="description"></button>
+        </section>
       </figcaption>
       <div class="lb-actions" id="lb-actions">
         <a class="btn btn-primary gloss lb-cta" id="lb-cta" href="#commission" hidden>Commission something like this</a>

@@ -692,17 +692,24 @@ function currentFileName() {
 const COMM_PREVIEW = 8;                      // commissions shown on the Commission page before "See more"
 const TAB_LABEL = { commission: "Commission", fanart: "Fanart", oc: "OCs" };
 const refine = { framing: new Set(), bg: false, details: new Map() };
+const advancedFilters = { title: "", client: "", service: "", year: "" };
 let searchQ = "";
 /** "Minecraft › Season 2" */
 const subName = (id) => folderPath(id).map((f) => f.name).join(" › ") || undefined;
-const refineCount = () => refine.framing.size + (refine.bg ? 1 : 0) + [...refine.details.values()].reduce((n, values) => n + values.size, 0);
+const refineCount = () => refine.framing.size + (refine.bg ? 1 : 0) + [...refine.details.values()].reduce((n, values) => n + values.size, 0) + Object.values(advancedFilters).filter(Boolean).length;
 const refineActive = () => refineCount() > 0;
 function passesRefine(p, a) {
   if (refine.framing.size && !refine.framing.has(p.framing)) return false;
   if (refine.bg && !p.has_background) return false;
+  const includes = (value, query) => !query || String(value || "").toLocaleLowerCase().includes(query.toLocaleLowerCase());
+  if (!includes(p.title || a?.title, advancedFilters.title)) return false;
+  if (!includes(p.client_name || (p.client_type === "anonymous" ? "Anonymous" : ""), advancedFilters.client)) return false;
+  if (!includes(DATA.services.find((s) => s.id === p.service_id)?.name, advancedFilters.service)) return false;
+  if (advancedFilters.year && String(p.year || a?.year || "") !== advancedFilters.year) return false;
   for (const [kind, values] of refine.details) {
     if (!values.size) continue;
     const value = kind === "client" ? `${p.client_type || ""}|${p.client_name || ""}` :
+      kind === "source" ? (DATA.site.artwork_sources?.[a?.id] || "vgen") :
       kind === "description" ? (p.own ? p.description || "" : p.description || a?.description || "") :
       kind === "tone" ? (p.tone || "dull") : String(p[kind] ?? "");
     if (!values.has(value)) return false;
@@ -862,6 +869,35 @@ function renderGallery() {
   const n = refineCount();
   $("#refine-count").textContent = n; $("#refine-count").hidden = !n;
   $("#refine-btn").classList.toggle("is-on", n > 0);
+  const activeFilters = [], advancedActiveFilters = [];
+  const addActive = (list, type, key, value, label) => list.push(`<button type="button" class="refine-chip" data-remove-filter="${esc(type)}" data-filter-key="${esc(key)}" data-filter-value="${esc(value)}"><span>${esc(label)}</span><b aria-hidden="true">×</b></button>`);
+  refine.framing.forEach((value) => addActive(activeFilters, "framing", "framing", value, FRAMING_LABEL[value] || value));
+  if (refine.bg) addActive(activeFilters, "background", "background", "true", "With background");
+  const detailNames = { title: "Title", year: "Year", cat: "Category", subcategory_id: "Folder", client: "Client", service_id: "Service", source: "Commission source", tone: "Tone", description: "Description", has_background: "Background" };
+  refine.details.forEach((values, kind) => values.forEach((value) => {
+    let label = value;
+    if (kind === "cat") label = CAT_LABEL[value] || value;
+    else if (kind === "subcategory_id") label = subName(value) || value;
+    else if (kind === "client") label = value.split("|")[1] || "Anonymous";
+    else if (kind === "service_id") label = DATA.services.find((s) => String(s.id) === value)?.name || value;
+    else if (kind === "tone") label = value === "light" ? "Light colored" : "Dark colored";
+    else if (kind === "has_background") label = value === "true" ? "With background" : "No background";
+    const list = ["title", "year", "client", "service_id", "description"].includes(kind) ? advancedActiveFilters : activeFilters;
+    addActive(list, "detail", kind, value, `${detailNames[kind] || kind}: ${label}`);
+  }));
+  Object.entries(advancedFilters).forEach(([key, value]) => { if (value) addActive(advancedActiveFilters, "advanced", key, value, `${({ title: "Title", client: "Client", service: "Service", year: "Year" })[key]}: ${value}`); });
+  $("#refine-active").innerHTML = activeFilters.join("");
+  $("#refine-active").hidden = !activeFilters.length;
+  $("#refine-advanced-active").innerHTML = advancedActiveFilters.join("");
+  $("#refine-advanced-active").hidden = !advancedActiveFilters.length;
+  $("#refine-advanced-count").textContent = advancedActiveFilters.length;
+  $("#refine-advanced-count").hidden = !advancedActiveFilters.length;
+  $("#refine-advanced-toggle").classList.toggle("is-on", advancedActiveFilters.length > 0);
+  const allPics = arts.flatMap((a) => a.pics.map((p) => ({ p, a })));
+  const options = (values) => [...new Set(values.filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
+  $("#refine-client-options").innerHTML = options(allPics.filter(({ p }) => p.client_type === "named").map(({ p }) => p.client_name)).map((name) => `<option value="${esc(name)}"></option>`).join("");
+  $("#refine-service-options").innerHTML = options(DATA.services.map((s) => s.name)).map((name) => `<option value="${esc(name)}"></option>`).join("");
+  $("#refine-year-options").innerHTML = options(allPics.map(({ p, a }) => p.year || a.year).filter(Boolean).map(String)).map((year) => `<option value="${esc(year)}"></option>`).join("");
   $("#art-search-count").hidden = !searchQ;
   $("#art-search-count").textContent = `${flat.length} result${flat.length === 1 ? "" : "s"}`;
 
@@ -950,9 +986,51 @@ $("#refine-pop").addEventListener("change", readChoices);
 function clearRefine() {
   $$(".refine-pop input").forEach((c) => (c.checked = false));
   refine.framing.clear(); refine.bg = false; refine.details.clear();
+  Object.keys(advancedFilters).forEach((key) => { advancedFilters[key] = ""; });
   searchQ = ""; $("#art-search").value = "";
   renderGallery();
 }
+$("#refine-advanced-toggle").addEventListener("click", () => {
+  setPop(null, false);
+  $("#refine-advanced-dialog").showModal();
+  $("#refine-advanced-toggle").setAttribute("aria-expanded", "true");
+});
+$("#refine-advanced-close").addEventListener("click", () => $("#refine-advanced-dialog").close());
+$("#refine-advanced-done").addEventListener("click", () => $("#refine-advanced-dialog").close());
+$("#refine-advanced-dialog").addEventListener("close", () => $("#refine-advanced-toggle").setAttribute("aria-expanded", "false"));
+$("#refine-advanced-dialog").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+$("#refine-advanced").addEventListener("input", (e) => {
+  const field = e.target.dataset.advancedFilter;
+  if (!field || !(field in advancedFilters)) return;
+  advancedFilters[field] = e.target.value.trim();
+  renderGallery();
+});
+$("#refine-advanced-clear").addEventListener("click", () => {
+  Object.keys(advancedFilters).forEach((key) => { advancedFilters[key] = ""; });
+  $$("#refine-advanced [data-advanced-filter]").forEach((input) => { input.value = ""; });
+  renderGallery();
+});
+function removeFilterChip(e) {
+  const button = e.target.closest("[data-remove-filter]");
+  if (!button) return;
+  const { removeFilter: type, filterKey: key, filterValue: value } = button.dataset;
+  if (type === "framing") refine.framing.delete(value);
+  else if (type === "background") refine.bg = false;
+  else if (type === "detail") {
+    const values = refine.details.get(key);
+    values?.delete(value);
+    if (!values?.size) refine.details.delete(key);
+  } else if (type === "advanced") {
+    advancedFilters[key] = "";
+    const input = $(`[data-advanced-filter="${key}"]`);
+    if (input) input.value = "";
+  }
+  $$('[data-framing]').forEach((input) => { input.checked = refine.framing.has(input.value); });
+  $("#refine-bg").checked = refine.bg;
+  renderGallery();
+}
+$("#refine-active").addEventListener("click", removeFilterChip);
+$("#refine-advanced-active").addEventListener("click", removeFilterChip);
 
 // Clicking a detail anywhere on an artwork takes the visitor to all matching works.
 document.addEventListener("click", (e) => {
@@ -1030,16 +1108,30 @@ function openLightbox(list, i, pic = 0) {
   const serviceName = DATA.services.find((s) => s.id === p.service_id)?.name;
   $("#lb-title").textContent = title;
   $("#lb-title").dataset.filterValue = title;
+  const detailRow = (label, kind, value, text) => {
+    const answer = filterButton(kind, value, text, "lb-detail-value");
+    return answer ? `<div class="lb-detail"><dt>${esc(label)}</dt><dd>${answer}</dd></div>` : "";
+  };
+  const commissionedBy = p.client_type === "named" && p.client_name ? p.client_name : "Rather not say";
+  const source = DATA.site.artwork_sources?.[a.id] || "vgen";
+  const tone = (p.tone || a.tone) === "light" ? "light" : "dull";
+  const desc = (p.own ? p.description : p.description || a.description) || "";
   const meta = [
-    filterButton("year", p.year || a.year, p.year || a.year),
-    filterButton("cat", p.cat, CAT_LABEL[p.cat]),
-    filterButton("subcategory_id", p.subcategory_id, subName(p.subcategory_id)),
-    filterButton("framing", p.framing, FRAMING_LABEL[p.framing]),
-    filterButton("has_background", String(!!p.has_background), p.has_background ? "With background" : "No background"),
-    filterButton("tone", (p.tone || a.tone) === "light" ? "light" : "dull", (p.tone || a.tone) === "light" ? "Light colored" : "Dark colored"),
-    filterButton("service_id", p.service_id, serviceName),
+    detailRow("Type", "cat", p.cat, p.cat === "commission" ? "Commissioned artwork" : "Artwork"),
+    detailRow("Category", "cat", p.cat, CAT_LABEL[p.cat]),
+    p.cat === "commission" ? detailRow("Commissioned artwork by", "client", `${p.client_type || ""}|${p.client_name || ""}`, commissionedBy) : "",
+    detailRow("Year", "year", p.year || a.year, p.year || a.year),
+    detailRow("Framing", "framing", p.framing, FRAMING_LABEL[p.framing]),
+    detailRow("Folder", "subcategory_id", p.subcategory_id, subName(p.subcategory_id)),
+    detailRow("Background", "has_background", String(!!p.has_background), p.has_background ? "With background" : "No background"),
+    detailRow("Color tone", "tone", tone, tone === "light" ? "Light colored" : "Dull colored"),
+    detailRow("Service", "service_id", p.service_id, serviceName),
+    p.cat === "commission" ? detailRow("Commission source", "source", source, source === "other" ? "Outside VGen" : "VGen") : "",
   ].filter(Boolean);
   $("#lb-meta").innerHTML = meta.join("");
+  $("#lb-desc").textContent = desc;
+  $("#lb-desc").dataset.filterValue = desc;
+  $("#lb-description-card").hidden = !desc;
   const cta = ctaLink(a, pics[lbPic]);
   $("#lb-cta").hidden = !cta;
   if (cta) { $("#lb-cta").setAttribute("href", cta.href); $("#lb-cta").title = cta.name; }
@@ -1050,14 +1142,6 @@ function openLightbox(list, i, pic = 0) {
   $("#lb-goto").onclick = () => (goArt ? openLightbox([goArt], 0) : openLightbox(goProofs, 0));
   $("#lb-actions").hidden = $("#lb-cta").hidden && $("#lb-goto").hidden;
   $("#lb-meta").hidden = !meta.length;
-  const client = clientLine(p);
-  $("#lb-client").textContent = client;
-  $("#lb-client").dataset.filterValue = `${p.client_type || ""}|${p.client_name || ""}`;
-  $("#lb-client").hidden = !client;
-  const desc = (p.own ? p.description : p.description || a.description) || ""; // its own words if it has its own details, else the post's
-  $("#lb-desc").textContent = desc;
-  $("#lb-desc").dataset.filterValue = desc;
-  $("#lb-desc").hidden = !desc;
   $$("#lb-strip button").forEach((b, j) => b.classList.toggle("is-active", j === lbIndex));
   $(`#lb-strip button[data-j="${lbIndex}"]`)?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
   $$("[data-art]", lb).forEach((b) => (b.hidden = list.length < 2));
