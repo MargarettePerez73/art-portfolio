@@ -171,6 +171,8 @@
             <label>Currency<input type="text" id="s-currency" maxlength="4" placeholder="$" /></label>
             <label>Price<input type="number" id="s-price" min="0" step="0.01" /></label>
           </div>
+          <label>Peso price <small class="muted">(GCash / MariBank; optional)</small><input type="number" id="s-local" min="0" step="1" /></label>
+          <p class="muted small s-local-hint" id="s-local-hint"></p>
           <label>What's included <small class="muted">(one per line)</small><textarea id="s-includes" rows="5"></textarea></label>
           <label>Notes for clients<textarea id="s-notes" rows="3"></textarea></label>
           <label class="check toggle"><input type="checkbox" id="s-norev" />
@@ -708,6 +710,8 @@
         ? `<span class="ed-btn ed-wide" role="button" tabindex="0" data-act="tone" title="Change the list style">${(TONES.find(([t]) => t === (obj.tone || "")) || TONES[0])[1]}</span>`
         : box.dataset.extra === "pay"
           ? `<span class="ed-btn ${obj.pay ? "is-on" : ""}" role="button" tabindex="0" data-act="pay" title="${obj.pay ? "Payment step (locked until paid). Click to make it a normal step" : "Click to make this a payment step"}">${obj.pay ? "🔒" : "🔓"}</span>`
+          : box.dataset.extra === "peso"
+            ? `<span class="ed-btn ed-wide ${isPesoGroup(obj) ? "is-on" : ""}" role="button" tabindex="0" data-act="peso" title="${isPesoGroup(obj) ? "These methods pay the peso (₱) price. Click to make them pay the dollar price" : "These methods pay the dollar price. Click to make them pay the peso (₱) price"}">${isPesoGroup(obj) ? "₱ peso price" : "$ dollar price"}</span>`
           : box.dataset.extra === "artlink"
             ? `<span class="ed-btn ${obj.artwork_id ? "is-on" : ""}" role="button" tabindex="0" data-act="proof-link" title="${obj.artwork_id ? "Linked to an artwork. Click to change or unlink" : "Link to its artwork, so visitors can go from one to the other (and it shows on the queue)"}">🔗</span>`
           : box.dataset.extra === "kind"
@@ -849,6 +853,7 @@
         return redraw();
       }
       case "pay": { const o = listAt(path)[item.dataset.i]; o.pay = !o.pay; return redraw(); }
+      case "peso": { const o = listAt(path)[item.dataset.i]; o.peso = !isPesoGroup(o); return redraw(); }
       case "kind": { const o = listAt(path)[item.dataset.i], order = ["regular", "skeb", "none"]; o.kind = order[(order.indexOf(flowKind(o)) + 1) % 3]; return redraw(); }
       case "prop": return editProp(b._for);
       case "art-edit": return openArt(artOf(b));
@@ -975,8 +980,13 @@
   async function editProp(el) {
     const path = el.dataset.prop, key = path.split(".").pop();
     const [o] = target(path);
-    const out = await itemWindow(el.dataset.propLabel, [{ key, label: `${el.dataset.propLabel} (leave empty to hide this button)`, type: el.dataset.propType }], { [key]: o[key] || "" });
+    const out = await itemWindow(el.dataset.propLabel, [{ key, label: `${el.dataset.propLabel} (${el.dataset.propHint || "leave empty to hide this button"})`, type: el.dataset.propType }], { [key]: o[key] ?? "" });
     if (!out) return;
+    if (el.dataset.propType === "number") {
+      const v = String(out[key] ?? "").trim().replace(",", ".");
+      if (v !== "" && !(Number(v) > 0)) return say("Please enter a number above 0, or leave it empty.", true);
+      out[key] = v === "" ? null : Number(v);
+    }
     o[key] = out[key];
     redraw();
   }
@@ -1364,6 +1374,8 @@
     $("#s-prefix").value = editingSvc.price_prefix ?? "";
     $("#s-currency").value = editingSvc.currency || "$";
     $("#s-price").value = editingSvc.price ?? "";
+    $("#s-local").value = E.site.payment.local_prices?.[editingSvc.id] ?? "";
+    syncLocalHint();
     $("#s-includes").value = (editingSvc.includes || []).join("\n");
     $("#s-notes").value = editingSvc.notes || "";
     $("#s-norev").checked = !!editingSvc.no_revisions;
@@ -1452,6 +1464,8 @@
     const problem = (sel, msg) => { err.textContent = msg; err.hidden = false; $(sel).focus(); };
     if (!$("#s-name").value.trim()) return problem("#s-name", "Please give the service a name.");
     if (priceRaw !== "" && !(Number(priceRaw) >= 0)) return problem("#s-price", "The price can't be negative.");
+    const localRaw = $("#s-local").value;
+    if (localRaw !== "" && !(Number(localRaw) >= 0)) return problem("#s-local", "The peso price can't be negative.");
     if (priceRaw === "" && !await ask({ title: "No price?", text: "Clients won't see any price for this service.", danger: false, yes: "Keep it without a price", no: "Add a price" })) return $("#s-price").focus();
     if (!svcIsNew && editingSvc.status !== "closed" && $("#s-status").value === "closed" && !await ask({ title: `Close “${editingSvc.name}”?`, yes: "Close service", danger: false,
       text: "Clients won't be able to send inquiries for it until you reopen it." })) return;
@@ -1466,6 +1480,8 @@
       notes: $("#s-notes").value.trim(),
       no_revisions: $("#s-norev").checked,
     });
+    const own = (E.site.payment.local_prices ??= {});
+    if (localRaw === "") delete own[editingSvc.id]; else own[editingSvc.id] = Number(localRaw);
     if (svcIsNew) E.services.push(editingSvc);
     const id = editingSvc.id;
     closeService();
@@ -1473,11 +1489,23 @@
     if (svcIsNew) location.hash = `#service/${id}`;
     say("Done. Visitors see it after you press Save page.");
   });
+  /** Under the peso price: what it will be if you leave it empty. */
+  function syncLocalHint() {
+    const rate = Number(E.site.payment.local_rate), price = $("#s-price").value, cur = $("#s-currency").value.trim() || "$";
+    const auto = rate > 0 && price !== "" && cur === "$" ? Math.round((Number(price) * rate) / 10) * 10 : null;
+    $("#s-local").placeholder = auto != null ? `auto: ₱${auto.toLocaleString()}` : "";
+    $("#s-local-hint").textContent = auto != null ? `Leave it empty to use your peso rate (₱${rate} per $1): ₱${auto.toLocaleString()}. Type a number to set this service's own peso price.`
+      : rate > 0 ? "Only dollar ($) prices convert by themselves. Type a peso price to show one."
+      : "Clients paying with GCash or MariBank see this price. Or set one peso rate for every service on the Payment page.";
+  }
+  ["#s-price", "#s-currency"].forEach((sel) => $(sel).addEventListener("input", syncLocalHint));
+
   async function deleteService(svc) {
     if (!svc) return false;
     const ex = photosOf(svc.id);
     if (!await ask({ title: `Delete the service “${svc.name}”?`, yes: "Delete service", forever: true, imgs: ex.map((p) => src(p.image_path)),
       text: `Its page, price and details are removed from your site when you press Save page.${ex.length ? ` Its ${plural(ex.length, "example photo")} ${ex.length === 1 ? "stays" : "stay"} in your gallery.` : ""} To only pause it, set its status to Closed instead.` })) return false;
+    delete E.site.payment.local_prices?.[svc.id]; // its own peso price goes too
     E.arts.forEach((a) => {
       if (a.service_id === svc.id) a.service_id = null;
       if (a.cta_service === svc.id) a.cta_service = "auto";

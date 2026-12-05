@@ -1641,3 +1641,18 @@ html[data-theme="light"] .q-dates small.is-deadline, html[data-theme="light"] .q
 .vgen-go-wrap { display: flex; justify-content: center; }
 .vgen-go-wrap:has(> [hidden]) { display: none; }
 @media (max-width: 560px) { .vgen-go-wrap .btn { width: 100%; } }
+
+/* v30: peso prices (GCash / MariBank) next to the dollar price */
+.price-local { display: block; margin-top: .3rem; font: 600 .82rem/1.3 var(--body); color: var(--bone-dim); }
+.price-local b { font-weight: 800; color: var(--gold); }
+.service .price-local { margin: -.1rem 0 .5rem; }
+.svc-info .price-local { margin: -.4rem 0 .9rem; font-size: .95rem; }
+.svc-info .price-local b { font-size: 1.15rem; }
+.pay-price { display: grid; gap: .25rem; margin: 0; padding: .75rem .95rem; border-radius: 12px; border: 1px solid rgba(200, 162, 74, .4); background: rgba(200, 162, 74, .07); color: var(--bone); }
+.pay-price b { color: var(--gold); font-size: 1.1rem; }
+.pay-price small { color: var(--bone-dim); font-size: .82rem; }
+.rate-tag { display: inline-block; margin-left: .55rem; padding: .2rem .5rem; border-radius: 999px; vertical-align: middle; border: 1px solid var(--line);
+  font: 700 .62rem/1 var(--body); letter-spacing: .08em; text-transform: uppercase; color: var(--bone-dim); }
+.rate-tag.is-peso { border-color: rgba(200, 162, 74, .55); color: var(--gold); }
+.peso-note { margin: 1rem 0 0; padding: .75rem .95rem; border-radius: 12px; border-left: 3px solid var(--gold); background: rgba(200, 162, 74, .06); color: var(--bone); font-size: .92rem; }
+html[data-theme="light"] .price-local b, html[data-theme="light"] .pay-price b, html[data-theme="light"] .rate-tag.is-peso { color: #8a6a22; }

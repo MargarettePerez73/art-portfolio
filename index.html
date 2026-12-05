@@ -196,7 +196,9 @@
       </section>
       <article class="panel gloss methods-panel">
         <h2 class="panel-title" data-t="pay.methods">Methods</h2>
-        <div class="method-groups" id="pay-methods" data-items="payment.method_groups" data-fields="label:Who, e.g. Local clients|methods:Methods, separated by commas, e.g. MariBank, GCash"></div>
+        <div class="method-groups" id="pay-methods" data-items="payment.method_groups" data-extra="peso" data-fields="label:Group name, e.g. Peso price|methods:Methods, separated by commas, e.g. MariBank, GCash"></div>
+        <p class="peso-note" id="peso-note" hidden></p>
+        <p class="muted small peso-rate" id="peso-rate" data-prop="payment.local_rate" data-prop-label="Peso rate" data-prop-type="number" data-prop-hint="₱ for every $1. For example 50 makes $10 = ₱500. Leave empty to turn peso prices off" hidden></p>
         <p class="muted" data-bind="payment.note" data-ph="Extra note (optional)"></p>
       </article>
       <article class="panel gloss support-card" id="support-card" hidden>

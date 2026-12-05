@@ -78,6 +78,33 @@ function preparePics() {
 }
 const priceText = (s) => s.price == null || s.price === "" ? "" :
   `${s.price_prefix ? `<small>${esc(s.price_prefix)}</small>` : ""}${esc(s.currency || "$")}${Number(s.price).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+
+/* ---------- peso prices: set by the payment method, not by who is paying ----------
+   GCash / MariBank pay the peso price; PayPal and the rest pay the dollar price, whoever is paying. */
+const PESO = "₱";
+const PESO_GUESS = /gcash|maribank|maya|gotyme|bdo|bpi|unionbank|instapay/i; // until you switch a group on or off yourself
+const isPesoGroup = (g) => (g.peso !== undefined ? !!g.peso : PESO_GUESS.test(g.methods || ""));
+const splitMethods = (m) => String(m || "").split(",").map((x) => x.trim()).filter(Boolean);
+const pesoMethods = () => (DATA.site.payment.method_groups || []).filter(isPesoGroup).flatMap((g) => splitMethods(g.methods));
+const otherMethods = () => (DATA.site.payment.method_groups || []).filter((g) => !isPesoGroup(g)).flatMap((g) => splitMethods(g.methods));
+const money = (cur, n) => `${cur}${Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+/** "GCash or MariBank" */
+const orList = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} or ${list[list.length - 1]}`);
+/** A service's peso price: its own, if you set one; else its dollar price × your peso rate, rounded to ₱10. */
+function localPrice(s) {
+  if (s.price == null || s.price === "") return null;
+  const own = DATA.site.payment.local_prices?.[s.id];
+  if (own !== undefined && own !== null && own !== "") return Number(own);
+  const rate = Number(DATA.site.payment.local_rate);
+  if (!(rate > 0) || (s.currency || "$") !== "$") return null;
+  return Math.round((s.price * rate) / 10) * 10;
+}
+/** The small "₱500 with GCash or MariBank" line under a price. */
+function localText(s) {
+  const lp = localPrice(s), methods = pesoMethods();
+  if (lp == null || !methods.length) return "";
+  return `<span class="price-local">${s.price_prefix ? `${esc(s.price_prefix)} ` : ""}<b>${money(PESO, lp)}</b> with ${esc(orList(methods))}</span>`;
+}
 const clientLine = (a) => a.cat !== "commission" ? "" :
   a.client_type === "named" && a.client_name ? `Commissioned by ${a.client_name}` :
   a.client_type === "anonymous" ? "Commissioned by Anonymous" : "";
@@ -254,12 +281,20 @@ function renderSite() {
   $$("[data-process]").forEach((el) => (el.innerHTML = processHtml(site)));
   $$("[data-process-wrap]").forEach((el) => (el.hidden = !el.querySelector(".flow")));
   const groups = methodGroups(site);
+  const pesoOn = DATA.services.some((s) => localPrice(s) != null) && pesoMethods().length > 0; // peso prices are in use
   $("#pay-methods").innerHTML = groups.map((g) => `
     <div class="method-group" data-i="${g.i}">
-      ${g.label ? `<h3>${esc(g.label)}</h3>` : ""}
+      ${g.label || pesoOn ? `<h3>${esc(g.label)}${pesoOn ? `<span class="rate-tag ${g.peso ? "is-peso" : ""}">${g.peso ? "₱ peso price" : "$ dollar price"}</span>` : ""}</h3>` : ""}
       <div class="methods-chips">${g.methods.map((m) => `<span class="chip gloss">${iconFile(m) ? `<img src="icons/${iconFile(m)}" alt="" />` : ""}${esc(m)}</span>`).join("")}</div>
     </div>`).join("");
   $("#quick-methods").textContent = groups.flatMap((g) => g.methods).join(" · ");
+  const others = otherMethods();
+  $("#peso-note").hidden = !pesoOn;
+  $("#peso-note").textContent = pesoOn ? `Peso (₱) prices are only for ${orList(pesoMethods())} payments.${others.length ? ` ${orList(others)} use${others.length === 1 ? "s" : ""} the dollar price, whoever is paying, because of transfer fees.` : ""} VGen commissions are paid on VGen.` : "";
+  const rate = Number(site.payment.local_rate);
+  $("#peso-rate").hidden = !EDITING;
+  $("#peso-rate").textContent = rate > 0 ? `Peso rate: ₱${rate} for every $1 (so $10 = ₱${Math.round(10 * rate / 10) * 10}). Dollar prices convert by themselves, rounded to ₱10; a service can have its own peso price.`
+    : "Peso prices are off. Set a peso rate to show them.";
 
   // support me: Ko-fi link + QR pop-ups
   const supportUrl = site.payment.support_url;
@@ -288,7 +323,7 @@ function renderSite() {
 /** Payment methods grouped by client type: [{ label, methods: [..], i }] */
 function methodGroups(site) {
   return (site.payment.method_groups || [])
-    .map((g, i) => ({ i, label: g.label || "", methods: String(g.methods || "").split(",").map((m) => m.trim()).filter(Boolean) }))
+    .map((g, i) => ({ i, label: g.label || "", methods: splitMethods(g.methods), peso: isPesoGroup(g) }))
     .filter((g) => g.methods.length || EDITING);
 }
 
@@ -382,8 +417,8 @@ const previewCards = (list) => `<div class="svc-previews">${list.map((s, i) => `
       ${s.photos.length > 4 ? `<b>+${s.photos.length - 4}</b>` : ""}</span>` : ""}
     <span class="sp-info">
       <b class="sp-name">${esc(s.name)}</b>
-      ${s.no_revisions ? `<span class="sp-flag">No sketch approval · no revisions</span>` : ""}
       <span class="sp-row"><span class="price">${priceText(s)}</span><span class="sp-go">${{ closed: "View", waitlist: "Join waitlist" }[s.status] || "Commission"} →</span></span>
+      ${localText(s)}
     </span>
   </a>`).join("")}</div>`;
 
@@ -396,7 +431,7 @@ function renderServices() {
         <div class="service-top"><span class="group">${esc(s.group_label)}</span>${badge(s)}</div>
         <h3>${esc(s.name)}</h3>
         <div class="price">${priceText(s)}</div>
-        ${s.no_revisions ? `<span class="flag">No sketch approval · no revisions</span>` : ""}
+        ${localText(s)}
         <span class="btn btn-primary gloss">${s.status === "closed" ? "View" : "View & commission"}</span>
       </div>
     </a>`).join("") || (EDITING ? "" : `<p class="muted">No services listed right now.</p>`);
@@ -440,6 +475,7 @@ function renderServiceDetail(id) {
       <div class="service-top"><span class="group">${esc(s.group_label)}</span>${badge(s)}</div>
       <h1 class="display sm" data-edit="svc:${s.id}.name" data-ph="Service name">${esc(s.name)}</h1>
       <div class="price lg">${priceText(s)}</div>
+      ${localText(s)}
       ${s.no_revisions ? `<p class="flag big">⚡ No sketch approval, no updates and no revisions for this service.</p>` : ""}
       <ul class="svc-includes" data-list="svc:${s.id}.includes">${listHtml(s.includes)}</ul>
       ${s.notes || EDITING ? `<p class="note" data-edit="svc:${s.id}.notes" data-ph="Notes for clients (optional)">${esc(s.notes)}</p>` : ""}
@@ -447,7 +483,6 @@ function renderServiceDetail(id) {
         <button class="btn btn-primary gloss" type="button" id="commission-now" ${closed ? "disabled" : ""}>${closed ? "Closed for now" : s.status === "waitlist" ? "Join waitlist" : "Commission now"}</button>
         ${vgen ? `<a class="btn btn-ghost gloss" href="${esc(vgen.url)}" target="_blank" rel="noopener">Request on VGen ↗</a>` : ""}
       </div>
-      ${queueLine()}
       <p class="muted small">Please read the <a href="#rules">rules</a> and <a href="#payment">payment</a> pages first.</p>
     </div>
     </div>
@@ -462,7 +497,7 @@ function renderServiceDetail(id) {
       <input type="hidden" name="_url" id="inq-url" />
       <input type="hidden" name="_next" id="inq-next" />
       <input type="text" name="_honey" style="display:none" tabindex="-1" autocomplete="off" />
-      <input type="hidden" name="Service" value="${esc(s.name)} (${esc(s.currency)}${s.price ?? "?"}${s.price_prefix ? "+" : ""})" />
+      <input type="hidden" name="Service" id="inq-service" value="${esc(s.name)} (${esc(s.currency)}${s.price ?? "?"}${s.price_prefix ? "+" : ""})" />
       <div class="row">
         <label>Your name<input type="text" name="name" required autocomplete="name" /></label>
         <label>Your email<input type="email" name="email" required autocomplete="email" /></label>
@@ -473,6 +508,7 @@ function renderServiceDetail(id) {
           <select name="Payment method">${groups.map((g) => `<optgroup label="${esc(g.label)}">${g.methods.map((m) => `<option>${esc(m)}</option>`).join("")}</optgroup>`).join("")}</select>
         </label>
       </div>
+      <p class="pay-price" id="pay-price" aria-live="polite" hidden></p>
       <label>Tell me about your commission
         <textarea name="Details" rows="5" required placeholder="Character, pose, expression, mood, background, deadline…"></textarea>
       </label>
@@ -511,8 +547,27 @@ function renderServiceDetail(id) {
     setTimeout(() => form.querySelector("input[name=name]").focus({ preventScroll: true }), 400);
   });
   setupInquiry(s);
+  setupPesoPrice(s);
   rendered();
   return true;
+}
+
+/** The inquiry form's price follows the payment method: the peso price for GCash / MariBank, the dollar price for the rest.
+ *  The email you get says the same price. */
+function setupPesoPrice(s) {
+  const form = $("#inq-form"), sel = $('select[name="Payment method"]', form), out = $("#pay-price"), field = $("#inq-service");
+  if (!sel || s.price == null || s.price === "") return;
+  const lp = localPrice(s), peso = pesoMethods(), pre = s.price_prefix ? `${s.price_prefix} ` : "";
+  const sync = () => {
+    const isPeso = lp != null && peso.includes(sel.value);
+    const amount = isPeso ? money(PESO, lp) : money(s.currency || "$", s.price);
+    out.hidden = false;
+    out.innerHTML = `Your price: <b>${esc(pre)}${amount}</b>` + (isPeso ? `<small>Peso price for ${esc(orList(peso))}.</small>`
+      : lp != null ? `<small>${esc(sel.value)} uses the dollar price because of transfer fees. Paying from the Philippines? Choose ${esc(orList(peso))} for ${esc(pre)}${money(PESO, lp)}.</small>` : "");
+    field.value = `${s.name} (${amount}${s.price_prefix ? "+" : ""}${isPeso ? `, peso price with ${sel.value}` : ""})`;
+  };
+  sel.addEventListener("change", sync);
+  sync();
 }
 
 /* ---------------- inquiry form (FormSubmit → Gmail) ---------------- */
@@ -1089,16 +1144,6 @@ function queueParts(vgen = false) {
     line, wip: q.filter((x) => x.status === "wip").sort(by("created_at")),
     done: q.filter((x) => x.status === "completed").sort((a, b) => String(b.completed_at || b.created_at).localeCompare(String(a.completed_at || a.created_at))),
   };
-}
-/** "3 commissions in the queue" for a service page. */
-function queueLine() {
-  if (!DATA.queue) return "";
-  const { line, wip } = queueParts(), n = line.length + wip.length;
-  const v = queueParts(true), nv = v.line.length + v.wip.length; // VGen ones count too: you're busy with them
-  const vgen = nv ? ` · ${nv} on VGen` : "";
-  return `<p class="muted small q-line">${n ? `${n} commission${n === 1 ? "" : "s"} in the queue${vgen} · <a href="#queue">see the queue</a>`
-    : nv ? `Nobody's waiting outside VGen, but I'm handling ${nv} commission${nv === 1 ? "" : "s"} on VGen · <a href="#queue">see the queue</a>`
-    : `Nobody's in the queue right now, <a href="#queue">you'd be first</a>!`}</p>`;
 }
 const artById = (id) => (id ? DATA.artworks.find((a) => a.id === id) : null);
 const qArt = (x) => artById(x.artwork_id);
