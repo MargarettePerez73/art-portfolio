@@ -139,10 +139,7 @@
             <p class="muted small" id="client-hint"></p>
           </div>
           <label><span id="f-desc-label">Description</span><textarea id="f-desc" rows="5" maxlength="2000" placeholder="Story, character, tools…"></textarea></label>
-          <div class="row">
-            <label>Service example for<select id="f-service"></select></label>
-            <label class="check toggle"><input type="checkbox" id="f-gallery" /><span>Show on the Artwork page</span></label>
-          </div>
+          <label>Service example for<select id="f-service"></select></label>
           <label>“Commission something like this” button goes to<select id="f-cta"></select></label>
         </div>
       </div>
@@ -1153,7 +1150,7 @@
       walk(f.id, depth + 1);
     });
     walk(null, 0);
-    $("#f-sub").innerHTML = `<option value="">${opts.length ? `— No folder (loose in ${TAB_LABEL[category]}) —` : "— No folders yet (＋ New folder on the Artwork page) —"}</option>` +
+    $("#f-sub").innerHTML = `<option value="">${opts.length ? `None Selected` : "No folders yet"}</option>` +
       opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("");
     $("#f-sub").value = opts.some(([v]) => v === selected) ? selected : "";
   }
@@ -1200,12 +1197,12 @@
   });
   /** What the main fields are editing right now: the selected picture's own details, or the whole post's. */
   const editTarget = () => { const p = selPic(); return pics.length > 1 && p && !p.o.same ? p.o : postV; };
-  const isDetailField = (el) => el.matches?.("#f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-gallery, #f-cta");
+  const isDetailField = (el) => el.matches?.("#f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta");
   function readFields() {
     Object.assign(editTarget(), {
       title: $("#f-title").value, year: $("#f-year").value, cat: $("#f-cat").value, sub: $("#f-sub").value, framing: $("#f-framing").value,
       tone: $("#f-tone").value, bg: $("#f-bg").checked, ct: $("#f-client-type").value, cn: $("#f-client-name").value,
-      svc: $("#f-service").value, show: $("#f-gallery").checked, cta: $("#f-cta").value,
+      svc: $("#f-service").value, cta: $("#f-cta").value,
     });
     postV.via = $("#f-via").value;
   }
@@ -1218,7 +1215,7 @@
     $("#f-client-type").value = v.ct || "named"; $("#f-client-name").value = v.cn || "";
     syncClientBox();
     syncProofButton();
-    $("#f-service").value = v.svc || ""; $("#f-gallery").checked = v.show !== false;
+    $("#f-service").value = v.svc || "";
     fillCtaOptions(v.cta || "auto");
     $("#f-desc-label").textContent = own ? `Description of picture ${i + 1}` : "Description";
     $("#f-desc").placeholder = own ? "What's in this picture? (optional)" : "Story, character, tools…";
@@ -1229,7 +1226,7 @@
     $("#pic-same").checked = p.o.same;
     $("#pic-same-label").textContent = `Picture ${i + 1} uses the post's details`;
     $("#pic-target-note").textContent = p.o.same
-      ? `These fields (description, service, gallery and button too) are the whole post's. Untick to give picture ${i + 1} its own.`
+      ? `These fields (description, service and button too) are the whole post's. Untick to give picture ${i + 1} its own.`
       : `These fields are now picture ${i + 1}'s own. Tick the box to make it follow the post again.`;
   }
   $("#f-desc").addEventListener("input", (e) => { const p = selPic(); if (pics.length > 1 && !p.o.same) p.description = e.target.value; else postDesc = e.target.value; });
@@ -1354,7 +1351,7 @@
   });
 
   const formState = (form, skip) => JSON.stringify($$("input:not([type=file]), select, textarea", form).filter((el) => !skip || !el.closest(skip)).map((el) => (el.type === "checkbox" ? el.checked : el.value)));
-  const artState = () => formState($("#art-form"), "#art-pic-panel, #pic-target, #f-desc, #f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-gallery, #f-cta") + JSON.stringify([postV, postDesc, pics.map((p) => [p.path, p.description, p.o]), proofDraft]);
+  const artState = () => formState($("#art-form"), "#art-pic-panel, #pic-target, #f-desc, #f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta") + JSON.stringify([postV, postDesc, pics.map((p) => [p.path, p.description, p.o]), proofDraft]);
   const askDiscard = () => ask({ title: "Close without keeping these changes?", text: "What you changed in this window will be lost.", yes: "Discard", no: "Keep editing" });
   function closeArt() {
     artModal.close();
@@ -1378,8 +1375,6 @@
     const noName = isCommission && P.ct === "named" && !P.cn.trim();
     if (noName && !await ask({ title: "Keep it without a client name?", danger: false, yes: "Yes, keep it", no: "Add a name",
       text: "“Client name” is selected but empty, so no client will be shown. You can also choose Anonymous or Rather not say." })) { toPost(); return $("#f-client-name").focus(); }
-    if (editingArt.show_in_gallery !== false && !P.show && !await ask({ title: "Hide from the Artwork page?", yes: "Hide it", no: "Keep it visible", danger: false,
-      text: "Visitors won't find it in the gallery or on Home. Nothing is deleted, and it can still show as a service example.", imgs: [src(pics[0].path)] })) return;
     const badYear = pics.findIndex((p) => !p.o.same && p.o.year !== "" && !(Number(p.o.year) >= 1900 && Number(p.o.year) <= THIS_YEAR + 1));
     if (badYear >= 0) { selKey = pics[badYear].key; renderPics(); return problem("#f-year", `Picture ${badYear + 1}: the year should be between 1900 and ${THIS_YEAR + 1}.`); }
     const row = editingArt;

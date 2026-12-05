@@ -839,6 +839,7 @@ function renderGallery() {
   const picks = Rette.pickFeatured(galleryArts(), DATA.site.featured, firstTone());
   $$("#hero-stack img").forEach((img, j) => { if (picks[j]) img.src = picks[j].url; });
   renderCommissionWorks();
+  renderHomeRecent();
   rendered();
 }
 
@@ -855,7 +856,17 @@ function renderCommissionWorks() {
 }
 
 /* category tabs and folders (kept in the address: #artwork/oc/<folder>, so links and Back work) */
-$$("[data-filter]").forEach((btn) => btn.addEventListener("click", () => {
+function renderHomeRecent() {
+  const entries = entriesFor(galleryArts(), "all", false).sort((a, b) =>
+    String(b.a.created_at || "").localeCompare(String(a.a.created_at || "")) || (Number(b.a.year) || 0) - (Number(a.a.year) || 0));
+  const recent = toneFirst(entries).slice(0, 4);
+  const wrap = $("#home-recent-wrap");
+  wrap.hidden = !recent.length;
+  $("#home-recent-grid").innerHTML = recent.map((x, i) => artFigure(x, i, (p) => CAT_LABEL[p.cat])).join("");
+  wireGallery($("#home-recent-grid"), listOf(recent));
+}
+
+$$('[data-filter]').forEach((btn) => btn.addEventListener("click", () => {
   galleryFilter = btn.dataset.filter;
   galleryFolder = null;
   setHash(galleryFilter === "all" ? "artwork" : `artwork/${galleryFilter}`);
