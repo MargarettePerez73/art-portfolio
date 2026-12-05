@@ -146,6 +146,52 @@ function toast(msg, html = false) {
   clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.hidden = true), html ? 12000 : 6000);
 }
 
+/* ---------------- page loading: the fish blubs while data or visible images catch up ---------------- */
+let pageLoads = 0, pageLoaderShownAt = 0, pageLoaderHideTimer = 0;
+function beginPageLoading(message) {
+  const loader = $("#page-loader");
+  if (!loader) return () => {};
+  clearTimeout(pageLoaderHideTimer);
+  if (pageLoads++ === 0) {
+    pageLoaderShownAt = performance.now();
+    loader.hidden = false;
+    document.body.setAttribute("aria-busy", "true");
+  }
+  $("#page-loader-text").textContent = message;
+  let finished = false;
+  return () => {
+    if (finished) return;
+    finished = true;
+    pageLoads = Math.max(0, pageLoads - 1);
+    if (pageLoads) return;
+    const keepVisibleFor = Math.max(0, 220 - (performance.now() - pageLoaderShownAt));
+    pageLoaderHideTimer = setTimeout(() => {
+      if (pageLoads) return;
+      loader.hidden = true;
+      document.body.removeAttribute("aria-busy");
+    }, keepVisibleFor);
+  };
+}
+function pageLoadingMessage() {
+  const { route } = currentRoute();
+  const label = { home: "Home", commission: "Commissions", service: "this service", artwork: "the artwork", rules: "the rules", payment: "payment info", contact: "contact info", queue: "the queue", proofs: "client proofs" }[route] || "the page";
+  return `The fish is swimming to ${label}…`;
+}
+function waitForVisibleImages(page) {
+  if (!page) return Promise.resolve();
+  const images = [...page.querySelectorAll("img")].filter((img) => {
+    const box = img.getBoundingClientRect();
+    return box.width && box.height && box.bottom > 0 && box.top < innerHeight;
+  }).slice(0, 6).filter((img) => !img.complete);
+  if (!images.length) return Promise.resolve();
+  const ready = images.map((img) => new Promise((resolve) => {
+    img.addEventListener("load", resolve, { once: true });
+    img.addEventListener("error", resolve, { once: true });
+    img.loading = "eager";
+  }));
+  return Promise.race([Promise.all(ready), new Promise((resolve) => setTimeout(resolve, 1400))]);
+}
+
 /* ---------------- routing ---------------- */
 const ROUTES = ["home", "commission", "service", "proofs", "queue", "artwork", "rules", "payment", "contact"];
 function currentRoute() {
@@ -172,7 +218,16 @@ function showRoute() {
   window.scrollTo({ top: inGallery ? Math.min(scrollY, bar) : 0 });
   rendered();
 }
-window.addEventListener("hashchange", showRoute);
+window.addEventListener("hashchange", () => {
+  const finishLoading = beginPageLoading(pageLoadingMessage());
+  requestAnimationFrame(() => setTimeout(async () => {
+    try {
+      showRoute();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await waitForVisibleImages($(`[data-page="${currentRoute().route}"]`));
+    } finally { finishLoading(); }
+  }, 0));
+});
 
 /** Redraws everything from DATA, staying where you are (used by the editor after each change). */
 function refresh() {
@@ -1160,22 +1215,31 @@ const proofsOf = (artId) => (artId ? [
 ] : []);
 function qCard(x, pos) {
   const done = x.status === "completed", art = done && qArt(x);
+  const artworkOnly = !!x.artwork_only;
   const name = x.service_name || DATA.services.find((s) => s.id === x.service_id)?.name || "Commission";
+  const hasProof = artworkOnly ? proofsOf(x.artwork_id).length > 0 : done && qProofs(x).length > 0;
   return `
     <article class="q-card is-${x.status}" data-qid="${esc(x.id)}">
       ${done ? "" : `<div class="q-top"><b class="q-code" title="Place in the queue">#${pos}</b></div>`}
-      ${art ? `<button class="q-art" type="button" data-q-art="${esc(x.id)}" aria-label="View the finished artwork"><img src="${art.url}" alt="" loading="lazy" /><span>View artwork</span></button>` : ""}
+      ${art ? `<button class="q-art" type="button" data-q-art="${esc(art.id)}" aria-label="View the finished artwork"><img src="${art.url}" alt="" loading="lazy" /><span>View artwork</span></button>` : ""}
       <span class="q-svc">${esc(name)}</span>
-      <span class="q-dates">${[["Requested", x.created_at], [done ? "Started" : "Starts", x.started_at], done ? ["Finished", x.completed_at || x.created_at] : ["Deadline", x.completed_at, "is-deadline"]]
+      <span class="q-dates">${(artworkOnly ? [] : [["Requested", x.created_at], [done ? "Started" : "Starts", x.started_at], done ? ["Finished", x.completed_at || x.created_at] : ["Deadline", x.completed_at, "is-deadline"]])
         .filter(([, d]) => d).map(([label, d, cls]) => `<small class="${cls || ""}"><span>${label}</span>${qDate(d)}</small>`).join("")}</span>
       ${x.status === "wip" ? '<span class="q-pos is-wip">Being drawn now</span>' : pos ? `<span class="q-pos">${pos === 1 ? "Next up" : `${pos - 1} ahead`}</span>` : ""}
-      ${done && qProofs(x).length ? `<button class="q-proof" type="button" data-q-proof="${esc(x.id)}">Proof of the conversation</button>` : ""}
+      ${hasProof ? artworkOnly
+        ? `<button class="q-proof" type="button" data-q-proof-art="${esc(x.artwork_id)}">Proof of the conversation</button>`
+        : `<button class="q-proof" type="button" data-q-proof="${esc(x.id)}">Proof of the conversation</button>` : ""}
     </article>`;
 }
 function renderQueue() {
   const box = $("#queue");
   const on = !!DATA.queue;
-  const { line, wip, done } = queueParts();
+  const { line, wip, done: queuedDone } = queueParts();
+  const linkedArtworkIds = new Set((DATA.queue || []).map((x) => x.artwork_id).filter(Boolean));
+  const artworkDone = DATA.artworks.filter((a) => a.cat === "commission" && DATA.site.artwork_sources?.[a.id] === "other"
+    && !a.offSite && !linkedArtworkIds.has(a.id))
+    .map((a) => ({ id: `art-${a.id}`, artwork_id: a.id, artwork_only: true, service_name: a.title, status: "completed", created_at: a.created_at || "" }));
+  const done = [...queuedDone, ...artworkDone].sort((a, b) => String(b.completed_at || b.created_at).localeCompare(String(a.completed_at || a.created_at)));
   $$("[data-queue-link]").forEach((a) => {
     a.hidden = !on;
     const n = line.length + wip.length;
@@ -1208,12 +1272,12 @@ function renderQueue() {
         ${st === "completed" && more ? `<button class="q-more" type="button" data-q-more>See more <small>(${done.length})</small></button>` : ""}
       </section>`).join("")}
     </div>`;
-  const doneArts = done.filter(qArt);
   // a finished artwork or its proof: from the board or from the popup
   const open = (e) => {
-    const art = e.target.closest("[data-q-art]"), proof = e.target.closest("[data-q-proof]");
-    if (art) { const list = doneArts.map(qArt); return openLightbox(list, doneArts.findIndex((x) => x.id === art.dataset.qArt)); }
+    const art = e.target.closest("[data-q-art]"), proof = e.target.closest("[data-q-proof]"), proofArt = e.target.closest("[data-q-proof-art]");
+    if (art) return openLightbox([artById(art.dataset.qArt)], 0);
     if (proof) return openLightbox(qProofs(DATA.queue.find((x) => x.id === proof.dataset.qProof)), 0);
+    if (proofArt) return openLightbox(proofsOf(proofArt.dataset.qProofArt), 0);
   };
   box.onclick = (e) => {
     if (e.target.closest("[data-open-vgen]")) return $("#vgen-modal").showModal();
@@ -1287,6 +1351,8 @@ $("#year").textContent = new Date().getFullYear();
 Rette.listenForSecret(loadEditor);
 
 (async () => {
+  const finishLoading = beginPageLoading("The fish is swimming over…");
+  try {
   DATA = await Rette.loadContent();
   DATA.artworks = Rette.byYear(DATA.artworks);
   preparePics();
@@ -1295,6 +1361,8 @@ Rette.listenForSecret(loadEditor);
   renderGallery();
   renderQueue();
   showRoute();
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  await waitForVisibleImages($(`[data-page="${currentRoute().route}"]`));
   setupEditShortcut();
   const params = new URLSearchParams(location.search);
   if (params.get("sent")) {
@@ -1302,4 +1370,5 @@ Rette.listenForSecret(loadEditor);
     params.delete("sent"); params.delete("q");
     history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params : "") + location.hash);
   }
+  } finally { finishLoading(); }
 })();

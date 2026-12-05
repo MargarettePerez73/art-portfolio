@@ -1312,6 +1312,30 @@ figure.proof { margin: 0; }
 .footer .sign { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent; }
 .footer .sign:focus-visible { outline: 2px solid var(--gold); outline-offset: 6px; border-radius: 10px; }
 .sign-fish { position: relative; display: grid; place-items: center; }
+.page-loader {
+  position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 1.25rem;
+  background: color-mix(in srgb, var(--ink) 78%, transparent); backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px);
+}
+.page-loader-card {
+  display: grid; justify-items: center; gap: .6rem; min-width: 210px; padding: 1.4rem 1.8rem;
+  border: 1px solid var(--line); border-radius: 20px; background: var(--slate); box-shadow: 0 18px 50px rgba(0,0,0,.32);
+}
+.loader-fish { position: relative; display: grid; place-items: center; width: 72px; height: 64px; }
+.loader-fish img { width: 56px; height: 56px; object-fit: contain; animation: loader-swim 1.25s ease-in-out infinite; }
+#page-loader-text { margin: 0; color: var(--bone); font: 700 .92rem/1.4 var(--body); text-align: center; }
+.loader-bubble {
+  position: absolute; bottom: 17px; right: 2px; width: 9px; height: 9px; border: 1px solid var(--gold-dim); border-radius: 50%;
+  opacity: 0; animation: loader-blub 1.35s ease-out infinite;
+}
+.loader-bubble.b2 { width: 6px; height: 6px; right: 13px; animation-delay: .42s; }
+.loader-bubble.b3 { width: 11px; height: 11px; right: -7px; animation-delay: .84s; }
+@keyframes loader-swim { 0%,100% { transform: translateY(1px) rotate(-3deg); } 50% { transform: translateY(-4px) rotate(3deg); } }
+@keyframes loader-blub { 0% { transform: translate(0,0) scale(.45); opacity: 0; } 25% { opacity: .9; } 100% { transform: translate(9px,-35px) scale(1.2); opacity: 0; } }
+html[data-theme="light"] .page-loader { background: rgba(243,238,230,.78); }
+@media (prefers-reduced-motion: reduce) {
+  .loader-fish img, .loader-bubble { animation: none; }
+  .loader-bubble { opacity: .45; }
+}
 .bubble {
   position: absolute; z-index: 5; pointer-events: none; border-radius: 50%;
   border: 1.5px solid rgba(220, 228, 240, .8);

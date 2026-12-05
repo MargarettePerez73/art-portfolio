@@ -125,10 +125,16 @@
           </div>
           <div class="client-box" id="client-box" hidden>
             <div class="row">
+              <label>Commission source
+                <select id="f-via"><option value="vgen">VGen</option><option value="other">Outside VGen</option></select>
+              </label>
               <label>Commissioned by
                 <select id="f-client-type"><option value="named">Client name</option><option value="anonymous">Anonymous</option><option value="private">Rather not say</option></select>
               </label>
+            </div>
+            <div class="row client-name-row">
               <label id="client-name-wrap">Client name<input type="text" id="f-client-name" maxlength="80" placeholder="e.g. @username" /></label>
+              <button class="btn btn-ghost gloss client-proof-action" type="button" id="art-proof">Add proof</button>
             </div>
             <p class="muted small" id="client-hint"></p>
           </div>
@@ -149,6 +155,16 @@
         <button class="btn btn-primary gloss" type="submit">Done</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog class="modal ed-modal queue-modal" id="art-proof-modal" aria-labelledby="art-proof-title">
+    <div class="inq-form">
+      <div class="modal-head"><h2 id="art-proof-title">Client proof</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">×</button></div>
+      <p class="muted small">Add screenshots of the conversation with this client. Hide names, emails and other private details before uploading. Proofs appear on the Client proofs page.</p>
+      <div class="q-proof-thumbs" id="art-proof-grid"></div>
+      <label class="btn btn-ghost gloss">Add proof photos<input type="file" id="art-proof-add" accept="image/png, image/jpeg, image/webp" multiple hidden /></label>
+      <div class="modal-actions"><span class="spacer"></span><button class="btn btn-ghost gloss" type="button" data-close>Done</button></div>
+    </div>
   </dialog>
 
   <dialog class="modal ed-modal svc-modal" id="svc-modal" aria-labelledby="svc-modal-title">
@@ -1085,12 +1101,49 @@
   const artModal = $("#art-modal");
   let editingArt = null, artIsNew = false;
   let pics = []; // pictures of the post being edited, cover first: { key, path, description, o }
+  let proofDraft = [];
+  const artSource = (id) => E.site.artwork_sources?.[id] || "vgen";
+  const proofItemsFor = (id) => (E.site.proofs?.items || []).filter((p) => p.artwork_id === id);
+  const queueProofsFor = (id) => (E.queue || []).filter((q) => q.status === "completed" && q.artwork_id === id).flatMap((q) => q.proofs || []);
+  function syncProofButton() {
+    const outside = $("#f-cat").value === "commission" && $("#f-via").value === "other";
+    const button = $("#art-proof");
+    button.hidden = !outside;
+    const count = proofDraft.length + queueProofsFor(editingArt.id).length;
+    button.textContent = count ? `See proof (${count})` : "Add proof";
+  }
+  function renderProofModal() {
+    const grid = $("#art-proof-grid");
+    const own = proofDraft.map((p, i) => `<figure><img src="${esc(src(p.image_path))}" alt="Client conversation proof ${i + 1}" /><button class="lb-btn" type="button" data-proof-remove="${i}" aria-label="Remove proof ${i + 1}">✕</button></figure>`).join("");
+    const fromQueue = queueProofsFor(editingArt.id).map((path) => `<figure><img src="${esc(src(path))}" alt="Proof attached to a completed queue entry" /><small class="muted">From completed queue</small></figure>`).join("");
+    grid.innerHTML = own + fromQueue || `<p class="muted small">No proof added yet.</p>`;
+  }
+  function openProofModal() {
+    renderProofModal();
+    $("#art-proof-modal").showModal();
+  }
+  function artProofRow(file) { return { image_path: stage(file), caption: "", artwork_id: editingArt.id }; }
+  $("#art-proof").addEventListener("click", openProofModal);
+  $("#art-proof-add").addEventListener("change", (e) => {
+    const files = usableImages(e.target.files, ["png", "jpeg", "webp"]);
+    e.target.value = "";
+    if (!files.length) return;
+    proofDraft.push(...files.map(artProofRow));
+    syncProofButton(); renderProofModal();
+  });
+  $("#art-proof-grid").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-proof-remove]");
+    if (!b) return;
+    proofDraft.splice(+b.dataset.proofRemove, 1);
+    syncProofButton(); renderProofModal();
+  });
   let artSnap = "";
 
   function syncClientBox() {
     $("#client-box").hidden = $("#f-cat").value !== "commission";
     const type = $("#f-client-type").value;
     $("#client-name-wrap").hidden = type !== "named";
+    $("#art-proof").hidden = $("#f-cat").value !== "commission" || $("#f-via").value !== "other";
     $("#client-hint").textContent = { named: "Shown as “Commissioned by …” on the artwork.", anonymous: "Shown as “Commissioned by Anonymous”.", private: "Nothing about the client is shown." }[type];
   }
   function fillSubOptions(category, selected = "") {
@@ -1106,6 +1159,7 @@
   }
   $("#f-cat").addEventListener("change", () => { syncClientBox(); fillSubOptions($("#f-cat").value, $("#f-sub").value); });
   $("#f-client-type").addEventListener("change", syncClientBox);
+  $("#f-via").addEventListener("change", syncClientBox);
   function fillCtaOptions(selected) {
     const example = E.services.find((s) => s.id === $("#f-service").value);
     $("#f-cta").innerHTML = `<option value="auto">Automatic: ${esc(example ? example.name : "no button (not linked to a service)")}</option>` +
@@ -1119,6 +1173,7 @@
     if (!item) return;
     editingArt = item; artIsNew = isNew;
     pics = photosIn(item).map((p) => ({ key: uid(), path: p.path, description: p.description || "", o: ownDetails(p, item) }));
+    proofDraft = proofItemsFor(item.id).map((p) => ({ ...p }));
     selKey = pics[0].key;
     $("#art-modal-title").textContent = isNew ? "New post: add details" : "Edit artwork";
     $("#art-delete").hidden = isNew;
@@ -1140,25 +1195,29 @@
   const toVals = (r) => ({
     title: r.title || "", year: String(r.year ?? THIS_YEAR), cat: r.category, sub: r.subcategory_id || "", framing: r.framing || "",
     tone: r.tone === "light" ? "light" : "dull", bg: !!r.has_background, ct: r.client_type || "named", cn: r.client_name || "",
+    via: artSource(r.id),
     svc: r.service_id || "", show: r.show_in_gallery !== false, cta: r.cta_service || "auto",
   });
   /** What the main fields are editing right now: the selected picture's own details, or the whole post's. */
   const editTarget = () => { const p = selPic(); return pics.length > 1 && p && !p.o.same ? p.o : postV; };
-  const isDetailField = (el) => el.matches?.("#f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-client-type, #f-client-name, #f-service, #f-gallery, #f-cta");
+  const isDetailField = (el) => el.matches?.("#f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-gallery, #f-cta");
   function readFields() {
     Object.assign(editTarget(), {
       title: $("#f-title").value, year: $("#f-year").value, cat: $("#f-cat").value, sub: $("#f-sub").value, framing: $("#f-framing").value,
       tone: $("#f-tone").value, bg: $("#f-bg").checked, ct: $("#f-client-type").value, cn: $("#f-client-name").value,
       svc: $("#f-service").value, show: $("#f-gallery").checked, cta: $("#f-cta").value,
     });
+    postV.via = $("#f-via").value;
   }
   function loadFields() {
     const v = editTarget(), p = selPic(), i = pics.indexOf(p), album = pics.length > 1, own = album && !p.o.same;
     $("#f-title").value = v.title; $("#f-year").value = v.year; $("#f-cat").value = v.cat;
     fillSubOptions(v.cat, v.sub);
     $("#f-framing").value = v.framing || ""; $("#f-tone").value = v.tone; $("#f-bg").checked = !!v.bg;
+    $("#f-via").value = postV.via || "vgen";
     $("#f-client-type").value = v.ct || "named"; $("#f-client-name").value = v.cn || "";
     syncClientBox();
+    syncProofButton();
     $("#f-service").value = v.svc || ""; $("#f-gallery").checked = v.show !== false;
     fillCtaOptions(v.cta || "auto");
     $("#f-desc-label").textContent = own ? `Description of picture ${i + 1}` : "Description";
@@ -1295,7 +1354,7 @@
   });
 
   const formState = (form, skip) => JSON.stringify($$("input:not([type=file]), select, textarea", form).filter((el) => !skip || !el.closest(skip)).map((el) => (el.type === "checkbox" ? el.checked : el.value)));
-  const artState = () => formState($("#art-form"), "#art-pic-panel, #pic-target, #f-desc, #f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-client-type, #f-client-name, #f-service, #f-gallery, #f-cta") + JSON.stringify([postV, postDesc, pics.map((p) => [p.path, p.description, p.o])]);
+  const artState = () => formState($("#art-form"), "#art-pic-panel, #pic-target, #f-desc, #f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-gallery, #f-cta") + JSON.stringify([postV, postDesc, pics.map((p) => [p.path, p.description, p.o]), proofDraft]);
   const askDiscard = () => ask({ title: "Close without keeping these changes?", text: "What you changed in this window will be lost.", yes: "Discard", no: "Keep editing" });
   function closeArt() {
     artModal.close();
@@ -1343,6 +1402,11 @@
       image_path: pics[0].path,
       photos: pics.length > 1 ? pics.map((p) => ({ path: p.path, description: p.o.same ? "" : p.description.trim(), ...detailsToSave(p.o) })) : [],
     });
+    E.site.artwork_sources ??= {};
+    if (isCommission) E.site.artwork_sources[row.id] = P.via === "other" ? "other" : "vgen";
+    else delete E.site.artwork_sources[row.id];
+    E.site.proofs ??= {};
+    E.site.proofs.items = [...(E.site.proofs.items || []).filter((p) => p.artwork_id !== row.id), ...proofDraft];
     artIsNew = false;
     closeArt();
     redraw();
@@ -2163,7 +2227,7 @@
   $("#ed-usage").addEventListener("click", openUsage);
 
   /* ---------------- closing the editor's windows ---------------- */
-  [artModal, svcModal, $("#how-modal"), $("#feat-modal"), $("#folder-modal"), $("#queue-modal"), $("#qart-modal"), $("#item-modal"), $("#pick-modal"), $("#usage-modal")].forEach((d) => {
+  [artModal, svcModal, $("#art-proof-modal"), $("#how-modal"), $("#feat-modal"), $("#folder-modal"), $("#queue-modal"), $("#qart-modal"), $("#item-modal"), $("#pick-modal"), $("#usage-modal")].forEach((d) => {
     const close = () => (d === artModal ? tryCloseArt() : d === svcModal ? tryCloseService() : d.close());
     $$("[data-close]", d).forEach((b) => (b.onclick = close));
     d.addEventListener("click", (e) => { if (e.target === d) close(); });

@@ -80,6 +80,7 @@
 /* client field */
 .client-box { padding: .9rem; border-radius: 12px; border: 1px dashed rgba(200,162,74,.4); background: rgba(200,162,74,.05); animation: pop .3s var(--ease); }
 .client-box p { margin: .5rem 0 0; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.client-proof-action { align-self: end; justify-self: start; margin-bottom: .1rem; }
 .check.toggle { align-self: end; padding: .75rem .9rem; border-radius: 10px; border: 1px solid var(--line); background: var(--ink); }
 .check input { accent-color: var(--red); }
 
