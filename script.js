@@ -81,6 +81,69 @@ function preparePics() {
 const priceText = (s) => s.price == null || s.price === "" ? "" :
   `${s.price_prefix ? `<small>${esc(s.price_prefix)}</small>` : ""}${esc(s.currency || "$")}${Number(s.price).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
+/* ---------- image loading indicator ---------- */
+const imageLoaders = new Map();
+const watchedImages = new WeakSet();
+const hasImageSource = (img) => !!(img.getAttribute("src")?.trim() || img.getAttribute("srcset")?.trim());
+function imageIsDecorative(img) {
+  return img.closest("[data-image-loader-icon], .brand, .ico, .chip, .btn, .theme-btn, .qr-btn, .sign") ||
+    /\/icons\//i.test(img.currentSrc || img.src || "");
+}
+function updateImageLoader(img) {
+  const loader = imageLoaders.get(img);
+  if (!loader) return;
+  if (!hasImageSource(img) || (img.complete && img.naturalWidth > 0)) {
+    loader.remove(); imageLoaders.delete(img); return;
+  }
+  if (img.complete && !img.naturalWidth) {
+    loader.remove(); imageLoaders.delete(img); return;
+  }
+  const rect = img.getBoundingClientRect();
+  loader.hidden = rect.width < 76 || rect.height < 54;
+  if (loader.hidden) return;
+  loader.style.left = `${rect.left}px`;
+  loader.style.top = `${rect.top}px`;
+  loader.style.width = `${rect.width}px`;
+  loader.style.height = `${rect.height}px`;
+  loader.style.borderRadius = getComputedStyle(img).borderRadius;
+}
+function trackImage(img, sourceChanged = false) {
+  if (!(img instanceof HTMLImageElement)) return;
+  if (imageIsDecorative(img)) return;
+  if (!watchedImages.has(img)) {
+    watchedImages.add(img);
+    img.addEventListener("load", () => updateImageLoader(img));
+    img.addEventListener("error", () => updateImageLoader(img));
+  }
+  if (sourceChanged && imageLoaders.has(img)) {
+    imageLoaders.get(img).remove(); imageLoaders.delete(img);
+  }
+  if (!hasImageSource(img) || (img.complete && img.naturalWidth)) { updateImageLoader(img); return; }
+  if (!imageLoaders.has(img)) {
+    const loader = document.createElement("span");
+    loader.className = "image-loading";
+    loader.setAttribute("aria-hidden", "true");
+    loader.innerHTML = '<img class="loader-fish only-dark" src="icons/fishbone-white.png" data-image-loader-icon alt=""><img class="loader-fish only-light" src="icons/fishbone-black.png" data-image-loader-icon alt=""><span>Loading...</span>';
+    (img.closest("dialog") || document.body).append(loader);
+    imageLoaders.set(img, loader);
+  }
+  updateImageLoader(img);
+}
+function refreshImageLoaders() { imageLoaders.forEach((_, img) => updateImageLoader(img)); }
+function initImageLoading() {
+  document.querySelectorAll("img").forEach((img) => trackImage(img));
+  const observer = new MutationObserver((records) => records.forEach((record) => {
+    if (record.type === "attributes") { trackImage(record.target, true); return; }
+    record.addedNodes.forEach((node) => {
+      if (node instanceof HTMLImageElement) trackImage(node);
+      else if (node.querySelectorAll) node.querySelectorAll("img").forEach((img) => trackImage(img));
+    });
+  }));
+  observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["src", "srcset"] });
+  window.addEventListener("scroll", refreshImageLoaders, { passive: true });
+  window.addEventListener("resize", refreshImageLoaders, { passive: true });
+}
+
 /* ---------- peso prices: set by the payment method, not by who is paying ----------
    GCash / MariBank pay the peso price; PayPal and the rest pay the dollar price, whoever is paying. */
 const PESO = "₱";
@@ -167,7 +230,8 @@ function showRoute() {
   if (!page) return;
   // Switch pages before drawing gallery content so a rendering error cannot leave the old page visible.
   $$(".page").forEach((p) => (p.hidden = p.dataset.page !== route));
-  const navRoute = ["service", "proofs", "queue"].includes(route) ? "commission" : route;
+  const navRoute = ["service", "proofs", "queue"].includes(route) ? "commission"
+    : route === "terms" && arg === "payment" ? "payment" : route;
   $$(".tab").forEach((t) => {
     const on = t.dataset.route === navRoute;
     t.classList.toggle("is-active", on);
@@ -244,6 +308,7 @@ function showRoute() {
   const termsSection = route === "terms" && arg ? document.getElementById(arg) : null;
   if (termsSection) window.scrollTo({ top: termsSection.getBoundingClientRect().top + scrollY - 96, behavior: "smooth" });
   else window.scrollTo({ top: inGallery ? Math.min(scrollY, bar) : 0 });
+  requestAnimationFrame(refreshImageLoaders);
   rendered();
 }
 window.addEventListener("hashchange", showRoute);
@@ -363,7 +428,8 @@ function renderSite() {
       ${g.label || pesoOn ? `<h3>${esc(g.label)}${pesoOn ? `<span class="rate-tag ${g.peso ? "is-peso" : ""}">${g.peso ? "₱ peso price" : "$ dollar price"}</span>` : ""}</h3>` : ""}
       <div class="methods-chips">${g.methods.map((m) => `<span class="chip gloss">${iconFile(m) ? `<img src="icons/${iconFile(m)}" alt="" />` : ""}${esc(m)}</span>`).join("")}</div>
     </div>`).join("");
-  $("#quick-methods").textContent = groups.flatMap((g) => g.methods).join(" · ");
+  const quickMethods = groups.flatMap((g) => g.methods).join(" · ");
+  $$(".quick-methods").forEach((el) => (el.textContent = quickMethods));
   const others = otherMethods();
   $("#peso-note").hidden = !pesoOn;
   $("#peso-note").textContent = pesoOn ? `Peso (₱) prices are only for ${orList(pesoMethods())} payments.${others.length ? ` ${orList(others)} use${others.length === 1 ? "s" : ""} the dollar price, whoever is paying, because of transfer fees.` : ""} VGen commissions are paid on VGen.` : "";
@@ -1728,6 +1794,7 @@ async function setupEditShortcut() {
 }
 
 /* ---------------- init ---------------- */
+initImageLoading();
 $("#year").textContent = new Date().getFullYear();
 Rette.listenForSecret(loadEditor);
 

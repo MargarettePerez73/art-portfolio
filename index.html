@@ -70,10 +70,10 @@
       <h2 class="section-title" data-t="home.status">Commission status</h2>
       <div class="status-list" id="status-list"></div>
 
-      <div class="grid-3 quick">
-        <a class="panel gloss quick-link" href="#terms/art-usage"><span class="eyebrow">General</span><b>Art Usage Guidelines</b><span class="muted">How you may use my art</span></a>
-        <a class="panel gloss quick-link" href="#terms/terms-and-conditions"><span class="eyebrow">For commissioners</span><b>Terms and Conditions</b><span class="muted">Commission rules and client terms</span></a>
-        <a class="panel gloss quick-link" href="#terms/payment"><span class="eyebrow">How to pay</span><b>Payment</b><span class="muted" id="quick-methods">GCash or PayPal</span></a>
+      <div class="home-guideline-cards quick">
+        <a class="panel gloss quick-link" href="#terms/art-usage"><span class="eyebrow">General</span><b>Guidelines</b><span class="muted">How you use my art</span></a>
+        <a class="panel gloss quick-link" href="#terms/terms-and-conditions"><span class="eyebrow">Before you order</span><b>Rules</b><span class="muted">What I can and can’t draw</span></a>
+        <a class="panel gloss quick-link" href="#terms/payment"><span class="eyebrow">How to pay</span><b>Payment</b><span class="muted quick-methods" id="quick-methods">MariBank · GCash · PayPal</span></a>
       </div>
 
       <h2 class="section-title" data-t="home.find">Find me</h2>
@@ -92,6 +92,10 @@
         </span>
       </header>
       <div class="services" id="services"></div>
+      <div class="commission-quick-links">
+        <a class="panel gloss quick-link" href="#terms/terms-and-conditions"><span class="eyebrow">Before you order</span><b>Rules</b><span class="muted">What I can and can’t draw</span></a>
+        <a class="panel gloss quick-link" href="#terms/payment"><span class="eyebrow">How to pay</span><b>Payment</b><span class="muted quick-methods">MariBank · GCash · PayPal</span></a>
+      </div>
       <div id="comm-works-wrap" hidden>
         <h2 class="section-title" data-t="comm.works">Commissioned works</h2>
         <div class="gallery" id="comm-works"></div>
@@ -211,6 +215,11 @@
 
     <!-- ============ GUIDELINES ============ -->
     <section class="page" data-page="terms" hidden>
+      <nav class="guideline-jump-links" aria-label="Guidelines sections">
+        <a href="#terms/art-usage" class="btn btn-ghost gloss">Art Usage</a>
+        <a href="#terms/terms-and-conditions" class="btn btn-ghost gloss">Terms and Conditions</a>
+        <a href="#terms/payment" class="btn btn-ghost gloss">Payment</a>
+      </nav>
       <section class="terms-section" id="art-usage" aria-labelledby="art-usage-title">
         <header class="guideline-section-head">
           <p class="eyebrow">Do's and Don'ts</p>
