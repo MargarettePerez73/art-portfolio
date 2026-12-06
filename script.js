@@ -150,12 +150,13 @@ function toast(msg, html = false) {
 /* ---------------- routing ---------------- */
 const ROUTES = ["home", "commission", "service", "proofs", "queue", "artwork", "rules", "payment", "contact"];
 function currentRoute() {
-  let [route, arg, sub] = location.hash.slice(1).split("/");
+  const parts = location.hash.slice(1).split("/");
+  let [route, arg, sub] = parts;
   if (route === "arts") route = "artwork"; // old links keep working
-  return { route: ROUTES.includes(route) ? route : "home", arg, sub };
+  return { route: ROUTES.includes(route) ? route : "home", arg, sub, parts };
 }
 function showRoute() {
-  const { route, arg, sub } = currentRoute();
+  const { route, arg, sub, parts } = currentRoute();
   if (route === "service" && !renderServiceDetail(arg)) { location.replace("#commission"); return; }
   const inGallery = route === "artwork" && showRoute.last === "artwork"; // moving between folders: stay at the gallery
   showRoute.last = route;
@@ -170,15 +171,22 @@ function showRoute() {
     t.setAttribute("aria-current", on ? "page" : "false");
   });
   if (route === "artwork") {
-    if (arg === "characters" && sub) {
+    let artworkCategory = arg, artworkSub = sub;
+    if (parts[3] === "character" && parts[4]) {
+      try { routeCharacter = decodeURIComponent(parts[4]); } catch { routeCharacter = parts[4]; }
+      artworkCategory = "oc";
+      artworkSub = undefined;
+      resetRefineState();
+    } else if (arg === "characters" && sub) {
       try { routeCharacter = decodeURIComponent(sub); } catch { routeCharacter = sub; }
-      galleryFilter = "all";
-      galleryFolder = null;
+      artworkCategory = "oc";
+      artworkSub = undefined;
+      resetRefineState();
     } else {
       routeCharacter = "";
-      galleryFilter = CATEGORIES.includes(arg) ? arg : "all";
-      galleryFolder = galleryFilter !== "all" && sub ? sub : null;
     }
+    galleryFilter = CATEGORIES.includes(artworkCategory) ? artworkCategory : "all";
+    galleryFolder = galleryFilter !== "all" && artworkSub ? artworkSub : null;
     try {
       renderGallery();
     } catch (error) {
@@ -704,6 +712,16 @@ const refine = { framing: new Set(), bg: false, details: new Map() };
 const advancedFilters = { title: "", character: "", client: "", service: "", year: "" };
 const charactersShut = JSON.parse(sessionStorage.getItem("rette-characters") || "{}");
 let searchQ = "";
+function resetRefineState() {
+  $$(".refine-pop input").forEach((input) => { input.checked = false; });
+  refine.framing.clear();
+  refine.bg = false;
+  refine.details.clear();
+  Object.keys(advancedFilters).forEach((key) => { advancedFilters[key] = ""; });
+  $$("#refine-advanced [data-advanced-filter]").forEach((input) => { input.value = ""; });
+  searchQ = "";
+  if ($("#art-search")) $("#art-search").value = "";
+}
 /** "Minecraft › Season 2" */
 const subName = (id) => folderPath(id).map((f) => f.name).join(" › ") || undefined;
 const refineCount = () => refine.framing.size + (refine.bg ? 1 : 0) + [...refine.details.values()].reduce((n, values) => n + values.size, 0) + Object.values(advancedFilters).filter(Boolean).length;
@@ -811,17 +829,50 @@ const FOLDER = `<svg class="folder-ico" viewBox="0 0 24 24" width="22" height="2
 /** Which folder of a category a picture lives in (null = loose in the category itself). */
 const homeOf = (p, cat) => { const f = folderOf(p.subcategory_id); return f && f.category === cat ? f.id : null; };
 const toneFirst = (list) => [...list.filter((x) => toneOf(x.a.pics[x.j]) === firstTone()), ...list.filter((x) => toneOf(x.a.pics[x.j]) !== firstTone())];
+function applyThumbnailCrop(box) {
+  const img = $("img", box);
+  if (!img) return;
+  const position = () => {
+    const rect = box.getBoundingClientRect();
+    if (!img.naturalWidth || !img.naturalHeight || !rect.width || !rect.height) return;
+    const rawX = Number(box.dataset.cropX), rawY = Number(box.dataset.cropY), rawZoom = Number(box.dataset.cropZoom);
+    const x = Math.min(100, Math.max(0, Number.isFinite(rawX) ? rawX : 50));
+    const y = Math.min(100, Math.max(0, Number.isFinite(rawY) ? rawY : 50));
+    const zoom = Math.min(3, Math.max(1, Number.isFinite(rawZoom) ? rawZoom : 1));
+    const scale = Math.max(rect.width / img.naturalWidth, rect.height / img.naturalHeight) * zoom;
+    const width = img.naturalWidth * scale, height = img.naturalHeight * scale;
+    const panX = Math.max(0, (width - rect.width) / 2) * (x - 50) / 50;
+    const panY = Math.max(0, (height - rect.height) / 2) * (y - 50) / 50;
+    img.classList.add("thumb-crop-image");
+    img.style.width = `${width}px`;
+    img.style.height = `${height}px`;
+    img.style.left = "50%";
+    img.style.top = "50%";
+    img.style.transform = `translate(calc(-50% + ${panX}px), calc(-50% + ${panY}px))`;
+  };
+  img.addEventListener("load", position, { once: true });
+  if (img.complete) position();
+}
+window.addEventListener("resize", () => $$("[data-thumb-crop]").forEach(applyThumbnailCrop));
 function folderCard(f, arts, cat) {
   const inside = entriesFor(arts, cat, true, (p) => inFolder(homeOf(p, cat), f.id)); // this folder and the folders in it
   const kids = folderKids(cat, f.id).length;
-  const cover = DATA.site.folder_thumbnails?.[f.id];
+  const coverSetting = DATA.site.folder_thumbnails?.[f.id];
+  const cover = typeof coverSetting === "string" ? coverSetting : coverSetting?.artwork_id;
   const coverEntry = cover && cover !== "none" ? entriesFor(arts, cat, false, (p) => inFolder(homeOf(p, cat), f.id)).find((x) => x.a.id === cover) : null;
   const pickedCover = coverEntry?.a.pics[coverEntry.j]?.url;
   const pics = cover === "none" ? [] : pickedCover ? [pickedCover] : toneFirst(inside).slice(0, 3).map((x) => x.a.pics[x.j].url);
+  const cropValue = (value, fallback, min, max) => Math.min(max, Math.max(min, Number.isFinite(Number(value)) ? Number(value) : fallback));
+  const cropAttrs = pickedCover && typeof coverSetting === "object"
+    ? ` data-thumb-crop data-crop-x="${cropValue(coverSetting.x, 50, 0, 100)}" data-crop-y="${cropValue(coverSetting.y, 50, 0, 100)}" data-crop-zoom="${cropValue(coverSetting.zoom, 1, 1, 3)}"`
+    : "";
+  const picMarkup = pickedCover
+    ? `<img src="${esc(pickedCover)}" alt="" loading="lazy"${cropAttrs} />`
+    : pics.map((u) => `<img src="${esc(u)}" alt="" loading="lazy" />`).join("");
   return `
     <a class="folder ${f.hidden ? "is-off" : ""}" href="#artwork/${cat}/${f.id}" data-folder="${f.id}">
       <span class="folder-tab" aria-hidden="true"></span>
-      <span class="folder-pics n${pics.length}">${pics.map((u) => `<img src="${u}" alt="" loading="lazy" />`).join("") || `<span class="folder-empty">${cover === "none" ? "Thumbnail hidden" : "Empty folder"}</span>`}</span>
+      <span class="folder-pics n${pics.length}">${picMarkup || `<span class="folder-empty">${cover === "none" ? "Thumbnail hidden" : "Empty folder"}</span>`}</span>
       <span class="folder-info">${FOLDER}<span><b>${esc(f.name)}</b><small>${inside.length} artwork${inside.length === 1 ? "" : "s"}${kids ? ` · ${kids} folder${kids === 1 ? "" : "s"}` : ""}${f.hidden ? " · hidden from visitors" : ""}</small></span></span>
     </a>`;
 }
@@ -832,22 +883,34 @@ function renderGallery() {
   const open = folderOf(galleryFolder);
   if (galleryFolder && (!open || open.category !== cat || (!EDITING && hiddenSub(galleryFolder)))) galleryFolder = null; // gone or hidden
   // a category shows all of its artworks; a folder shows everything in it, folders inside it included (folders only sort)
-  const visible = entriesFor(arts, cat, true, galleryFolder ? (p) => inFolder(homeOf(p, cat), galleryFolder) : null);
-  const kids = byFolder ? folderKids(cat, galleryFolder) : [];
-  const characterEntries = entriesFor(arts, cat, false);
+  const visible = routeCharacter
+    ? entriesFor(arts, "all", true).filter(({ a }) => (DATA.site.artwork_characters?.[a.id] || []).some((name) => characterFolderKey(name) === characterFolderKey(routeCharacter)))
+    : entriesFor(arts, cat, true, galleryFolder ? (p) => inFolder(homeOf(p, cat), galleryFolder) : null);
+  const kids = byFolder && !routeCharacter ? folderKids(cat, galleryFolder) : [];
+  const characterEntries = routeCharacter ? [] : entriesFor(arts, cat, false);
   const characterMap = new Map();
   characterEntries.forEach(({ a, j }) => (DATA.site.artwork_characters?.[a.id] || []).forEach((name) => {
-    const assigned = DATA.site.character_folders?.[characterFolderKey(name)] || null;
-    const placedHere = galleryFolder ? assigned === galleryFolder : assigned === null;
+    const key = characterFolderKey(name);
+    const assigned = DATA.site.character_folders?.[key] || null;
+    const placedHere = galleryFolder ? assigned === galleryFolder : assigned === null || cat === "all" || cat === "oc";
     if (!placedHere && routeCharacter !== name) return;
-    if (!characterMap.has(name)) characterMap.set(name, { name, url: a.pics[j].url, count: 0 });
-    characterMap.get(name).count++;
+    if (!characterMap.has(key)) characterMap.set(key, { name, url: a.pics[j].url, count: 0, profile: DATA.site.character_registry?.[key] || null });
+    characterMap.get(key).count++;
   }));
+  Object.entries(DATA.site.character_registry || {}).forEach(([key, profile]) => {
+    const name = String(profile?.name || key).trim(), normalized = characterFolderKey(name);
+    if (!name) return;
+    const assigned = DATA.site.character_folders?.[normalized] || null;
+    const placedHere = galleryFolder ? assigned === galleryFolder : cat === "all" || cat === "oc";
+    if (!placedHere && routeCharacter !== name) return;
+    if (!characterMap.has(normalized)) characterMap.set(normalized, { name, url: "", count: 0, profile });
+    else { characterMap.get(normalized).profile = profile; characterMap.get(normalized).name = name; }
+  });
   const characters = [...characterMap.values()].sort((a, b) => a.name.localeCompare(b.name));
   characters.forEach((character) => {
     const thumbnail = DATA.site.character_thumbnails?.[characterFolderKey(character.name)];
     const artworkId = typeof thumbnail === "string" ? thumbnail : thumbnail?.artwork_id;
-    const chosen = arts.find((art) => art.id === artworkId && art.pics?.length);
+    const chosen = DATA.artworks.find((art) => art.id === artworkId && art.pics?.length);
     if (chosen) character.url = chosen.pics[0].url;
     const cropValue = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.min(max, Math.max(min, Number(value))) : fallback;
     character.crop = chosen ? {
@@ -859,14 +922,20 @@ function renderGallery() {
   const characterNames = characters.map((character) => character.name);
   const cKey = `${cat}|${galleryFolder || ""}`;
   const cShut = cKey in charactersShut ? charactersShut[cKey] : !EDITING;
-  const characterBrowse = characterNames.length ? `
+  const canCreateCharacter = EDITING && (cat === "all" || cat === "oc");
+  const characterBrowse = !routeCharacter && (characterNames.length || canCreateCharacter) ? `
     <section class="folder-block character-block ${cShut ? "is-collapsed" : ""}">
       <h2 class="sub-heading folders-heading"><button type="button" class="sub-toggle folders-toggle characters-toggle" data-characters="${esc(cKey)}" aria-expanded="${!cShut}">
         <span class="sub-name">${routeCharacter ? `Character: ${esc(routeCharacter)}` : cShut ? "See characters" : "Hide characters"}</span>
         <span class="sub-line"></span><small>${characterNames.length}</small>
         <span class="sub-chev" aria-hidden="true"><svg viewBox="0 0 12 8" width="12" height="8"><path d="M1 1.5l5 5 5-5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       </button></h2>
-      <div class="character-list">${characters.map(({ name, url, count, crop }) => `<button type="button" class="character-card ${routeCharacter === name ? "is-active" : ""}" data-character="${esc(name)}" aria-label="Show artwork tagged ${esc(name)}"><span class="character-avatar" style="--crop-x:${crop.x}%;--crop-y:${crop.y}%;--crop-zoom:${crop.zoom}"><img src="${esc(url)}" alt="" loading="lazy" /></span><span>${esc(name)}</span><small>${count} artwork${count === 1 ? "" : "s"}</small></button>`).join("")}</div>
+      <div class="character-list">${characters.map(({ name, url, crop, profile }) => {
+        const credit = profile?.creator_type === "me" ? "Original Character"
+          : profile?.creator_type === "other" ? String(profile.creator_name || "").trim() : "";
+        const avatar = url ? `<img src="${esc(url)}" alt="" loading="lazy" />` : `<span class="character-avatar-empty" aria-hidden="true">${esc(name.slice(0, 1).toLocaleUpperCase())}</span>`;
+        return `<div class="character-card ${routeCharacter === name ? "is-active" : ""}" data-character-card="${esc(characterFolderKey(name))}" data-character-name="${esc(name)}"><button type="button" class="character-main" data-character="${esc(name)}" aria-label="Show artwork tagged ${esc(name)}"><span class="character-avatar" data-thumb-crop data-crop-x="${crop.x}" data-crop-y="${crop.y}" data-crop-zoom="${crop.zoom}">${avatar}</span><span class="character-name">${esc(name)}</span>${credit ? `<small>${esc(credit)}</small>` : ""}</button></div>`;
+      }).join("")}${canCreateCharacter && !characterNames.length ? '<p class="muted small">Create a character here, or tag its name on an artwork.</p>' : ""}</div>
     </section>` : "";
 
   // dark mode: dull artworks first, light ones in their own section at the bottom. Light mode: the other way round.
@@ -886,7 +955,7 @@ function renderGallery() {
   // the folders fold away behind one heading (closed by default) so they don't push the artworks down
   const fKey = `${cat}|${galleryFolder || ""}`;
   const fShut = fKey in foldersShut ? foldersShut[fKey] : !EDITING; // in the editor they start open, to drop artworks on
-  const folderGrid = byFolder && (kids.length || EDITING) ? `
+  const folderGrid = !routeCharacter && byFolder && (kids.length || EDITING) ? `
     <section class="folder-block ${fShut ? "is-collapsed" : ""}">
       <h2 class="sub-heading folders-heading"><button type="button" class="sub-toggle folders-toggle" data-folders="${esc(fKey)}" aria-expanded="${!fShut}">
         ${FOLDER}<span class="sub-name">${galleryFolder ? "Folders inside" : "Folders"}</span>
@@ -908,10 +977,15 @@ function renderGallery() {
       <div class="gallery">${g.items.map((x) => artFigure(x, i++, tagOf, byFolder ? "framing" : "cat")).join("")}</div>
     </section>`;
   }).join("")
-    : kids.length ? "" : `<div class="empty-state"><p class="muted">${searchQ ? `Nothing matches “${esc(searchQ)}”${refineActive() ? " with these filters" : ""}.`
-         : refineActive() ? "No artworks match these filters." : galleryFolder ? "This folder is empty." : "Nothing here yet."}</p>
-       ${refineActive() || searchQ ? `<button class="btn btn-ghost gloss" type="button" data-clear-refine>Clear search &amp; filters</button>` : ""}</div>`;
-  $("#gallery").innerHTML = crumbs + folderGrid + characterBrowse + content;
+    : kids.length ? "" : `<div class="empty-state"><p class="muted">${routeCharacter
+      ? `No artwork has been added for ${esc(routeCharacter)} yet.`
+      : searchQ ? `Nothing matches “${esc(searchQ)}”${refineActive() ? " with these filters" : ""}.`
+      : refineActive() ? "No artworks match these filters." : galleryFolder ? "This folder is empty." : "Nothing here yet."}</p>
+       ${routeCharacter && EDITING ? `<button class="ed-ui btn btn-primary gloss" type="button" data-act="character-photos" data-character-name="${esc(routeCharacter)}">Select or add photos</button>`
+        : refineActive() || searchQ ? `<button class="btn btn-ghost gloss" type="button" data-clear-refine>Clear search &amp; filters</button>` : ""}</div>`;
+  const characterPageHeading = routeCharacter ? `<header class="character-route-heading"><a class="btn btn-ghost gloss" href="#artwork/oc">← Characters</a><div><p class="eyebrow">Character gallery</p><h2>${esc(routeCharacter)}</h2></div></header>` : "";
+  $("#gallery").innerHTML = crumbs + folderGrid + characterBrowse + characterPageHeading + content;
+  $$("#gallery [data-thumb-crop]").forEach(applyThumbnailCrop);
   wireGallery($("#gallery"), listOf(flat));
 
   $$("[data-filter]").forEach((btn) => {
@@ -1012,10 +1086,10 @@ $("#gallery").addEventListener("click", (e) => {
   }
   const character = e.target.closest("[data-character]");
   if (character) {
+    // Every character has a stable gallery route, including characters with no tagged art yet.
+    e.preventDefault();
+    e.stopPropagation();
     routeCharacter = character.dataset.character;
-    charactersShut["all|"] = false;
-    sessionStorage.setItem("rette-characters", JSON.stringify(charactersShut));
-    clearRefine();
     const characterHash = `#artwork/characters/${encodeURIComponent(routeCharacter)}`;
     if (location.hash === characterHash) renderGallery();
     else location.hash = characterHash;
@@ -1026,6 +1100,7 @@ $("#gallery").addEventListener("click", (e) => {
   const block = t.closest(".folder-block");
   const shut = !block.classList.contains("is-collapsed");
   block.classList.toggle("is-collapsed", shut);
+  if (!shut) block.querySelectorAll("[data-thumb-crop]").forEach(applyThumbnailCrop);
   t.setAttribute("aria-expanded", !shut);
   foldersShut[t.dataset.folders] = shut;
   sessionStorage.setItem("rette-folders", JSON.stringify(foldersShut));
@@ -1060,10 +1135,7 @@ const readChoices = () => {
 };
 $("#refine-pop").addEventListener("change", readChoices);
 function clearRefine() {
-  $$(".refine-pop input").forEach((c) => (c.checked = false));
-  refine.framing.clear(); refine.bg = false; refine.details.clear();
-  Object.keys(advancedFilters).forEach((key) => { advancedFilters[key] = ""; });
-  searchQ = ""; $("#art-search").value = "";
+  resetRefineState();
   renderGallery();
 }
 $("#refine-advanced-toggle").addEventListener("click", () => {
@@ -1115,12 +1187,14 @@ document.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
     routeCharacter = "";
-    galleryFilter = "commission";
+    const category = CATEGORIES.includes(routeButton.dataset.artworkRoute) ? routeButton.dataset.artworkRoute : "commission";
+    galleryFilter = category;
     galleryFolder = null;
     clearRefine();
     if (lb.open) lb.close();
-    if (location.hash === "#artwork/commission") renderGallery();
-    else location.hash = "#artwork/commission";
+    const destination = `#artwork/${category}`;
+    if (location.hash === destination) renderGallery();
+    else location.hash = destination;
     return;
   }
   const button = e.target.closest("[data-art-filter]");
@@ -1208,14 +1282,13 @@ function openLightbox(list, i, pic = 0) {
   const tone = (p.tone || a.tone) === "light" ? "light" : "dull";
   const desc = (p.own ? p.description : p.description || a.description) || "";
   const characters = DATA.site.artwork_characters?.[a.id] || [];
-  const typeRow = p.cat === "commission"
-    ? `<div class="lb-detail"><dt>Type</dt><dd><button type="button" class="art-filter-chip lb-detail-value" data-artwork-route="commission" aria-label="Go to the Commission tab">Commissioned artwork</button></dd></div>`
-    : detailRow("Type", "cat", p.cat, "Artwork");
+  const typeLabel = p.cat === "commission" ? "Commissioned artwork" : CAT_LABEL[p.cat] || "Artwork";
+  const typeRow = `<div class="lb-detail"><dt>Type</dt><dd><button type="button" class="art-filter-chip lb-detail-value" data-artwork-route="${esc(p.cat)}" aria-label="Go to the ${esc(TAB_LABEL[p.cat] || "Artwork")} tab">${esc(typeLabel)}</button></dd></div>`;
   const meta = [
-    detailRow("Category", "cat", p.cat, CAT_LABEL[p.cat]),
+    p.cat ? `<div class="lb-detail"><dt>Category</dt><dd><button type="button" class="art-filter-chip lb-detail-value" data-artwork-route="${esc(p.cat)}" aria-label="Go to the ${esc(TAB_LABEL[p.cat] || "Artwork")} tab">${esc(CAT_LABEL[p.cat] || p.cat)}</button></dd></div>` : "",
     detailRow("Framing", "framing", p.framing, FRAMING_LABEL[p.framing]),
     detailRow("Year", "year", p.year || a.year, p.year || a.year),
-    `<div class="lb-detail"><dt>Character</dt><dd>${characters.length ? characters.map((name) => filterButton("character", name, name, "lb-detail-value")).join(" ") : '<span class="lb-detail-plain">None tagged</span>'}</dd></div>`,
+    `<div class="lb-detail"><dt>Character</dt><dd>${characters.length ? characters.map((name) => filterButton("character", name, name, "lb-detail-value")).join(", ") : '<span class="lb-detail-plain">None tagged</span>'}</dd></div>`,
   ].filter(Boolean);
   const extraMeta = [
     typeRow,

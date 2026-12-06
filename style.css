@@ -1589,20 +1589,27 @@ html[data-theme="light"] .cta-banner p { color: #7a5f5a; }
 .folder:hover { transform: translateY(-4px); border-color: var(--gold-dim); box-shadow: 0 18px 40px rgba(0, 0, 0, .45); }
 .folder:hover .folder-tab { border-color: var(--gold-dim); }
 .folder:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
-.folder-pics { display: grid; gap: 3px; aspect-ratio: 16 / 10; margin: .6rem .6rem 0; border-radius: 10px; overflow: hidden; background: var(--ink); }
+.folder-pics { position: relative; display: grid; gap: 3px; aspect-ratio: 16 / 10; margin: .6rem .6rem 0; border-radius: 10px; overflow: hidden; background: var(--ink); }
 .folder-pics.n2 { grid-template-columns: 1fr 1fr; }
 .folder-pics.n3 { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; }
 .folder-pics.n3 img:first-child { grid-row: 1 / -1; }
-.folder-pics img { width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: top; transition: transform .6s var(--ease); }
+.folder-pics img { width: 100%; height: 100%; min-height: 0; object-fit: cover; transition: transform .6s var(--ease); }
+.folder-pics .thumb-crop-image { position: absolute; max-width: none; max-height: none; object-fit: fill; }
 .folder:hover .folder-pics img { transform: scale(1.04); }
 .folder-empty { display: grid; place-items: center; height: 100%; color: var(--bone-dim); font-size: .85rem; }
 .character-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: .75rem; margin: .2rem 0 2.2rem; }
-.character-card { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: .3rem; border: 0; border-radius: 0; color: var(--bone); background: transparent; cursor: pointer; text-align: center; }
-.character-avatar { display: block; width: 86px; height: 86px; overflow: hidden; border: 2px solid var(--line); border-radius: 50%; background: var(--ink); }
+.character-card { position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: .3rem; color: var(--bone); text-align: center; }
+.character-main { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: 0; border: 0; color: var(--bone); background: transparent; cursor: pointer; text-align: center; }
+.character-avatar { position: relative; display: block; width: 86px; height: 86px; overflow: hidden; border: 2px solid var(--line); border-radius: 50%; background: var(--ink); }
+.character-avatar-empty { display: grid; width: 100%; height: 100%; place-items: center; color: var(--bone-dim); font: 800 1.5rem/1 var(--display); }
 .character-avatar img { width: 100%; height: 100%; border: 0; border-radius: 0; object-fit: cover; object-position: var(--crop-x, 50%) var(--crop-y, 50%); transform: scale(var(--crop-zoom, 1)); }
-.character-card:hover .character-avatar, .character-card:focus-visible .character-avatar, .character-card.is-active .character-avatar { border-color: var(--rose); box-shadow: 0 0 0 3px rgba(140,91,91,.2); }
-.character-card span { max-width: 100%; overflow: hidden; color: var(--bone); font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.character-avatar .thumb-crop-image { position: absolute; max-width: none; max-height: none; object-fit: fill; }
+.character-main:hover .character-avatar, .character-main:focus-visible .character-avatar, .character-card.is-active .character-avatar { border-color: var(--rose); box-shadow: 0 0 0 3px rgba(140,91,91,.2); }
+.character-name { max-width: 100%; overflow: hidden; color: var(--bone); font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
 .character-card small { color: var(--bone-dim); font-size: .72rem; }
+.character-route-heading { display: flex; align-items: center; gap: 1.2rem; margin: .4rem 0 1.5rem; padding: 1rem 1.2rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--panel); }
+.character-route-heading .eyebrow { margin: 0 0 .15rem; }
+.character-route-heading h2 { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .character-list { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: .5rem; } .character-avatar { width: 68px; height: 68px; } }
 .folder-info { display: flex; align-items: center; gap: .65rem; padding: .75rem .9rem .9rem; }
 .folder-ico { flex: none; color: var(--gold); }

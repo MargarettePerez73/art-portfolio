@@ -6,6 +6,7 @@
 window.STARTER_SITE = {
   /* Home pictures. mode: order (first in your gallery order) | pick | recent | daily */
   featured: { mode: "order", ids: [] },
+  character_registry: {},
   profile: {
     name: "Rette",
     handle: "@rettesu",
