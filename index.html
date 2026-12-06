@@ -297,7 +297,11 @@
       <div class="lb-dots" id="lb-dots" hidden></div>
       <figcaption class="lb-post">
         <h2><button type="button" id="lb-title" class="lb-filter-title" data-art-filter="title"></button></h2>
-        <div class="lb-detail-card"><dl class="lb-details" id="lb-meta"></dl></div>
+        <section class="lb-detail-card" aria-label="Key artwork details"><dl class="lb-details" id="lb-meta"></dl></section>
+        <details class="lb-detail-card" id="lb-more-details">
+          <summary>More information</summary>
+          <dl class="lb-details" id="lb-extra"></dl>
+        </details>
         <section class="lb-description-card" id="lb-description-card" hidden>
           <h3>Description</h3>
           <p id="lb-desc" class="lb-description-value"></p>

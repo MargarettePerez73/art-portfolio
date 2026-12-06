@@ -711,8 +711,12 @@ function passesRefine(p, a) {
   if (advancedFilters.year && String(p.year || a?.year || "") !== advancedFilters.year) return false;
   for (const [kind, values] of refine.details) {
     if (!values.size) continue;
+    if (kind === "character") {
+      if (![...values].some((name) => taggedCharacters.includes(name))) return false;
+      continue;
+    }
     const value = kind === "client" ? `${p.client_type || ""}|${p.client_name || ""}` :
-      kind === "source" ? (DATA.site.artwork_sources?.[a?.id] || "vgen") :
+      kind === "source" ? (p.cat === "commission" ? DATA.site.artwork_sources?.[a?.id] || "vgen" : "") :
       kind === "description" ? (p.own ? p.description || "" : p.description || a?.description || "") :
       kind === "tone" ? (p.tone || "dull") : String(p[kind] ?? "");
     if (!values.has(value)) return false;
@@ -898,7 +902,7 @@ function renderGallery() {
   const addActive = (list, type, key, value, label) => list.push(`<button type="button" class="refine-chip" data-remove-filter="${esc(type)}" data-filter-key="${esc(key)}" data-filter-value="${esc(value)}"><span>${esc(label)}</span><b aria-hidden="true">×</b></button>`);
   refine.framing.forEach((value) => addActive(activeFilters, "framing", "framing", value, FRAMING_LABEL[value] || value));
   if (refine.bg) addActive(activeFilters, "background", "background", "true", "With background");
-  const detailNames = { title: "Title", year: "Year", cat: "Category", subcategory_id: "Folder", client: "Client", service_id: "Service", source: "Commission source", tone: "Tone", description: "Description", has_background: "Background" };
+  const detailNames = { title: "Title", year: "Year", cat: "Category", character: "Character", subcategory_id: "Folder", client: "Client", service_id: "Service", source: "Commission source", tone: "Tone", description: "Description", has_background: "Background" };
   refine.details.forEach((values, kind) => values.forEach((value) => {
     let label = value;
     if (kind === "cat") label = CAT_LABEL[value] || value;
@@ -907,7 +911,7 @@ function renderGallery() {
     else if (kind === "service_id") label = DATA.services.find((s) => String(s.id) === value)?.name || value;
     else if (kind === "tone") label = value === "light" ? "Light colored" : "Dark colored";
     else if (kind === "has_background") label = value === "true" ? "With background" : "No background";
-    const list = ["title", "year", "client", "service_id", "description"].includes(kind) ? advancedActiveFilters : activeFilters;
+    const list = ["title", "year", "character", "client", "service_id", "description"].includes(kind) ? advancedActiveFilters : activeFilters;
     addActive(list, "detail", kind, value, `${detailNames[kind] || kind}: ${label}`);
   }));
   Object.entries(advancedFilters).forEach(([key, value]) => { if (value) addActive(advancedActiveFilters, "advanced", key, value, `${({ title: "Title", character: "Character", client: "Client", service: "Service", year: "Year" })[key]}: ${value}`); });
@@ -1077,6 +1081,18 @@ $("#refine-advanced-active").addEventListener("click", removeFilterChip);
 
 // Clicking a detail anywhere on an artwork takes the visitor to all matching works.
 document.addEventListener("click", (e) => {
+  const routeButton = e.target.closest("[data-artwork-route]");
+  if (routeButton) {
+    e.preventDefault();
+    e.stopPropagation();
+    galleryFilter = "commission";
+    galleryFolder = null;
+    clearRefine();
+    if (lb.open) lb.close();
+    if (location.hash === "#artwork/commission") renderGallery();
+    else location.hash = "#artwork/commission";
+    return;
+  }
   const button = e.target.closest("[data-art-filter]");
   if (!button) return;
   e.preventDefault();
@@ -1147,6 +1163,7 @@ function openLightbox(list, i, pic = 0) {
   $("#lb-pic-prev").hidden = !multi || lbPic === 0;
   $("#lb-pic-next").hidden = !multi || lbPic === pics.length - 1;
   const p = pics[lbPic];
+  $("#lb-more-details").open = false;
   if (multi && pics[lbPic + 1]) new Image().src = pics[lbPic + 1].url; // get the next picture ready
   const serviceName = DATA.services.find((s) => s.id === p.service_id)?.name;
   $("#lb-title").textContent = title;
@@ -1155,16 +1172,23 @@ function openLightbox(list, i, pic = 0) {
     const answer = filterButton(kind, value, text, "lb-detail-value");
     return answer ? `<div class="lb-detail"><dt>${esc(label)}</dt><dd>${answer}</dd></div>` : "";
   };
-  const commissionedBy = p.client_type === "named" && p.client_name ? p.client_name : "Rather not say";
+  const commissionedBy = p.client_type === "named" && p.client_name ? p.client_name : p.client_type === "anonymous" ? "Anonymous" : "Rather not say";
   const source = DATA.site.artwork_sources?.[a.id] || "vgen";
   const tone = (p.tone || a.tone) === "light" ? "light" : "dull";
   const desc = (p.own ? p.description : p.description || a.description) || "";
+  const characters = DATA.site.artwork_characters?.[a.id] || [];
+  const typeRow = p.cat === "commission"
+    ? `<div class="lb-detail"><dt>Type</dt><dd><button type="button" class="art-filter-chip lb-detail-value" data-artwork-route="commission" aria-label="Go to the Commission tab">Commissioned artwork</button></dd></div>`
+    : detailRow("Type", "cat", p.cat, "Artwork");
   const meta = [
-    detailRow("Type", "cat", p.cat, p.cat === "commission" ? "Commissioned artwork" : "Artwork"),
     detailRow("Category", "cat", p.cat, CAT_LABEL[p.cat]),
-    p.cat === "commission" ? detailRow("Commissioned artwork by", "client", `${p.client_type || ""}|${p.client_name || ""}`, commissionedBy) : "",
-    detailRow("Year", "year", p.year || a.year, p.year || a.year),
     detailRow("Framing", "framing", p.framing, FRAMING_LABEL[p.framing]),
+    detailRow("Year", "year", p.year || a.year, p.year || a.year),
+    `<div class="lb-detail"><dt>Character</dt><dd>${characters.length ? characters.map((name) => filterButton("character", name, name, "lb-detail-value")).join(" ") : '<span class="lb-detail-plain">None tagged</span>'}</dd></div>`,
+  ].filter(Boolean);
+  const extraMeta = [
+    typeRow,
+    p.cat === "commission" ? detailRow("Commissioned artwork by", "client", `${p.client_type || ""}|${p.client_name || ""}`, commissionedBy) : "",
     detailRow("Folder", "subcategory_id", p.subcategory_id, subName(p.subcategory_id)),
     detailRow("Background", "has_background", String(!!p.has_background), p.has_background ? "With background" : "No background"),
     detailRow("Color tone", "tone", tone, tone === "light" ? "Light colored" : "Dull colored"),
@@ -1173,6 +1197,8 @@ function openLightbox(list, i, pic = 0) {
     p.cat === "oc" && DATA.site.oc_credits?.[a.id]?.by === "other" ? `<div class="lb-detail"><dt>OC created by</dt><dd><span class="lb-detail-value">${esc(DATA.site.oc_credits[a.id].credit || "Someone else")}</span></dd></div>` : "",
   ].filter(Boolean);
   $("#lb-meta").innerHTML = meta.join("");
+  $("#lb-extra").innerHTML = extraMeta.join("");
+  $("#lb-more-details").hidden = !extraMeta.length;
   $("#lb-desc").textContent = desc;
   $("#lb-description-card").hidden = !desc;
   const cta = ctaLink(a, pics[lbPic]);
