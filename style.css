@@ -1219,7 +1219,7 @@ html[data-theme="light"] .lightbox .lb-detail-value { color: #a33c36; }
 .zoom-stage.is-drag { cursor: grabbing; }
 #zoom-img { position: absolute; top: 0; left: 0; max-width: none; transform-origin: 0 0; user-select: none; -webkit-user-drag: none; pointer-events: none; }
 .zoom-close {
-  position: absolute; top: calc(1rem + env(safe-area-inset-top)); right: 1rem; z-index: 2; display: inline-flex; gap: .5rem; align-items: center; min-height: 44px; padding: 0 1.1rem; cursor: pointer;
+  position: absolute; top: calc(1rem + env(safe-area-inset-top)); left: 1rem; right: auto; z-index: 2; display: inline-flex; gap: .5rem; align-items: center; min-height: 44px; padding: 0 1.1rem; cursor: pointer;
   border-radius: 999px; border: 1px solid rgba(255,255,255,.2); background: rgba(17,18,20,.88); color: var(--bone); font: 700 .9rem/1 var(--body);
 }
 .zoom-close:hover { border-color: var(--gold); color: #fff; }
