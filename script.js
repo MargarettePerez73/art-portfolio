@@ -15,6 +15,7 @@ let galleryFilter = "all";
 let galleryFolder = null; // the folder open inside a category tab (null = the category itself)
 let routeCharacter = ""; // a character gallery is addressable and survives reloads
 let EDITING = false; // true while the editor is open: hidden things show, empty things stay editable
+let lbReturnHash = "", lbArtworkHash = "", lbDeepBaseHash = "";
 
 /** Tells the editor the page was redrawn, so it can add its buttons again. */
 function rendered() {
@@ -172,7 +173,27 @@ function showRoute() {
   });
   if (route === "artwork") {
     let artworkCategory = arg, artworkSub = sub;
-    if (parts[3] === "character" && parts[4]) {
+    let artworkViewId = "", artworkViewBase = "";
+    if (arg === "view" && sub) {
+      artworkViewId = sub;
+      artworkCategory = "all";
+      artworkSub = undefined;
+      artworkViewBase = "#artwork";
+      routeCharacter = "";
+    } else if (parts[5] === "view" && parts[6] && parts[3] === "character" && parts[4]) {
+      try { routeCharacter = decodeURIComponent(parts[4]); } catch { routeCharacter = parts[4]; }
+      artworkCategory = CATEGORIES.includes(arg) ? arg : "oc";
+      artworkSub = sub && sub !== "root" ? sub : undefined;
+      artworkViewId = parts[6];
+      artworkViewBase = `#artwork/${artworkCategory}/${artworkSub || "root"}/character/${encodeURIComponent(routeCharacter)}`;
+      resetRefineState();
+    } else if (parts[3] === "view" && parts[4]) {
+      artworkCategory = CATEGORIES.includes(arg) ? arg : "all";
+      artworkSub = artworkCategory !== "all" && sub !== "root" ? sub : undefined;
+      artworkViewId = parts[4];
+      artworkViewBase = artworkCategory === "all" ? "#artwork" : `#artwork/${artworkCategory}${artworkSub ? `/${artworkSub}` : ""}`;
+      routeCharacter = "";
+    } else if (parts[3] === "character" && parts[4]) {
       try { routeCharacter = decodeURIComponent(parts[4]); } catch { routeCharacter = parts[4]; }
       artworkCategory = CATEGORIES.includes(arg) ? arg : "oc";
       artworkSub = sub && sub !== "root" ? sub : undefined;
@@ -197,7 +218,25 @@ function showRoute() {
         $("#gallery").innerHTML = `<div class="empty-state"><p class="muted">Gallery error: ${esc(error?.message || error)}. Check the browser console for details.</p></div>`;
       }
     }
-  } else routeCharacter = "";
+    if (artworkViewId) {
+      let id;
+      try { id = decodeURIComponent(artworkViewId); } catch { id = artworkViewId; }
+      const art = shownArts().find((item) => item.id === id);
+      if (art) {
+        lbReturnHash = artworkViewBase;
+        lbDeepBaseHash = artworkViewBase;
+        lbArtworkHash = location.hash;
+        if (!lb.open || lbList[lbIndex]?.id !== art.id) openLightbox([art], 0);
+      } else {
+        history.replaceState(null, "", `${location.pathname}${location.search}${artworkViewBase || "#artwork"}`);
+      }
+    } else if (lb.open && lbArtworkHash) {
+      lb.close();
+    }
+  } else {
+    routeCharacter = "";
+    if (lb.open && lbArtworkHash) lb.close();
+  }
   if (!inGallery) { page.style.animation = "none"; page.offsetHeight; page.style.animation = ""; }
   const bar = $(".art-bar").getBoundingClientRect().top + scrollY - 90;
   window.scrollTo({ top: inGallery ? Math.min(scrollY, bar) : 0 });
@@ -1260,6 +1299,17 @@ $("#gallery").addEventListener("click", (e) => { if (e.target.closest("[data-cle
 /* ---------------- lightbox (scrolls through a list) ---------------- */
 const lb = $("#lightbox");
 let lbList = [], lbIndex = 0, lbPic = 0;
+function artworkBaseHash(a, p) {
+  if (currentRoute().route === "artwork") {
+    if (routeCharacter) return `#artwork/${galleryFilter}/${galleryFolder || "root"}/character/${encodeURIComponent(routeCharacter)}`;
+    if (galleryFilter === "all" && !galleryFolder) return "#artwork";
+    return `#artwork/${galleryFilter}/${galleryFolder || "root"}`;
+  }
+  const category = CATEGORIES.includes(p?.cat) ? p.cat : CATEGORIES.includes(a?.category) ? a.category : "all";
+  if (category === "all") return "#artwork";
+  const folder = p?.subcategory_id || a?.subcategory_id;
+  return folderOf(folder)?.category === category ? `#artwork/${category}/${folder}` : `#artwork/${category}/root`;
+}
 function openLightbox(list, i, pic = 0) {
   if (!list.length) return;
   if (list !== lbList) {
@@ -1283,6 +1333,22 @@ function openLightbox(list, i, pic = 0) {
   $("#lb-pic-prev").hidden = !multi || lbPic === 0;
   $("#lb-pic-next").hidden = !multi || lbPic === pics.length - 1;
   const p = pics[lbPic];
+  if (DATA.artworks.some((art) => art.id === a.id)) {
+    if (!lbDeepBaseHash) {
+      lbDeepBaseHash = artworkBaseHash(a, p);
+      lbReturnHash = lbDeepBaseHash;
+    }
+    const baseParts = lbDeepBaseHash.slice(1).split("/");
+    const routeBase = baseParts.length === 2 && CATEGORIES.includes(baseParts[1])
+      ? `${lbDeepBaseHash}/root`
+      : lbDeepBaseHash;
+    lbArtworkHash = `${routeBase}/view/${encodeURIComponent(a.id)}`;
+    if (location.hash !== lbArtworkHash) location.hash = lbArtworkHash;
+  } else if (lbArtworkHash) {
+    lbArtworkHash = "";
+    lbDeepBaseHash = "";
+    lbReturnHash = "";
+  }
   $("#lb-more-details").open = false;
   if (multi && pics[lbPic + 1]) new Image().src = pics[lbPic + 1].url; // get the next picture ready
   const serviceName = DATA.services.find((s) => s.id === p.service_id)?.name;
@@ -1335,6 +1401,14 @@ function openLightbox(list, i, pic = 0) {
   $$("[data-art]", lb).forEach((b) => (b.hidden = list.length < 2));
   if (!lb.open) lb.showModal();
 }
+lb.addEventListener("close", () => {
+  const shouldRestore = lbArtworkHash && location.hash === lbArtworkHash;
+  const returnHash = lbReturnHash;
+  lbArtworkHash = "";
+  lbDeepBaseHash = "";
+  lbReturnHash = "";
+  if (shouldRestore && returnHash && location.hash !== returnHash) location.hash = returnHash;
+});
 /** Where "Commission something like this" goes: the service picked in the editor, else the one it's an example of. */
 function ctaLink(a, p = a) {
   const cta = p.cta ?? a.cta, sid = p.service_id !== undefined ? p.service_id : a.service_id;
@@ -1555,7 +1629,7 @@ function renderQueue() {
   // the one VGen queue button: next to "Commission now" (always there in the editor, so you can add to it)
   const vgenBtn = vgenBusy || EDITING ? `<button class="btn btn-ghost gloss vgen-link" type="button" data-open-vgen><img src="icons/vgen.png" alt="" />See VGen queue <span class="q-count">${vgenBusy || ""}</span></button>` : "";
   const commNow = `<a class="btn btn-primary gloss" href="#commission">Commission now →</a>`;
-  const vgenText = `I'm handling ${vgenBusy} commission${vgenBusy === 1 ? "" : "s"} on VGen right now`;
+  const vgenText = `Currently handling ${vgenBusy} commission${vgenBusy === 1 ? "" : "s"} on VGen right now ~`;
   box.innerHTML = `
     ${line.length + wip.length
       ? vgenBusy || EDITING ? `<div class="q-first panel gloss q-vgen-note">
