@@ -123,6 +123,7 @@
               <label>Character tags <small class="muted">Optional; searchable and browsable by visitors.</small>
                 <input type="text" id="f-characters" maxlength="500" placeholder="Type names separated by commas" autocomplete="off" />
               </label>
+              <div class="character-folder-list" id="f-character-folders" hidden></div>
             </div>
           </section>
           <section class="client-box oc-credit-box" id="oc-credit-box" hidden>
@@ -341,6 +342,27 @@
         <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
         <button class="btn btn-primary gloss" type="button" id="pick-add">Add selected</button>
       </div>
+    </div>
+  </dialog>
+
+  <dialog class="modal ed-modal character-art-modal" id="character-art-modal" aria-labelledby="character-art-title">
+    <div class="inq-form">
+      <div class="modal-head"><h2 id="character-art-title">Choose a character thumbnail</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
+      <p class="muted small" id="character-art-for"></p>
+      <input type="search" id="character-art-search" placeholder="Search gallery by title" aria-label="Search gallery artworks" autocomplete="off" />
+      <button type="button" class="btn btn-ghost gloss character-thumb-auto" id="character-thumb-auto">Use automatic thumbnail</button>
+      <div class="pick-grid" id="character-art-grid"></div>
+      <div class="modal-actions"><button class="btn btn-ghost gloss" type="button" data-close>Cancel</button></div>
+    </div>
+  </dialog>
+
+  <dialog class="modal ed-modal character-crop-modal" id="character-crop-modal" aria-labelledby="character-crop-title">
+    <div class="inq-form">
+      <div class="modal-head"><h2 id="character-crop-title">Crop character thumbnail</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
+      <p class="muted small">Drag the artwork inside the circle, then adjust the zoom.</p>
+      <div class="character-crop-stage" id="character-crop-stage"><img id="character-crop-image" alt="Thumbnail crop preview" draggable="false" /></div>
+      <label class="character-crop-zoom">Zoom<input type="range" id="character-crop-zoom" min="1" max="3" step="0.01" value="1" /></label>
+      <div class="modal-actions"><button type="button" class="btn btn-ghost gloss" id="character-crop-reset">Reset crop</button><span class="spacer"></span><button class="btn btn-ghost gloss" type="button" data-close>Cancel</button><button class="btn btn-primary gloss" type="button" id="character-crop-save">Use thumbnail</button></div>
     </div>
   </dialog>
 
@@ -1107,6 +1129,7 @@
     if (E.site.artwork_characters) delete E.site.artwork_characters[row.id];
     if (E.site.oc_credits) delete E.site.oc_credits[row.id];
     Object.keys(E.site.folder_thumbnails || {}).forEach((folderId) => { if (E.site.folder_thumbnails[folderId] === row.id) delete E.site.folder_thumbnails[folderId]; });
+    Object.keys(E.site.character_thumbnails || {}).forEach((key) => { const value = E.site.character_thumbnails[key]; if ((typeof value === "string" ? value : value?.artwork_id) === row.id) delete E.site.character_thumbnails[key]; });
     E.queue.forEach((q) => { if (q.artwork_id === row.id) q.artwork_id = null; }); // a completed request loses its artwork
     (E.site.proofs?.items || []).forEach((p) => { if (p.artwork_id === row.id) p.artwork_id = null; }); // so does a linked client proof
     redraw();
@@ -1175,7 +1198,117 @@
       opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("");
     $("#f-sub").value = opts.some(([v]) => v === selected) ? selected : "";
   }
-  $("#f-cat").addEventListener("change", () => { syncClientBox(); fillSubOptions($("#f-cat").value, $("#f-sub").value); });
+  const characterFolderKey = (name) => String(name || "").trim().toLocaleLowerCase();
+  function renderCharacterFolderRows() {
+    const names = [...new Set($("#f-characters").value.split(",").map((name) => name.trim()).filter(Boolean))];
+    const box = $("#f-character-folders");
+    const draftSelections = new Map($$("[data-character-folder]", box).map((select) => [select.dataset.characterFolder, select.value]));
+    if (!names.length) { box.hidden = true; box.innerHTML = ""; return; }
+    const folderLabel = (folder) => {
+      const parts = [folder.name];
+      for (let parent = folder.parent_id, n = 0; parent && n < 50; n++) {
+        const row = E.subcats.find((entry) => entry.id === parent);
+        if (!row) break;
+        parts.unshift(row.name);
+        parent = row.parent_id;
+      }
+      return `${TAB_LABEL[folder.category]} › ${parts.join(" › ")}${folder.hidden ? " (hidden)" : ""}`;
+    };
+    const folders = E.subcats.map((folder) => [folder.id, folderLabel(folder)]).sort((a, b) => a[1].localeCompare(b[1]));
+    box.hidden = false;
+    box.innerHTML = `<p class="character-folder-head">Character folders <small class="muted">Leave a character unselected to keep it at the gallery root.</small></p>` + names.map((name) => {
+      const key = characterFolderKey(name), selected = draftSelections.has(key) ? draftSelections.get(key) : E.site.character_folders?.[key] || "";
+      const thumbnail = characterThumbnailDrafts?.[key] ?? E.site.character_thumbnails?.[key];
+      const thumbnailId = typeof thumbnail === "string" ? thumbnail : thumbnail?.artwork_id;
+      const thumbnailArt = E.arts.find((art) => art.id === thumbnailId);
+      return `<div class="character-folder-row"><label>Folder<select data-character-folder="${esc(key)}" aria-label="Folder for ${esc(name)}"><option value="">Not selected (root)</option>${folders.map(([id, label]) => `<option value="${esc(id)}" ${id === selected ? "selected" : ""}>${esc(label)}</option>`).join("")}</select></label><div class="character-thumb-setting"><button type="button" class="btn btn-ghost gloss" data-character-thumb-key="${esc(key)}" data-character-thumb-name="${esc(name)}">${thumbnailArt ? "Change thumbnail" : "Choose thumbnail"}</button><small>${esc(thumbnailArt?.title || "Automatic thumbnail")}</small></div></div>`;
+    }).join("");
+  }
+  const characterArtModal = $("#character-art-modal"), characterCropModal = $("#character-crop-modal");
+  let editingCharacterKey = "", editingCharacterName = "", selectedCharacterArt = null, characterThumbnailDrafts = null, characterCrop = { x: 50, y: 50, zoom: 1 }, cropDrag = null;
+  const cropClamp = (value, min, max) => Math.min(max, Math.max(min, Number(value)));
+  function renderCharacterArtChoices() {
+    const query = $("#character-art-search").value.trim().toLocaleLowerCase();
+    const arts = E.arts.filter((art) => {
+      const tagged = art.id === editingArt?.id
+        ? $("#f-characters").value.split(",").some((name) => characterFolderKey(name) === editingCharacterKey)
+        : (E.site.artwork_characters?.[art.id] || []).some((name) => characterFolderKey(name) === editingCharacterKey);
+      return tagged && (!query || String(art.title || "").toLocaleLowerCase().includes(query));
+    });
+    $("#character-art-grid").innerHTML = arts.length ? arts.map((art) => `
+      <button type="button" class="pick-item" data-character-art="${esc(art.id)}">
+        <img src="${esc(src(art.image_path))}" alt="" loading="lazy" /><span>${esc(art.title || "Untitled artwork")}</span><small>${esc(art.year || "")}</small>
+      </button>`).join("") : `<p class="muted small">No tagged artwork matches that search.</p>`;
+  }
+  function openCharacterCrop(art) {
+    selectedCharacterArt = art;
+    const current = characterThumbnailDrafts?.[editingCharacterKey] ?? E.site.character_thumbnails?.[editingCharacterKey];
+    const currentId = typeof current === "string" ? current : current?.artwork_id;
+    characterCrop = currentId === art.id && typeof current === "object"
+      ? { x: cropClamp(current.x ?? 50, 0, 100), y: cropClamp(current.y ?? 50, 0, 100), zoom: cropClamp(current.zoom ?? 1, 1, 3) }
+      : { x: 50, y: 50, zoom: 1 };
+    $("#character-crop-title").textContent = `Crop thumbnail for ${editingCharacterName}`;
+    $("#character-crop-image").src = src(art.image_path);
+    updateCharacterCropPreview();
+    characterCropModal.showModal();
+  }
+  function updateCharacterCropPreview() {
+    const stage = $("#character-crop-stage");
+    stage.style.setProperty("--crop-x", `${characterCrop.x}%`);
+    stage.style.setProperty("--crop-y", `${characterCrop.y}%`);
+    stage.style.setProperty("--crop-zoom", characterCrop.zoom);
+    $("#character-crop-zoom").value = characterCrop.zoom;
+  }
+  $("#f-character-folders").addEventListener("click", (e) => {
+    const button = e.target.closest("[data-character-thumb-key]");
+    if (!button) return;
+    editingCharacterKey = button.dataset.characterThumbKey;
+    editingCharacterName = button.dataset.characterThumbName;
+    $("#character-art-for").textContent = `Choose an artwork tagged ${editingCharacterName}. You can position and crop it next.`;
+    $("#character-art-search").value = "";
+    renderCharacterArtChoices();
+    characterArtModal.showModal();
+  });
+  $("#character-art-search").addEventListener("input", renderCharacterArtChoices);
+  $("#character-art-grid").addEventListener("click", (e) => {
+    const button = e.target.closest("[data-character-art]");
+    if (!button) return;
+    const art = E.arts.find((item) => item.id === button.dataset.characterArt);
+    if (!art) return;
+    characterArtModal.close();
+    openCharacterCrop(art);
+  });
+  $("#character-thumb-auto").addEventListener("click", () => {
+    characterThumbnailDrafts ??= clone(E.site.character_thumbnails || {});
+    delete characterThumbnailDrafts[editingCharacterKey];
+    characterArtModal.close();
+    renderCharacterFolderRows();
+    redraw();
+  });
+  $("#character-crop-stage").addEventListener("pointerdown", (e) => {
+    cropDrag = { x: e.clientX, y: e.clientY, cropX: characterCrop.x, cropY: characterCrop.y };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  });
+  $("#character-crop-stage").addEventListener("pointermove", (e) => {
+    if (!cropDrag) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    characterCrop.x = cropClamp(cropDrag.cropX - (e.clientX - cropDrag.x) / rect.width * 100, 0, 100);
+    characterCrop.y = cropClamp(cropDrag.cropY - (e.clientY - cropDrag.y) / rect.height * 100, 0, 100);
+    updateCharacterCropPreview();
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach((type) => $("#character-crop-stage").addEventListener(type, () => { cropDrag = null; }));
+  $("#character-crop-zoom").addEventListener("input", (e) => { characterCrop.zoom = cropClamp(e.target.value, 1, 3); updateCharacterCropPreview(); });
+  $("#character-crop-reset").addEventListener("click", () => { characterCrop = { x: 50, y: 50, zoom: 1 }; updateCharacterCropPreview(); });
+  $("#character-crop-save").addEventListener("click", () => {
+    characterThumbnailDrafts ??= clone(E.site.character_thumbnails || {});
+    characterThumbnailDrafts[editingCharacterKey] = { artwork_id: selectedCharacterArt.id, ...characterCrop };
+    characterCropModal.close();
+    renderCharacterFolderRows();
+    redraw();
+    say(`Thumbnail updated for ${editingCharacterName}. Press Save page to publish it.`);
+  });
+  $("#f-cat").addEventListener("change", () => { syncClientBox(); fillSubOptions($("#f-cat").value, $("#f-sub").value); renderCharacterFolderRows(); });
+  $("#f-characters").addEventListener("input", renderCharacterFolderRows);
   $("#f-client-type").addEventListener("change", syncClientBox);
   $("#f-via").addEventListener("change", syncClientBox);
   $("#f-oc-owner").addEventListener("change", syncClientBox);
@@ -1197,10 +1330,12 @@
   function openArt(item, isNew = false) {
     if (!item) return;
     editingArt = item; artIsNew = isNew;
+    characterThumbnailDrafts = clone(E.site.character_thumbnails || {});
     pics = photosIn(item).map((p) => ({ key: uid(), path: p.path, description: p.description || "", o: ownDetails(p, item) }));
     proofDraft = proofItemsFor(item.id).map((p) => ({ ...p }));
     const tags = E.site.artwork_characters?.[item.id] || [];
     $("#f-characters").value = tags.join(", ");
+    $("#f-character-folders").innerHTML = "";
     $("#character-tag-panel").hidden = tags.length === 0;
     $("#character-tag-toggle").setAttribute("aria-expanded", String(tags.length > 0));
     const credit = E.site.oc_credits?.[item.id] || { by: "me", credit: "" };
@@ -1245,6 +1380,7 @@
     const v = editTarget(), p = selPic(), i = pics.indexOf(p), album = pics.length > 1, own = album && !p.o.same;
     $("#f-title").value = v.title; $("#f-year").value = v.year; $("#f-cat").value = v.cat;
     fillSubOptions(v.cat, v.sub);
+    renderCharacterFolderRows();
     $("#f-framing").value = v.framing || ""; $("#f-tone").value = v.tone; $("#f-bg").checked = !!v.bg;
     $("#f-via").value = postV.via || "vgen";
     $("#f-client-type").value = v.ct || "named"; $("#f-client-name").value = v.cn || "";
@@ -1386,12 +1522,12 @@
   });
 
   const formState = (form, skip) => JSON.stringify($$("input:not([type=file]), select, textarea", form).filter((el) => !skip || !el.closest(skip)).map((el) => (el.type === "checkbox" ? el.checked : el.value)));
-  const artState = () => formState($("#art-form"), "#art-pic-panel, #pic-target, #f-desc, #f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta") + JSON.stringify([postV, postDesc, $("#f-characters").value, $("#f-oc-owner").value, $("#f-oc-credit").value, pics.map((p) => [p.path, p.description, p.o]), proofDraft]);
+  const artState = () => formState($("#art-form"), "#art-pic-panel, #pic-target, #f-desc, #f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta") + JSON.stringify([postV, postDesc, $("#f-characters").value, $("#f-oc-owner").value, $("#f-oc-credit").value, characterThumbnailDrafts, pics.map((p) => [p.path, p.description, p.o]), proofDraft]);
   const askDiscard = () => ask({ title: "Close without keeping these changes?", text: "What you changed in this window will be lost.", yes: "Discard", no: "Keep editing" });
   function closeArt() {
     artModal.close();
     if (artIsNew) { E.arts = E.arts.filter((a) => a !== editingArt); redraw(); } // cancelled: never posted
-    editingArt = null; artIsNew = false; pics = [];
+    editingArt = null; artIsNew = false; pics = []; characterThumbnailDrafts = null;
   }
   async function tryCloseArt() { if (!artModal.open) return; if (artState() === artSnap || await askDiscard()) closeArt(); }
 
@@ -1444,6 +1580,10 @@
     const characterTags = [...new Set($("#f-characters").value.split(",").map((name) => name.trim()).filter(Boolean))];
     if (characterTags.length) E.site.artwork_characters[row.id] = characterTags;
     else delete E.site.artwork_characters[row.id];
+    E.site.character_folders ??= {};
+    const characterFolders = new Map($$("#f-character-folders [data-character-folder]").map((select) => [select.dataset.characterFolder, select.value || null]));
+    characterTags.forEach((name) => { E.site.character_folders[characterFolderKey(name)] = characterFolders.get(characterFolderKey(name)) || null; });
+    E.site.character_thumbnails = clone(characterThumbnailDrafts || E.site.character_thumbnails || {});
     E.site.oc_credits ??= {};
     if (P.cat === "oc" && $("#f-oc-owner").value === "other" && $("#f-oc-credit").value.trim()) {
       E.site.oc_credits[row.id] = { by: "other", credit: $("#f-oc-credit").value.trim() };
@@ -1815,6 +1955,7 @@
     });
     E.subcats = E.subcats.filter((x) => x.id !== f.id);
     if (E.site.folder_thumbnails) delete E.site.folder_thumbnails[f.id];
+    Object.keys(E.site.character_folders || {}).forEach((key) => { if (E.site.character_folders[key] === f.id) E.site.character_folders[key] = null; });
     if (galleryFolder === f.id) location.hash = up ? `#artwork/${f.category}/${up}` : `#artwork/${f.category}`;
     redraw();
   }
@@ -2281,7 +2422,7 @@
   $("#ed-usage").addEventListener("click", openUsage);
 
   /* ---------------- closing the editor's windows ---------------- */
-  [artModal, svcModal, $("#art-proof-modal"), $("#how-modal"), $("#feat-modal"), $("#folder-modal"), $("#queue-modal"), $("#qart-modal"), $("#item-modal"), $("#pick-modal"), $("#usage-modal")].forEach((d) => {
+  [artModal, svcModal, $("#art-proof-modal"), $("#how-modal"), $("#feat-modal"), $("#folder-modal"), $("#queue-modal"), $("#qart-modal"), $("#item-modal"), $("#pick-modal"), $("#character-art-modal"), $("#character-crop-modal"), $("#usage-modal")].forEach((d) => {
     const close = () => (d === artModal ? tryCloseArt() : d === svcModal ? tryCloseService() : d.close());
     $$("[data-close]", d).forEach((b) => (b.onclick = close));
     d.addEventListener("click", (e) => { if (e.target === d) close(); });
