@@ -149,11 +149,13 @@ function toast(msg, html = false) {
 }
 
 /* ---------------- routing ---------------- */
-const ROUTES = ["home", "commission", "service", "proofs", "queue", "artwork", "rules", "payment", "contact"];
+const ROUTES = ["home", "commission", "service", "proofs", "queue", "artwork", "terms", "contact"];
 function currentRoute() {
   const parts = location.hash.slice(1).split("/");
   let [route, arg, sub] = parts;
   if (route === "arts") route = "artwork"; // old links keep working
+  if (route === "rules") { route = "terms"; arg ||= "art-usage"; }
+  if (route === "payment") { route = "terms"; arg ||= "payment"; }
   return { route: ROUTES.includes(route) ? route : "home", arg, sub, parts };
 }
 function showRoute() {
@@ -239,7 +241,9 @@ function showRoute() {
   }
   if (!inGallery) { page.style.animation = "none"; page.offsetHeight; page.style.animation = ""; }
   const bar = $(".art-bar").getBoundingClientRect().top + scrollY - 90;
-  window.scrollTo({ top: inGallery ? Math.min(scrollY, bar) : 0 });
+  const termsSection = route === "terms" && arg ? document.getElementById(arg) : null;
+  if (termsSection) window.scrollTo({ top: termsSection.getBoundingClientRect().top + scrollY - 96, behavior: "smooth" });
+  else window.scrollTo({ top: inGallery ? Math.min(scrollY, bar) : 0 });
   rendered();
 }
 window.addEventListener("hashchange", showRoute);
@@ -347,6 +351,8 @@ function renderSite() {
       ${s.note || EDITING ? `<p class="term-note" data-f="note" data-ph="Closing note (optional)">${esc(s.note)}</p>` : ""}
     </article>`).join("");
 
+  $$('[data-list="payment.terms"]').forEach((el) => (el.innerHTML = listHtml(site.payment.terms)));
+
   // payment
   $$("[data-process]").forEach((el) => (el.innerHTML = processHtml(site)));
   $$("[data-process-wrap]").forEach((el) => (el.hidden = !el.querySelector(".flow")));
@@ -376,7 +382,7 @@ function renderSite() {
   $("#paypal-email").textContent = paypal || "";
   $("#kofi-btn").hidden = !supportUrl && !EDITING;
   $("#kofi-btn").classList.toggle("is-empty", !supportUrl);
-  $("#kofi-btn").href = supportUrl || "#payment";
+  $("#kofi-btn").href = supportUrl || "#terms";
   $("#kofi-btn img").src = `icons/${(supportUrl && iconFile("", supportUrl)) || "kofi.svg"}`;
   $("#kofi-sub").textContent = supportUrl ? supportUrl.replace(/^https?:\/\/(www\.)?/, "") : "No link yet";
   $("#qr-btns").innerHTML = qrs.map(([q, i]) => `
@@ -520,7 +526,7 @@ function svcProcess(s, site) {
       <h2 class="section-title">${esc(site.payment.process_title || "Commission process")}</h2>
       ${site.payment.process_tagline ? `<p class="process-tag">${esc(site.payment.process_tagline)}</p>` : ""}
       <div class="flows">${flowCard(f, flows.indexOf(f), site, true)}</div>
-      ${EDITING ? '<p class="ed-ui ed-hint">Edit the process cards on the <a href="#payment">Payment page</a>. There, each card says which services it shows on.</p>' : ""}
+      ${EDITING ? '<p class="ed-ui ed-hint">Edit the process cards in the Payment section of the <a href="#terms/payment">Guidelines page</a>. There, each card says which services it shows on.</p>' : ""}
     </section>`;
 }
 function renderServiceDetail(id) {
@@ -553,7 +559,7 @@ function renderServiceDetail(id) {
         <button class="btn btn-primary gloss" type="button" id="commission-now" ${closed ? "disabled" : ""}>${closed ? "Closed for now" : s.status === "waitlist" ? "Join waitlist" : "Commission now"}</button>
         ${vgen ? `<a class="btn btn-ghost gloss" href="${esc(vgen.url)}" target="_blank" rel="noopener">Request on VGen ↗</a>` : ""}
       </div>
-      <p class="muted small">Please read the <a href="#rules">rules</a> and <a href="#payment">payment</a> pages first.</p>
+      <p class="muted small">Please read the <a href="#terms">Guidelines</a> first.</p>
     </div>
     </div>
     ${svcProcess(s, site)}

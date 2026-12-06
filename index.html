@@ -30,8 +30,7 @@
       <a href="#home" data-route="home" class="tab gloss">Home</a>
       <a href="#commission" data-route="commission" class="tab gloss">Commission</a>
       <a href="#artwork" data-route="artwork" class="tab gloss">Artwork</a>
-      <a href="#rules" data-route="rules" class="tab gloss">Rules</a>
-      <a href="#payment" data-route="payment" class="tab gloss">Payment</a>
+      <a href="#terms" data-route="terms" class="tab gloss">Guidelines</a>
       <a href="#contact" data-route="contact" class="tab gloss">Contact</a>
     </nav>
     </div>
@@ -72,9 +71,9 @@
       <div class="status-list" id="status-list"></div>
 
       <div class="grid-3 quick">
-        <a class="panel gloss quick-link" href="#rules"><span class="eyebrow" data-t="home.q1_eyebrow">Before you order</span><b data-t="home.q1_title">Rules</b><span class="muted" data-t="home.q1_text">What I can and can't draw</span></a>
-        <a class="panel gloss quick-link" href="#payment"><span class="eyebrow" data-t="home.q2_eyebrow">How to pay</span><b data-t="home.q2_title">Payment</b><span class="muted" id="quick-methods">GCash or PayPal</span></a>
-        <a class="panel gloss quick-link" href="#contact"><span class="eyebrow" data-t="home.q3_eyebrow">Say hi</span><b data-t="home.q3_title">Contact</b><span class="muted" data-bind="contact.email"></span></a>
+        <a class="panel gloss quick-link" href="#terms/art-usage"><span class="eyebrow">General</span><b>Art Usage Guidelines</b><span class="muted">How you may use my art</span></a>
+        <a class="panel gloss quick-link" href="#terms/terms-and-conditions"><span class="eyebrow">For commissioners</span><b>Terms and Conditions</b><span class="muted">Commission rules and client terms</span></a>
+        <a class="panel gloss quick-link" href="#terms/payment"><span class="eyebrow">How to pay</span><b>Payment</b><span class="muted" id="quick-methods">GCash or PayPal</span></a>
       </div>
 
       <h2 class="section-title" data-t="home.find">Find me</h2>
@@ -210,55 +209,89 @@
       </footer>
     </dialog>
 
-    <!-- ============ RULES ============ -->
-    <section class="page" data-page="rules" hidden>
-      <header class="page-head">
-        <p class="eyebrow" data-t="rules.eyebrow">Before you commission</p>
-        <h1 class="display sm" data-t="rules.title">Rules</h1>
-      </header>
-      <div class="grid-3" id="cando"></div>
-      <div id="terms-wrap" hidden>
-        <h2 class="section-title" data-t="rules.terms">Terms &amp; conditions</h2>
-        <div class="terms-grid" id="terms" data-items="rules.sections" data-extra="tone"></div>
-        <p class="muted small terms-foot" data-t="rules.terms_foot">By commissioning me, you agree to these terms.</p>
-      </div>
-    </section>
-
-    <!-- ============ PAYMENT ============ -->
-    <section class="page" data-page="payment" hidden>
-      <header class="page-head">
-        <p class="eyebrow" data-t="pay.eyebrow">How payment works</p>
-        <h1 class="display sm" data-t="pay.title">Payment</h1>
-        <p class="lede" data-bind="payment.intro"></p>
-      </header>
-      <section class="process-wrap" data-process-wrap>
-        <h2 class="section-title" data-bind="payment.process_title">Commission process</h2>
-        <p class="process-tag" data-bind="payment.process_tagline">Payment to unlock!</p>
-        <div class="flows" data-process data-items="payment.flows" data-extra="kind"></div>
+    <!-- ============ GUIDELINES ============ -->
+    <section class="page" data-page="terms" hidden>
+      <section class="terms-section" id="art-usage" aria-labelledby="art-usage-title">
+        <header class="guideline-section-head">
+          <p class="eyebrow">Do's and Don'ts</p>
+          <h1 class="display sm" id="art-usage-title">Art Usage Guidelines</h1>
+        </header>
+        <div class="usage-panels">
+          <article class="panel gloss cando-col yes usage-rule-panel" aria-labelledby="allowed-title">
+            <h2 class="panel-title"><span aria-hidden="true">✔</span> <span id="allowed-title" data-t="usage.allowed">Allowed</span></h2>
+            <h3 class="usage-subtitle">With Credit</h3>
+            <ul>
+              <li><b>Reposts:</b> You may repost my art to other platforms as long as you credit me in the caption or include a link back to my original post.</li>
+              <li><b>Alterations &amp; Edits:</b> Cropping, applying filters, making edits/AMVs, or translating comic text is okay as long as you credit me as the original artist.</li>
+              <li><b>Referencing:</b> You may use my art as a pose, lighting, or style reference for your own drawings.</li>
+            </ul>
+            <h3 class="usage-subtitle">Personal Use</h3>
+            <ul>
+              <li>Using my art as a profile picture, header, phone/desktop wallpaper, or printing a single copy for yourself is totally fine. You don't have to credit me, as long as you don't claim it as your own or credit someone else instead of me.</li>
+            </ul>
+          </article>
+          <article class="panel gloss cando-col no usage-rule-panel" aria-labelledby="prohibited-title">
+            <h2 class="panel-title"><span aria-hidden="true">✕</span> <span id="prohibited-title" data-t="usage.prohibited">Not Allowed</span></h2>
+            <h3 class="usage-subtitle">Strictly Prohibited</h3>
+            <ul>
+              <li><b>Do not claim as your own:</b> Never erase my signature/watermark, trace my work, pass my art off as something you drew, or miscredit me.</li>
+              <li><b>No commercial use:</b> Do not sell my art, print it on merchandise (stickers, shirts, keychains), or use it to promote a paid product/brand without negotiating with me first.</li>
+              <li><b>No AI or NFTs:</b> Do not feed my artwork into AI generators/datasets or mint it as an NFT.</li>
+            </ul>
+          </article>
+        </div>
       </section>
-      <article class="panel gloss methods-panel">
-        <h2 class="panel-title" data-t="pay.methods">Methods</h2>
-        <div class="method-groups" id="pay-methods" data-items="payment.method_groups" data-extra="peso" data-fields="label:Group name, e.g. Peso price|methods:Methods, separated by commas, e.g. MariBank, GCash"></div>
-        <p class="peso-note" id="peso-note" hidden></p>
-        <p class="muted small peso-rate" id="peso-rate" data-prop="payment.local_rate" data-prop-label="Peso rate" data-prop-type="number" data-prop-hint="₱ for every $1. For example 50 makes $10 = ₱500. Leave empty to turn peso prices off" hidden></p>
-        <p class="muted" data-bind="payment.note" data-ph="Extra note (optional)"></p>
-      </article>
-      <article class="panel gloss support-card" id="support-card" hidden>
-        <div class="support-text">
-          <p class="eyebrow" data-t="pay.support_eyebrow">No commission needed</p>
-          <h2 data-t="pay.support_title">Support me</h2>
-          <p class="muted" data-bind="payment.support_text"></p>
+      <section class="terms-section commission-terms" id="terms-and-conditions" aria-labelledby="client-terms-title">
+        <header class="guideline-section-head">
+          <p class="eyebrow">For commissioners</p>
+          <h2 class="display sm" id="client-terms-title">Terms and Conditions</h2>
+        </header>
+        <h3 class="commission-subtitle">Commission suitability</h3>
+        <div class="rules-grid" id="cando"></div>
+        <div id="terms-wrap" hidden>
+          <h3 class="commission-subtitle">Client terms</h3>
+          <div class="terms-grid" id="terms" data-items="rules.sections" data-extra="tone"></div>
+          <p class="muted small terms-foot" data-t="rules.terms_foot">By commissioning me, you agree to these terms.</p>
         </div>
-        <div class="support-actions">
-          <a class="kofi-btn gloss" id="kofi-btn" target="_blank" rel="noopener" data-prop="payment.support_url" data-prop-label="Ko-fi link" data-prop-type="url">
-            <img src="icons/kofi.svg" alt="" /><span><span data-bind="payment.support_button">Buy me a Ko-fi</span><small id="kofi-sub"></small></span>
-          </a>
-          <button class="qr-btn gloss" type="button" id="paypal-btn" hidden data-prop="payment.paypal_email" data-prop-label="PayPal email" data-prop-type="email"><img src="icons/paypal.svg" alt="" />PayPal</button>
-          <div class="qr-btns" id="qr-btns" data-items="payment.support_qr" data-fields="name:Name, e.g. GCash|note:Note under the QR (optional), e.g. account name|image_path:QR picture:qr"></div>
+      </section>
+      <section class="terms-section payment-terms" id="payment" aria-labelledby="payment-title">
+        <header class="guideline-section-head">
+          <p class="eyebrow">How to pay</p>
+          <h2 class="display sm" id="payment-title">Payment</h2>
+        </header>
+        <p class="lede" data-bind="payment.intro"></p>
+        <div class="commission-terms-list panel gloss">
+          <h3 class="panel-title">Commission terms</h3>
+          <ul data-list="payment.terms"></ul>
         </div>
-      </article>
+        <section class="process-wrap" data-process-wrap>
+          <h2 class="section-title" data-bind="payment.process_title">Commission process</h2>
+          <p class="process-tag" data-bind="payment.process_tagline">Payment to unlock!</p>
+          <div class="flows" data-process data-items="payment.flows" data-extra="kind"></div>
+        </section>
+        <article class="panel gloss methods-panel">
+          <h2 class="panel-title" data-t="pay.methods">Methods</h2>
+          <div class="method-groups" id="pay-methods" data-items="payment.method_groups" data-extra="peso" data-fields="label:Group name, e.g. Peso price|methods:Methods, separated by commas, e.g. MariBank, GCash"></div>
+          <p class="peso-note" id="peso-note" hidden></p>
+          <p class="muted small peso-rate" id="peso-rate" data-prop="payment.local_rate" data-prop-label="Peso rate" data-prop-type="number" data-prop-hint="₱ for every $1. For example 50 makes $10 = ₱500. Leave empty to turn peso prices off" hidden></p>
+          <p class="muted" data-bind="payment.note" data-ph="Extra note (optional)"></p>
+        </article>
+        <article class="panel gloss support-card" id="support-card" hidden>
+          <div class="support-text">
+            <p class="eyebrow" data-t="pay.support_eyebrow">No commission needed</p>
+            <h2 data-t="pay.support_title">Support me</h2>
+            <p class="muted" data-bind="payment.support_text"></p>
+          </div>
+          <div class="support-actions">
+            <a class="kofi-btn gloss" id="kofi-btn" target="_blank" rel="noopener" data-prop="payment.support_url" data-prop-label="Ko-fi link" data-prop-type="url">
+              <img src="icons/kofi.svg" alt="" /><span><span data-bind="payment.support_button">Buy me a Ko-fi</span><small id="kofi-sub"></small></span>
+            </a>
+            <button class="qr-btn gloss" type="button" id="paypal-btn" hidden data-prop="payment.paypal_email" data-prop-label="PayPal email" data-prop-type="email"><img src="icons/paypal.svg" alt="" />PayPal</button>
+            <div class="qr-btns" id="qr-btns" data-items="payment.support_qr" data-fields="name:Name, e.g. GCash|note:Note under the QR (optional), e.g. account name|image_path:QR picture:qr"></div>
+          </div>
+        </article>
+      </section>
     </section>
-
     <!-- ============ CONTACT ============ -->
     <section class="page" data-page="contact" hidden>
       <header class="page-head">

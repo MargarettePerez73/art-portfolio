@@ -1983,7 +1983,7 @@
     $("#s-local").placeholder = auto != null ? `auto: ₱${auto.toLocaleString()}` : "";
     $("#s-local-hint").textContent = auto != null ? `Leave it empty to use your peso rate (₱${rate} per $1): ₱${auto.toLocaleString()}. Type a number to set this service's own peso price.`
       : rate > 0 ? "Only dollar ($) prices convert by themselves. Type a peso price to show one."
-      : "Clients paying with GCash or MariBank see this price. Or set one peso rate for every service on the Payment page.";
+      : "Clients paying with GCash or MariBank see this price. Or set one peso rate for every service in Guidelines.";
   }
   ["#s-price", "#s-currency"].forEach((sel) => $(sel).addEventListener("input", syncLocalHint));
 

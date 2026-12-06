@@ -108,6 +108,8 @@ h1, h2, h3 { margin: 0; }
 /* ---------- pages ---------- */
 main { padding: 0 clamp(1rem, 4vw, 3rem); max-width: 1240px; margin: 0 auto; }
 .page { padding: clamp(2rem, 5vw, 4rem) 0 3rem; animation: pageIn .6s var(--ease); }
+.guideline-section-head { margin: 0 0 2.8rem; text-align: center; }
+.guideline-section-head .display { display: inline-block; font-size: clamp(3.2rem, 7.5vw, 5.8rem); }
 @keyframes pageIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
 .eyebrow {
@@ -536,6 +538,24 @@ select option:checked { background: #3a2a2a; color: #f0e4d0; }
 .cando-col.yes li::marker { color: var(--gold); }
 .cando-col.no li { color: var(--bone-dim); }
 .cando-col.no li::marker { color: var(--red); }
+.terms-section + .terms-section { margin-top: 3.2rem; padding-top: 2rem; border-top: 1px solid var(--line); }
+.terms-section > .section-title { margin: 0 0 1.2rem; }
+.usage-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem; align-items: stretch; }
+.usage-rule-panel { padding: 1.5rem; }
+.usage-rule-panel .usage-subtitle { margin: .95rem 0 .55rem; color: var(--bone-dim); font: 700 .82rem/1.2 var(--display); letter-spacing: .16em; text-transform: uppercase; }
+.usage-rule-panel ul { gap: .7rem; }
+.usage-rule-panel li { line-height: 1.55; }
+.usage-rule-panel li b { color: var(--bone); }
+.usage-rule-panel.no li b { color: var(--bone-dim); }
+.commission-subtitle { margin: 1.4rem 0 .8rem; color: var(--gold); font: 800 1.4rem/1.1 var(--display); letter-spacing: .05em; text-transform: uppercase; }
+.rules-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; align-items: stretch; }
+.rules-grid .cando-col { padding: 1.35rem 1.5rem; }
+.rules-grid .cando-col ul { gap: .7rem; }
+.rules-grid .cando-col li { line-height: 1.55; }
+.commission-terms-list { margin: 1.3rem 0; padding: 1.3rem 1.5rem; border-color: rgba(200,162,74,.3); }
+.commission-terms-list ul { margin: 0; padding-left: 1.25rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .65rem 1.5rem; }
+.commission-terms-list li::marker { color: var(--gold); }
+.commission-terms-list:has(ul:empty) { display: none; }
 .rules-panel { margin-top: 1.2rem; }
 .rules-list { margin: 0; padding-left: 1.3rem; display: grid; gap: .7rem; }
 .rules-list li::marker { color: var(--gold); font-weight: 800; }
@@ -897,7 +917,12 @@ html[data-theme="light"] .lightbox .lb-detail-value { color: #a33c36; }
 .term { display: flex; flex-direction: column; }
 .term-note { margin-top: auto; padding-top: .7rem; }
 @media (max-width: 1000px) { .terms-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1000px) { .rules-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .terms-grid { grid-template-columns: 1fr; } }
+@media (max-width: 700px) {
+  .rules-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) { .usage-panels { grid-template-columns: 1fr; } }
 
 /* ---------- collapsible sub-category headings ---------- */
 .sub-heading::before, .sub-heading::after { content: none; }
@@ -1520,6 +1545,10 @@ html[data-theme="light"] .yes span, html[data-theme="light"] h3.yes { color: #4e
 html[data-theme="light"] .cando-col.yes .panel-title span:not([data-t]),
 html[data-theme="light"] .term.yes .term-title span:not([data-f]) { background: rgba(78, 107, 34, .12); color: #4e6b22; }
 html[data-theme="light"] .cando-col.yes li::marker, html[data-theme="light"] .term.yes ul li::marker { color: #6a8a35; }
+html[data-theme="light"] .usage-rule-panel.yes .panel-title span:not([data-t]) { background: rgba(78, 107, 34, .12); color: #4e6b22; }
+html[data-theme="light"] .usage-rule-panel.no .panel-title span:not([data-t]) { background: rgba(161, 63, 55, .12); color: #a13f37; }
+html[data-theme="light"] .usage-rule-panel.yes li::marker { color: #6a8a35; }
+html[data-theme="light"] .usage-rule-panel.no li::marker { color: #a13f37; }
 html[data-theme="light"] .no span, html[data-theme="light"] h3.no { color: #a13f37; }
 html[data-theme="light"] .cando-col.no .panel-title span:not([data-t]),
 html[data-theme="light"] .term.no .term-title span:not([data-f]) { background: rgba(161, 63, 55, .12); color: #a13f37; }
