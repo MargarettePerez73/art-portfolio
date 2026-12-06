@@ -371,7 +371,7 @@
       <label id="character-edit-credit-wrap" hidden>Creator name<input type="text" id="character-edit-credit" maxlength="120" placeholder="Name or handle" /></label>
       <label>Character folder<select id="character-edit-folder"></select></label>
       <div class="character-edit-thumb"><button type="button" class="btn btn-ghost gloss" id="character-edit-thumbnail">Choose thumbnail</button><small class="muted" id="character-edit-thumbnail-summary">Automatic thumbnail</small></div>
-      <small class="muted">Characters can belong to someone else. They stay available from Characters and All, and you can tag them on any artwork.</small>
+      <small class="muted">Characters can belong to someone else. They appear in All and in their assigned category or folder, and you can tag them on any artwork.</small>
       <div class="modal-actions"><button type="button" class="btn btn-ghost gloss" data-close>Cancel</button><span class="spacer"></span><button type="submit" class="btn btn-primary gloss" id="character-edit-save">Save character</button></div>
     </form>
   </dialog>
@@ -1345,12 +1345,23 @@
     registry[newKey] = { ...(registry[newKey] || {}), name, creator_type: creatorType, creator_name: creatorType === "other" ? $("#character-edit-credit").value.trim() : "" };
     E.site.character_folders ??= {};
     E.site.character_folders[newKey] = $("#character-edit-folder").value || null;
+    const assignedFolder = E.site.character_folders[newKey];
+    const assignedCategory = E.subcats.find((folder) => folder.id === assignedFolder)?.category || "oc";
     E.site.character_thumbnails ??= {};
     if (characterEditThumbDraft) E.site.character_thumbnails[newKey] = clone(characterEditThumbDraft);
     else delete E.site.character_thumbnails[newKey];
     characterEditThumbDraft = null;
+    const returnToCharacterGallery = currentRoute().route === "artwork";
+    if (returnToCharacterGallery) {
+      routeCharacter = name;
+      galleryFilter = assignedCategory;
+      galleryFolder = assignedFolder;
+      resetRefineState();
+    }
     characterEditModal.close();
     redraw();
+    const characterRoute = `#artwork/${assignedCategory}/${assignedFolder || "root"}/character/${encodeURIComponent(name)}`;
+    if (returnToCharacterGallery && location.hash !== characterRoute) location.hash = characterRoute;
     say(`${oldKey ? "Character updated" : "Character created"}. You can tag it on any artwork. Press Save page to publish it.`);
   });
   function renderCharacterArtChoices() {
