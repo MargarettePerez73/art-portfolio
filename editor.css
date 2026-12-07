@@ -466,3 +466,37 @@ input[type="date"]:disabled { opacity: .5; }
 /* v28: client proofs that come from finished queue cards (edited there) */
 .proof .q-from { position: absolute; top: .5rem; right: .5rem; z-index: 5; padding: .3rem .55rem; border-radius: 999px;
   background: rgba(17, 17, 19, .9); color: #ecd9a6; border: 1px dashed rgba(200, 162, 74, .6); font: 700 .66rem/1 var(--body); }
+
+/* v29: projects: the photos and albums of a project */
+.item-modal:has(.ed-project-images) { width: min(720px, 94vw); }
+.ed-hint { display: block; margin: .35rem 0 0; font-size: .78rem; font-weight: 500; line-height: 1.45; text-transform: none; letter-spacing: 0; }
+.ed-project-images { display: grid; gap: .8rem; min-width: 0; margin: 0; padding: .9rem; border: 1px solid var(--line); border-radius: 12px; }
+.ed-project-images legend { padding: 0 .4rem; font-weight: 700; }
+.ed-project-images > .ed-hint { margin: 0; }
+.ed-album { display: grid; gap: .6rem; padding: .75rem; border: 1px solid var(--line); border-radius: 10px; background: var(--coal); }
+.ed-album.is-loose { border-style: dashed; background: transparent; }
+.ed-album-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.ed-album-head .folder-ico { flex: none; color: var(--gold); }
+.ed-album-head input { flex: 1 1 12rem; min-width: 0; padding: .45rem .6rem; font-weight: 700; }
+.ed-album-head > b { flex: 1; font-size: .9rem; }
+.ed-album-head small { color: var(--bone-dim); font-size: .75rem; white-space: nowrap; }
+.ed-album-tools { display: flex; gap: .3rem; }
+.ed-album-tools button { min-width: 30px; height: 30px; padding: 0 .55rem; border: 1px solid var(--line); border-radius: 8px; background: var(--slate); color: var(--bone); font: 700 .78rem/1 var(--body); cursor: pointer; }
+.ed-album-tools button:hover:not(:disabled) { border-color: var(--bone-dim); }
+.ed-album-tools button:disabled { opacity: .35; cursor: default; }
+.ed-album-tools .is-danger:hover { border-color: var(--red); color: var(--red-soft); }
+.ed-album-new { justify-self: start; }
+.project-image-edit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: .55rem; }
+.project-image-edit-grid figure { display: grid; align-content: start; gap: .3rem; margin: 0; }
+.project-image-edit-grid .ed-photo { position: relative; display: block; }
+.project-image-edit-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: var(--slate); }
+.project-image-edit-grid button { width: 25px; height: 25px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--ink); color: var(--bone); font-size: .8rem; line-height: 1; cursor: pointer; }
+.project-image-edit-grid button:disabled { opacity: .35; cursor: default; }
+.project-image-edit-grid .image-remove { position: absolute; top: .25rem; right: .25rem; }
+.project-image-edit-grid .image-cover { position: absolute; top: .25rem; left: .25rem; color: var(--gold); }
+.project-image-edit-grid .image-order { position: absolute; right: .25rem; bottom: .25rem; display: flex; gap: .2rem; }
+.project-image-edit-grid .album-move { width: 100%; min-width: 0; padding: .3rem .35rem; font-size: .72rem; }
+.project-image-cover { position: absolute; top: .25rem; left: .25rem; z-index: 1; padding: .15rem .4rem; border-radius: 999px; background: var(--ink); color: var(--gold); font-size: .65rem; font-weight: 700; }
+.image-add { display: grid; place-items: center; align-content: center; gap: .15rem; aspect-ratio: 1; border: 1px dashed var(--bone-dim); border-radius: 8px; color: var(--bone-dim); font-size: 1.4rem; cursor: pointer; transition: border-color .2s, color .2s; }
+.image-add span { font-size: .72rem; font-weight: 700; }
+.image-add:hover, .image-add:focus-within { border-color: var(--gold); color: var(--gold); }

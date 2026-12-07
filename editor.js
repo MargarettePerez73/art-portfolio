@@ -757,7 +757,7 @@
     "payment.support_qr": { name: "", note: "", image_path: "" },
     "payment.flows": { title: "", kind: "regular", note: "", steps: [{ text: "You send your request", pay: false }, { text: "Pay", pay: true }, { text: "You get the final artwork", pay: false }] },
     "payment.flows.#.steps": { text: "", pay: false },
-    "projects.items": { title: "", kind: "video", primary_url: "", description: "", credits: "", photos: [], featured: true },
+    "projects.items": { title: "", kind: "video", primary_url: "", description: "", credits: "", photos: [], albums: [], featured: true },
   };
   const ADD_LABEL = {
     "profile.stats": "Add stat", "contact.socials": "Add social link", "contact.platforms": "Add platform",
@@ -769,6 +769,14 @@
     const [key, label, type = "text"] = f.split(":");
     return type === "projectkind" ? { key, label, type: "select", options: [["video", "Video"], ["book", "Book / manga"]] } : { key, label, type };
   });
+  const TEXT_HINTS = {
+    description: "What the project is, who it was for…\n\nOriginal song\nhttps://www.nicovideo.jp/watch/sm…",
+    credits: "music, lyrics: niki\nvocals: Namine Ritsu\nillust / video: rette\nOriginal — https://youtu.be/…",
+  };
+  const TEXT_TIPS = {
+    description: "Links on their own line show as a card with a thumbnail; the line above a link becomes its title.",
+    credits: "One per line. “Role: name” lines line up as a credit list. Add a link to any line to show it as a card with a thumbnail.",
+  };
   const TONES = [["", "• Plain list"], ["yes", "✔ Allowed list"], ["no", "✕ Not-allowed list"]];
 
   function decorateItems(box) {
@@ -1026,44 +1034,92 @@
     $("#item-title").textContent = title;
     $("#item-error").hidden = true;
     const staged = {};
-    const imageDraft = Object.fromEntries(fields.filter((f) => f.type === "images").map((f) => [f.key, [...(values[f.key] || [])]]));
-    const paintImages = (key) => {
-      const grid = $(`[data-images-grid="${key}"]`, d);
-      if (grid) grid.innerHTML = imageDraft[key].map((photo, i) => `<figure>${i === 0 ? '<span class="project-image-cover">Cover</span>' : ""}<img src="${esc(src(photo.path))}" alt="" /><button type="button" class="image-remove" data-image-remove="${i}" data-image-key="${key}" aria-label="Remove image ${i + 1}">×</button><span class="image-order"><button type="button" data-image-move="up" data-image-index="${i}" data-image-key="${key}" aria-label="Move image ${i + 1} earlier" ${i === 0 ? "disabled" : ""}>↑</button><button type="button" data-image-move="down" data-image-index="${i}" data-image-key="${key}" aria-label="Move image ${i + 1} later" ${i === imageDraft[key].length - 1 ? "disabled" : ""}>↓</button></span></figure>`).join("");
+    const albumField = fields.find((f) => f.type === "albums");
+    const draft = albumField ? { albums: (values.albums || []).map((a) => ({ ...a })), photos: (values[albumField.key] || []).map((p) => ({ ...p })) } : null;
+    const albumOf = (ph) => (ph.album && draft.albums.some((a) => a.id === ph.album) ? ph.album : "");
+    const paintAlbums = () => {
+      const body = $("[data-albums-body]", d);
+      if (!body) return;
+      const groups = [{ id: "", name: draft.albums.length ? "Not in an album" : "Photos" }, ...draft.albums];
+      const moveTo = (ph, i) => draft.albums.length ? `<select class="album-move" data-photo-album="${i}" aria-label="Album for photo ${i + 1}">${groups.map((g) => `<option value="${esc(g.id)}" ${albumOf(ph) === g.id ? "selected" : ""}>${esc(g.id ? g.name || "Untitled album" : "No album")}</option>`).join("")}</select>` : "";
+      const photoTile = (ph, i, n, count) => `<figure><span class="ed-photo">
+          ${i === 0 ? '<span class="project-image-cover">Cover</span>' : `<button type="button" class="image-cover" data-photo-cover="${i}" title="Use as the project's cover" aria-label="Use photo ${i + 1} as the cover">★</button>`}
+          <img src="${esc(src(ph.path))}" alt="" />
+          <button type="button" class="image-remove" data-photo-remove="${i}" aria-label="Remove photo ${i + 1}">×</button>
+          <span class="image-order"><button type="button" data-photo-move="-1" data-photo-index="${i}" aria-label="Move earlier" ${n === 0 ? "disabled" : ""}>←</button><button type="button" data-photo-move="1" data-photo-index="${i}" aria-label="Move later" ${n === count - 1 ? "disabled" : ""}>→</button></span></span>
+          ${moveTo(ph, i)}
+        </figure>`;
+      body.innerHTML = groups.map((g, gi) => {
+        const inside = draft.photos.map((ph, i) => [ph, i]).filter(([ph]) => albumOf(ph) === g.id);
+        if (!g.id && !inside.length && draft.albums.length) return "";
+        return `<section class="ed-album ${g.id ? "" : "is-loose"}" data-album-id="${esc(g.id)}">
+          <header class="ed-album-head">${g.id ? `${FOLDER}<input type="text" data-album-name="${esc(g.id)}" value="${esc(g.name || "")}" placeholder="Album name" aria-label="Album name" />
+            <span class="ed-album-tools"><button type="button" data-album-shift="-1" data-album-index="${gi - 1}" aria-label="Move album up" ${gi === 1 ? "disabled" : ""}>↑</button><button type="button" data-album-shift="1" data-album-index="${gi - 1}" aria-label="Move album down" ${gi === draft.albums.length ? "disabled" : ""}>↓</button><button type="button" class="is-danger" data-album-delete="${esc(g.id)}" title="Delete this album (its photos are kept, outside any album)">Delete</button></span>`
+            : `<b>${esc(g.name)}</b>`}<small>${inside.length} photo${inside.length === 1 ? "" : "s"}</small></header>
+          <div class="project-image-edit-grid">${inside.map(([ph, i], n) => photoTile(ph, i, n, inside.length)).join("")}
+            <label class="image-add" title="Add photos${g.id ? " to this album" : ""}">＋<span>Add photos</span><input type="file" data-album-upload="${esc(g.id)}" accept="${IMG_TYPES}" multiple hidden /></label></div>
+        </section>`;
+      }).join("");
     };
     $("#item-fields").innerHTML = fields.map((f) => f.type === "qr" ? `
       <div class="qr-row" data-key="${f.key}">
         <span class="qr-thumb">${values[f.key] ? `<img src="${esc(src(values[f.key]))}" alt="" />` : "No QR yet"}</span>
         <div class="qr-fields"><span class="muted small">${esc(f.label)}. It's kept exactly as you upload it, so banking apps can read it.</span>
           <label class="btn btn-ghost gloss">${values[f.key] ? "Replace QR" : "Upload QR"}<input type="file" data-qr-file accept="image/png, image/jpeg, image/webp" hidden /></label></div>
-      </div>` : f.type === "images" ? `
-      <fieldset class="ed-project-images"><legend>${esc(f.label)}</legend><div class="project-image-edit-grid" data-images-grid="${f.key}"></div>
-        <label class="btn btn-ghost gloss">＋ Add project photos<input type="file" data-images-upload="${f.key}" accept="${IMG_TYPES}" multiple hidden /></label>
+      </div>` : f.type === "albums" ? `
+      <fieldset class="ed-project-images"><legend>${esc(f.label)}</legend>
+        <p class="muted small ed-hint">The first photo is the project's cover (★ picks another). Albums show as folders in the project's gallery: sketches, pages, behind the scenes…</p>
+        <div data-albums-body></div>
+        <button type="button" class="btn btn-ghost gloss ed-album-new" data-album-new>＋ New album</button>
       </fieldset>` : f.type === "select" ? `
       <label>${esc(f.label)}<select data-key="${f.key}">${f.options.map(([value, label]) => `<option value="${esc(value)}" ${String(values[f.key] ?? "") === String(value) ? "selected" : ""}>${esc(label)}</option>`).join("")}</select></label>` : `
       <label>${esc(f.label)}${f.type === "textarea"
-        ? `<textarea data-key="${f.key}" rows="${f.key === "credits" ? 7 : 3}" ${f.key === "credits" ? 'placeholder="Music — Track title — https://youtube.com/..."' : ""}>${esc(values[f.key] || "")}</textarea>`
+        ? `<textarea data-key="${f.key}" rows="${albumField && ["credits", "description"].includes(f.key) ? 6 : 3}" ${albumField ? `placeholder="${esc(TEXT_HINTS[f.key] || "")}"` : ""}>${esc(values[f.key] || "")}</textarea>${albumField && TEXT_TIPS[f.key] ? `<small class="ed-hint muted">${TEXT_TIPS[f.key]}</small>` : ""}`
         : `<input data-key="${f.key}" type="${f.type === "email" ? "email" : "text"}" value="${esc(values[f.key] || "")}" ${f.type === "url" ? 'inputmode="url" placeholder="https://"' : ""} />`}</label>`).join("");
-    fields.filter((f) => f.type === "images").forEach((f) => {
-      const input = $(`[data-images-upload="${f.key}"]`, d);
-      input.addEventListener("change", () => {
-        const good = usableImages(input.files);
-        input.value = "";
-        imageDraft[f.key].push(...good.map((file) => ({ path: stage(file), caption: "" })));
-        paintImages(f.key);
-      });
-      paintImages(f.key);
-    });
+    paintAlbums();
     $("#item-fields").onclick = (e) => {
-      const b = e.target.closest("[data-image-remove], [data-image-move]");
-      if (!b) return;
-      const rows = imageDraft[b.dataset.imageKey];
-      if (b.hasAttribute("data-image-remove")) rows.splice(+b.dataset.imageRemove, 1);
-      else {
-        const from = +b.dataset.imageIndex, to = from + (b.dataset.imageMove === "up" ? -1 : 1);
-        [rows[from], rows[to]] = [rows[to], rows[from]];
-      }
-      paintImages(b.dataset.imageKey);
+      const b = e.target.closest("button");
+      if (!b || !draft) return;
+      const rows = draft.photos;
+      if (b.hasAttribute("data-album-new")) {
+        draft.albums.push({ id: uid(), name: `Album ${draft.albums.length + 1}` });
+        paintAlbums();
+        const last = $$("[data-album-name]", d).pop();
+        last?.focus(); last?.select();
+      } else if (b.dataset.albumDelete) {
+        draft.albums = draft.albums.filter((a) => a.id !== b.dataset.albumDelete);
+        rows.forEach((ph) => { if (ph.album === b.dataset.albumDelete) ph.album = ""; });
+      } else if (b.dataset.albumShift) {
+        const from = +b.dataset.albumIndex, to = from + +b.dataset.albumShift;
+        [draft.albums[from], draft.albums[to]] = [draft.albums[to], draft.albums[from]];
+      } else if (b.dataset.photoRemove) rows.splice(+b.dataset.photoRemove, 1);
+      else if (b.dataset.photoCover) rows.unshift(...rows.splice(+b.dataset.photoCover, 1));
+      else if (b.dataset.photoMove) { // swap with the next or previous photo of the same album
+        const from = +b.dataset.photoIndex, step = +b.dataset.photoMove, here = albumOf(rows[from]);
+        let to = from + step;
+        while (to >= 0 && to < rows.length && albumOf(rows[to]) !== here) to += step;
+        if (to >= 0 && to < rows.length) [rows[from], rows[to]] = [rows[to], rows[from]];
+      } else return;
+      if (!b.hasAttribute("data-album-new")) paintAlbums();
+    };
+    $("#item-fields").onchange = (e) => {
+      const el = e.target;
+      if (!draft) return;
+      if (el.matches("[data-album-upload]")) {
+        const good = usableImages(el.files);
+        el.value = "";
+        draft.photos.push(...good.map((file) => ({ path: stage(file), caption: "", album: el.dataset.albumUpload })));
+        paintAlbums();
+      } else if (el.matches("[data-photo-album]")) {
+        draft.photos[+el.dataset.photoAlbum].album = el.value;
+        paintAlbums();
+      } else if (el.matches("[data-album-name]")) paintAlbums(); // the album pickers show the new name
+    };
+    $("#item-fields").oninput = (e) => {
+      const el = e.target;
+      if (!draft || !el.matches("[data-album-name]")) return;
+      const album = draft.albums.find((a) => a.id === el.dataset.albumName);
+      if (album) album.name = el.value;
     };
     $$("[data-qr-file]", d).forEach((input) => input.addEventListener("change", () => {
       const [file] = usableImages(input.files, ["png", "jpeg", "webp"]);
@@ -1082,7 +1138,11 @@
         const out = { ...values, ...staged };
         $$("[data-key]:is(input, textarea, select)", d).forEach((el) => (out[el.dataset.key] = el.value.trim()));
         for (const f of fields) {
-          if (f.type === "images") { out[f.key] = imageDraft[f.key]; continue; }
+          if (f.type === "albums") {
+            out.albums = draft.albums.map((a) => ({ id: a.id, name: (a.name || "").trim() || "Untitled album" }));
+            out[f.key] = draft.photos.map((ph) => ({ ...ph, album: albumOf(ph) }));
+            continue;
+          }
           const v = out[f.key];
           const wrong = f.type === "url" && v && !webLink(v) ? `“${v}” doesn't look like a link.`
             : f.type === "email" && v && !isEmail(v) ? `“${v}” doesn't look like an email address.` : "";
@@ -2541,7 +2601,9 @@
     site.projects.items.forEach((p) => {
       p.title = (p.title || "").trim(); p.primary_url = (p.primary_url || "").trim();
       p.description = (p.description || "").trim(); p.credits = (p.credits || "").trim();
-      p.photos = (p.photos || []).filter((photo) => photo.path);
+      p.albums = (p.albums || []).filter((a) => a?.id).map((a) => ({ id: a.id, name: (a.name || "").trim() || "Untitled album" }));
+      const albumIds = new Set(p.albums.map((a) => a.id));
+      p.photos = (p.photos || []).filter((photo) => photo.path).map((photo) => ({ ...photo, album: albumIds.has(photo.album) ? photo.album : "" }));
     });
     delete site.payment.steps; delete site.payment.steps_title; // replaced by the process cards
   }

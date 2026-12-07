@@ -222,7 +222,8 @@ function showRoute() {
   const { route, arg, sub, parts } = currentRoute();
   if (route === "service" && !renderServiceDetail(arg)) { location.replace("#commission"); return; }
   const inGallery = route === "artwork" && showRoute.last === "artwork"; // moving between folders: stay at the gallery
-  showRoute.last = route;
+  const inProject = route === "projects" && !!arg && showRoute.last === `projects/${arg}`; // between the albums of one project
+  showRoute.last = route === "projects" && arg ? `projects/${arg}` : route;
   const page = $(`[data-page="${route}"]`);
   if (!page) return;
   // Switch pages before drawing gallery content so a rendering error cannot leave the old page visible.
@@ -301,10 +302,11 @@ function showRoute() {
     routeCharacter = "";
     if (lb.open && lbArtworkHash) lb.close();
   }
-  if (!inGallery) { page.style.animation = "none"; page.offsetHeight; page.style.animation = ""; }
+  if (!inGallery && !inProject) { page.style.animation = "none"; page.offsetHeight; page.style.animation = ""; }
   const bar = $(".art-bar").getBoundingClientRect().top + scrollY - 90;
   const termsSection = route === "terms" && arg ? document.getElementById(arg) : null;
   if (termsSection) window.scrollTo({ top: termsSection.getBoundingClientRect().top + scrollY - 96, behavior: "smooth" });
+  else if (inProject && $("#project-gallery")) window.scrollTo({ top: $("#project-gallery").getBoundingClientRect().top + scrollY - 96 });
   else window.scrollTo({ top: inGallery ? Math.min(scrollY, bar) : 0 });
   requestAnimationFrame(refreshImageLoaders);
   rendered();
@@ -461,50 +463,257 @@ function renderSite() {
   rendered();
 }
 
-function projectCover(project) {
-  const photo = project.photos?.find((p) => p.path);
-  return photo ? Rette.publicUrl(photo.path) : "";
-}
-function projectCard(project, i) {
-  const cover = projectCover(project);
-  const href = `#projects/${encodeURIComponent(project.id || "")}`;
-  return `<article class="project-card panel gloss" data-i="${i}">
-    <a class="project-card-link" href="${href}">
-      <div class="project-card-cover">${cover ? `<img src="${esc(cover)}" alt="" loading="lazy" />` : `<span class="project-cover-empty" aria-hidden="true">${project.kind === "book" ? "▤" : "▶"}</span>`}</div>
-      <div class="project-card-copy"><span class="eyebrow">${project.kind === "book" ? "Book / manga" : "Video project"}</span>
-        <h2 data-f="title" data-ph="Project title">${esc(project.title || "Untitled project")}</h2>
-        ${project.description ? `<p data-f="description">${esc(project.description)}</p>` : ""}
-        <span class="project-card-cta">View project <span aria-hidden="true">→</span></span>
-      </div>
-    </a>
-  </article>`;
-}
-function youtubeEmbed(link) {
-  try {
-    const url = new URL(link);
-    const host = url.hostname.replace(/^www\./, "");
-    let id = host === "youtu.be" ? url.pathname.split("/")[1]
-      : ["youtube.com", "m.youtube.com", "youtube-nocookie.com"].includes(host)
-        ? url.pathname.match(/^\/(?:watch|embed|shorts)\/?$/) ? url.searchParams.get("v") : url.pathname.match(/^\/(?:embed|shorts)\/([^/]+)/)?.[1]
-        : "";
-    return /^[\w-]{11}$/.test(id || "") ? `https://www.youtube-nocookie.com/embed/${id}` : "";
-  } catch { return ""; }
-}
-function projectCredits(text) {
-  return String(text || "").split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
-    const match = line.match(/https?:\/\/\S+/);
-    if (!match) return `<li>${esc(line)}</li>`;
-    const urlText = match[0].replace(/[.,;)]+$/, ""), href = safeProjectUrl(urlText);
-    return `<li>${esc(line.slice(0, match.index))}${href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(urlText)}</a>` : esc(urlText)}${esc(line.slice(match.index + urlText.length))}</li>`;
-  }).join("");
+/* ---------------- projects: videos and books, their photo albums, and credits with link previews ---------------- */
+const PROJECT_KIND = { video: "Video project", book: "Book / manga" };
+const projectKind = (p) => (p?.kind === "book" ? "book" : "video");
+const projectPhotos = (p) => (p?.photos || []).filter((photo) => photo?.path);
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const LOOSE_ALBUM = "more";
+/** A project's photos sorted into its albums: named albums in order, then the photos that aren't in one. */
+function projectAlbums(project) {
+  const photos = projectPhotos(project);
+  const named = (project.albums || []).filter((a) => a?.id).map((a) => ({ id: a.id, name: a.name || "Untitled album", photos: photos.filter((ph) => ph.album === a.id) }));
+  const known = new Set(named.map((a) => a.id));
+  const loose = photos.filter((ph) => !ph.album || !known.has(ph.album));
+  return { named, loose, all: photos };
 }
 function safeProjectUrl(value) {
   try { const url = new URL(value); return /^https?:$/.test(url.protocol) ? url.href : ""; }
   catch { return ""; }
 }
+const URL_IN_TEXT = /https?:\/\/[^\s<>"]+/g;
+const HAS_URL = /https?:[/][/]/i;
+const trimUrl = (u) => u.replace(/[.,;:!?'"）)\]」』】>]+$/, "");
+const prettyUrl = (u) => u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+/** Text with its web addresses turned into links. */
+function linkifyText(text) {
+  text = String(text || "");
+  let out = "", last = 0;
+  for (const m of text.matchAll(URL_IN_TEXT)) {
+    const raw = trimUrl(m[0]), href = safeProjectUrl(raw);
+    out += esc(text.slice(last, m.index));
+    out += href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(prettyUrl(raw))}</a>` : esc(raw);
+    last = m.index + raw.length;
+  }
+  return out + esc(text.slice(last));
+}
+
+/* ----- what a link points to, and a picture for it ----- */
+const SITE_NAMES = [[/youtu\.?be/, "YouTube"], [/nicovideo|nico\.ms/, "Niconico"], [/vimeo/, "Vimeo"], [/spotify/, "Spotify"], [/soundcloud/, "SoundCloud"],
+  [/bandcamp/, "Bandcamp"], [/(^|\.)x\.com|twitter/, "X"], [/instagram/, "Instagram"], [/tiktok/, "TikTok"], [/pixiv/, "pixiv"], [/bilibili/, "bilibili"],
+  [/vgen/, "VGen"], [/ko-?fi/, "Ko-fi"], [/deviantart/, "DeviantArt"], [/tumblr/, "Tumblr"], [/bsky/, "Bluesky"], [/twitch/, "Twitch"], [/patreon/, "Patreon"],
+  [/webtoons/, "WEBTOON"], [/tapas/, "Tapas"], [/amazon/, "Amazon"], [/booth\.pm/, "BOOTH"], [/itch\.io/, "itch.io"], [/apple\.com/, "Apple"]];
+function youtubeId(url) {
+  const host = url.hostname.replace(/^(www|m|music)\./, "");
+  const id = host === "youtu.be" ? url.pathname.split("/")[1]
+    : ["youtube.com", "youtube-nocookie.com"].includes(host)
+      ? url.pathname.match(/^\/watch\/?$/) ? url.searchParams.get("v") : url.pathname.match(/^\/(?:embed|shorts|live|v)\/([^/]+)/)?.[1]
+      : "";
+  return /^[\w-]{11}$/.test(id || "") ? id : "";
+}
+/** Everything we can tell about a link without asking anyone: its site, a picture, and a player if it has one. */
+function linkInfo(href) {
+  let url;
+  try { url = new URL(href); } catch { return null; }
+  if (!/^https?:$/.test(url.protocol)) return null;
+  const host = url.hostname.replace(/^(www|m|sp)\./, "");
+  const site = SITE_NAMES.find(([re]) => re.test(host))?.[1] || host;
+  const base = { href: url.href, host, site, type: "web", thumb: "", embed: "", label: "", oembed: "" };
+  const yt = youtubeId(url);
+  if (yt) return { ...base, site: host.startsWith("music.") ? "YouTube Music" : "YouTube", type: "video", thumb: `https://i.ytimg.com/vi/${yt}/hqdefault.jpg`,
+    embed: `https://www.youtube-nocookie.com/embed/${yt}`, label: "YouTube video", oembed: `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${yt}`)}` };
+  if (/(^|\.)nicovideo\.jp$|^nico\.ms$/.test(url.hostname)) {
+    const video = url.pathname.match(/^\/(?:watch\/)?((?:sm|nm|so)(\d+))/);
+    if (video) return { ...base, type: "video", thumb: video[1].startsWith("so") ? "" : `https://nicovideo.cdn.nimg.jp/thumbnails/${video[2]}/${video[2]}`,
+      embed: `https://embed.nicovideo.jp/watch/${video[1]}`, label: `Niconico video · ${video[1]}` };
+    const user = url.pathname.match(/^\/user\/(\d+)/);
+    if (user) return { ...base, type: "profile", thumb: `https://secure-dcdn.cdn.nimg.jp/nicoaccount/usericon/${Math.floor(user[1] / 10000)}/${user[1]}.jpg`, label: "Niconico profile" };
+  }
+  if (/vimeo\.com$/.test(host)) {
+    const id = url.pathname.match(/^\/(?:video\/)?(\d+)/)?.[1];
+    return { ...base, type: id ? "video" : "web", embed: id ? `https://player.vimeo.com/video/${id}` : "", label: id ? "Vimeo video" : "",
+      oembed: id ? `https://vimeo.com/api/oembed.json?url=${encodeURIComponent(url.href)}` : "" };
+  }
+  if (host === "open.spotify.com") return { ...base, type: "music", label: "Listen on Spotify", oembed: `https://open.spotify.com/oembed?url=${encodeURIComponent(url.href)}` };
+  if (/soundcloud\.com$/.test(host)) return { ...base, type: "music", label: "Listen on SoundCloud", oembed: `https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(url.href)}` };
+  if (/bandcamp\.com$/.test(host)) return { ...base, type: "music" };
+  return { ...base, oembed: `https://api.microlink.io/?url=${encodeURIComponent(url.href)}` }; // any other page: its preview picture and title
+}
+/* titles and pictures fetched for links, kept for a week so each visit doesn't ask again */
+const LINK_META_KEY = "rette-link-meta-v1";
+const linkMetaCache = (() => { try { return JSON.parse(localStorage.getItem(LINK_META_KEY) || "{}"); } catch { return {}; } })();
+const linkMetaPending = new Map();
+function fetchLinkMeta(info) {
+  if (!info?.oembed) return Promise.resolve(null);
+  const hit = linkMetaCache[info.href];
+  if (hit && Date.now() - hit.t < 7 * 864e5) return Promise.resolve(hit);
+  if (linkMetaPending.has(info.href)) return linkMetaPending.get(info.href);
+  const job = fetch(info.oembed).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    const d = j?.data || j || {};
+    const meta = { t: Date.now(), title: String(d.title || "").trim(), author: String(d.author_name || d.author || d.publisher || "").trim(),
+      thumb: safeProjectUrl(d.thumbnail_url || d.image?.url || "") };
+    linkMetaCache[info.href] = meta;
+    try { localStorage.setItem(LINK_META_KEY, JSON.stringify(linkMetaCache)); } catch { /* storage full or off */ }
+    return meta;
+  }).catch(() => null).finally(() => linkMetaPending.delete(info.href));
+  linkMetaPending.set(info.href, job);
+  return job;
+}
+const faviconUrl = (host) => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`;
+/** The site's own icon on a soft tile: for links with no picture of their own. */
+function linkFallback(info) {
+  const file = iconFile(info.site, info.href);
+  return `<span class="link-fallback"><img src="${file ? `icons/${file}` : esc(faviconUrl(info.host))}" alt="" data-image-loader-icon loading="lazy" /><small>${esc(info.site)}</small></span>`;
+}
+function linkThumbInner(info, thumb) {
+  return thumb ? `<img class="link-thumb-img" src="${esc(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : linkFallback(info);
+}
+/** A link shown as a card with a picture: the role (Music, Vocals…), the title, and where it goes. */
+function linkCard({ href, title = "", role = "" }) {
+  const info = linkInfo(href);
+  if (!info) return "";
+  const cached = linkMetaCache[info.href];
+  const shownTitle = title || cached?.title || info.label || prettyUrl(info.href);
+  const thumb = info.thumb || cached?.thumb || "";
+  const glyph = info.type === "video" ? "▶" : info.type === "music" ? "♪" : "";
+  return `<a class="link-card gloss is-${info.type}" href="${esc(info.href)}" target="_blank" rel="noopener" data-link-card="${esc(info.href)}" ${title ? "data-titled" : ""}>
+    <span class="link-thumb">${linkThumbInner(info, thumb)}${glyph ? `<span class="link-glyph" aria-hidden="true">${glyph}</span>` : ""}</span>
+    <span class="link-copy">
+      <small class="link-role">${esc(role || info.site)}</small>
+      <b class="link-title">${esc(shownTitle)}</b>
+      <span class="link-host">${esc(role ? info.site : info.host)} <span aria-hidden="true">↗</span></span>
+    </span>
+  </a>`;
+}
+/** Fill in titles and pictures that need asking the site (YouTube, Spotify, SoundCloud, Vimeo, other pages). */
+function hydrateLinkCards(root) {
+  $$("[data-link-card]", root).forEach((card) => {
+    const info = linkInfo(card.dataset.linkCard);
+    if (!info?.oembed) return;
+    fetchLinkMeta(info).then((meta) => {
+      if (!meta || !card.isConnected) return;
+      if (!card.hasAttribute("data-titled") && meta.title) $(".link-title", card).textContent = meta.title;
+      if (!info.thumb && meta.thumb && !$(".link-thumb-img", card)) $(".link-fallback", card)?.replaceWith(Object.assign(document.createElement("img"), { className: "link-thumb-img", src: meta.thumb, alt: "", loading: "lazy", referrerPolicy: "no-referrer" }));
+    });
+  });
+}
+// a picture that won't load becomes the site's icon tile
+document.addEventListener("error", (e) => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement)) return;
+  if (img.matches(".link-thumb-img")) {
+    const info = linkInfo(img.closest("[data-link-card]")?.dataset.linkCard || "");
+    if (info) img.outerHTML = linkFallback(info);
+  } else if (img.matches(".project-cover-img[data-fallback]")) img.closest(".project-card-cover, .project-media")?.classList.add("no-cover");
+}, true);
+
+/* ----- descriptions and credits: paragraphs, "Role: name" rows, small headings, and link cards ----- */
+const FACT = /^([^:：\n]{1,32}?)\s*[:：]\s*(.+)$/;
+const ROLE_SEP = /\s+[—–|]\s+|\s+-\s+/;
+function parseProjectText(text, credits = false) {
+  const blocks = [];
+  let open = null; // the block lines are being added to
+  const add = (type, item) => {
+    if (open?.type !== type || type === "heading") blocks.push(open = { type, items: [] });
+    open.items.push(item);
+  };
+  String(text || "").replace(/\r/g, "").split("\n").forEach((raw) => {
+    const line = raw.trim();
+    if (!line) { open = null; return; }
+    if (/^[\p{P}\p{S}\s]+$/u.test(line)) return; // a lone ":" or "---" between parts
+    const urls = [...line.matchAll(URL_IN_TEXT)].map((m) => trimUrl(m[0])).filter(safeProjectUrl);
+    const rest = urls.length === 1 ? line.replace(urls[0], " ").replace(/\s+/g, " ").replace(/^[\s:：—–|\-→>]+|[\s:：—–|\-→>]+$/g, "").trim() : "";
+    if (urls.length === 1 && rest.length <= 90) { // a line that is a link: "url", "Role: url", "Role — Title — url"
+      let role = "", title = rest;
+      const fact = rest.match(FACT), parts = rest.split(ROLE_SEP).map((s) => s.trim()).filter(Boolean);
+      if (fact) [, role, title] = fact;
+      else if (parts.length > 1 && parts[0].length <= 32) { role = parts[0]; title = parts.slice(1).join(" — "); }
+      if (!title && !role && open?.type === "para") { // the line right above names it
+        const above = open.items[open.items.length - 1];
+        if (!HAS_URL.test(above) && above.length <= 90) { title = above; open.items.pop(); if (!open.items.length) { blocks.pop(); open = null; } }
+      }
+      return add("links", { href: urls[0], title: title.trim(), role: role.trim() });
+    }
+    if (!urls.length && line.length <= 40 && /[:：]$/.test(line)) return add("heading", line.replace(/[:：]$/, "").trim());
+    const fact = line.match(FACT);
+    if (fact && !HAS_URL.test(fact[1]) && !/^(https?|d+)$/i.test(fact[1])) return add("facts", { label: fact[1], value: fact[2] });
+    const parts = credits ? line.split(ROLE_SEP).map((s) => s.trim()).filter(Boolean) : [];
+    if (parts.length > 1 && parts[0].length <= 32 && !HAS_URL.test(parts[0])) return add("facts", { label: parts[0], value: parts.slice(1).join(" — ") });
+    add("para", line);
+  });
+  return blocks;
+}
+function projectRichText(text, credits = false) {
+  return parseProjectText(text, credits).map((b) =>
+    b.type === "heading" ? `<h3 class="rich-heading">${esc(b.items[0])}</h3>`
+      : b.type === "facts" ? `<dl class="credit-rows">${b.items.map((f) => `<div><dt>${esc(f.label)}</dt><dd>${linkifyText(f.value)}</dd></div>`).join("")}</dl>`
+        : b.type === "links" ? `<div class="link-cards">${b.items.map(linkCard).join("")}</div>`
+          : `<p>${b.items.map(linkifyText).join("<br>")}</p>`).join("");
+}
+/** The first words of a description, for a card: no links, no "Role: name" rows. */
+function projectSummary(project) {
+  const para = parseProjectText(project.description).find((b) => b.type === "para");
+  return para ? para.items.join(" ").replace(URL_IN_TEXT, "").replace(/\s+/g, " ").trim() : "";
+}
+/** The picture that stands for a project: its cover photo, or the thumbnail of its video. */
+function projectCover(project) {
+  const photo = projectPhotos(project)[0];
+  if (photo) return { url: Rette.publicUrl(photo.path), photo: true };
+  const info = linkInfo(project.primary_url || "");
+  const thumb = info?.thumb || linkMetaCache[info?.href]?.thumb || "";
+  return thumb ? { url: thumb, photo: false } : null;
+}
+const KIND_GLYPH = { video: "▶", book: "▤" };
+function projectCard(project, i) {
+  const kind = projectKind(project), cover = projectCover(project);
+  const { named, all } = projectAlbums(project);
+  const href = `#projects/${encodeURIComponent(project.id || "")}`;
+  const summary = projectSummary(project);
+  const site = linkInfo(project.primary_url || "")?.site;
+  const meta = [all.length ? plural(all.length, "photo") : "", named.length ? plural(named.length, "album") : "", !all.length && site ? site : ""].filter(Boolean).join(" · ");
+  return `<article class="project-card gloss is-${kind}" data-i="${i}">
+    <a class="project-card-link" href="${href}" aria-label="${esc(project.title || "Untitled project")}">
+      <span class="project-card-cover ${cover ? "" : "no-cover"}">
+        ${cover ? `<img class="project-cover-img" src="${esc(cover.url)}" alt="" loading="lazy" ${cover.photo ? "" : 'referrerpolicy="no-referrer" data-fallback'} />` : ""}
+        <span class="project-cover-empty" aria-hidden="true">${KIND_GLYPH[kind]}</span>
+        <span class="project-kind-badge"><span aria-hidden="true">${KIND_GLYPH[kind]}</span>${kind === "book" ? "Book" : "Video"}</span>
+      </span>
+      <span class="project-card-copy">
+        <b class="project-card-title">${esc(project.title || "Untitled project")}</b>
+        ${summary ? `<span class="project-card-text">${esc(summary)}</span>` : ""}
+        <span class="project-card-foot"><span>${esc(meta)}</span><span class="project-card-cta">View <span aria-hidden="true">→</span></span></span>
+      </span>
+    </a>
+  </article>`;
+}
+function albumFolder(project, album) {
+  const pics = album.photos.slice(0, 3);
+  return `<a class="folder album-folder" href="#projects/${encodeURIComponent(project.id)}/${encodeURIComponent(album.id)}" data-album="${esc(album.id)}">
+    <span class="folder-tab" aria-hidden="true"></span>
+    <span class="folder-pics n${pics.length}">${pics.map((ph) => `<img src="${esc(Rette.publicUrl(ph.path))}" alt="" loading="lazy" />`).join("") || '<span class="folder-empty">Empty album</span>'}</span>
+    <span class="folder-info">${FOLDER}<span><b>${esc(album.name)}</b><small>${plural(album.photos.length, "photo")}</small></span></span>
+  </a>`;
+}
+function photoGrid(photos, albumName) {
+  return `<div class="project-gallery">${photos.map((ph, n) => `<button type="button" class="project-photo gloss" data-photo="${n}" aria-label="View ${esc(ph.caption || `${albumName}, photo ${n + 1}`)}">
+    <img src="${esc(Rette.publicUrl(ph.path))}" alt="${esc(ph.caption || "")}" loading="lazy" />${ph.caption ? `<span class="project-photo-caption">${esc(ph.caption)}</span>` : ""}</button>`).join("")}</div>`;
+}
+/** The gallery of a project: album folders, or one album open, or just the photos when there are no albums. */
+function projectGallery(project, albumId) {
+  const { named, loose } = projectAlbums(project);
+  const albums = [...named, ...(loose.length && named.length ? [{ id: LOOSE_ALBUM, name: "More photos", photos: loose }] : [])];
+  const open = albums.find((a) => a.id === albumId);
+  const base = `#projects/${encodeURIComponent(project.id)}`;
+  if (open) return { photos: open.photos, name: open.name, html: `
+    <nav class="crumbs" aria-label="Album"><a href="${base}">${FOLDER}Gallery</a><span class="crumb-sep" aria-hidden="true">›</span><b>${esc(open.name)}</b></nav>
+    ${open.photos.length ? photoGrid(open.photos, open.name) : '<p class="muted project-empty">This album has no photos yet.</p>'}` };
+  if (!named.length) return { photos: loose, name: "Gallery", html: loose.length ? photoGrid(loose, "Gallery") : "" };
+  return { photos: [], name: "", html: `<div class="folders album-folders">${albums.map((a) => albumFolder(project, a)).join("")}</div>` };
+}
+let projectsFilter = "all";
 function renderProjects() {
   const items = DATA.site.projects?.items || [];
-  const visible = items.map((project, i) => ({ project, i })).filter(({ project }) => EDITING || project.title || project.primary_url || project.photos?.length);
+  const visible = items.map((project, i) => ({ project, i })).filter(({ project }) => EDITING || project.title || project.primary_url || projectPhotos(project).length);
   const featured = visible.filter(({ project }) => project.featured !== false).slice(0, 3);
   const homeWrap = $("#home-projects-wrap");
   if (homeWrap) {
@@ -513,34 +722,89 @@ function renderProjects() {
   }
   const tab = $("#projects-tab");
   if (tab) tab.hidden = !visible.length && !EDITING;
+  const kinds = new Set(visible.map(({ project }) => projectKind(project)));
+  if (!kinds.has(projectsFilter)) projectsFilter = "all";
+  const filters = $("#project-filters");
+  if (filters) {
+    filters.hidden = kinds.size < 2 || EDITING;
+    filters.innerHTML = [["all", "All", visible.length], ["video", "Videos", visible.filter(({ project }) => projectKind(project) === "video").length], ["book", "Books", visible.filter(({ project }) => projectKind(project) === "book").length]]
+      .map(([k, label, n]) => `<button class="filter gloss ${projectsFilter === k ? "is-active" : ""}" type="button" role="tab" aria-selected="${projectsFilter === k}" data-project-filter="${k}">${label} <span class="count">${n}</span></button>`).join("");
+  }
   const grid = $("#projects-grid");
-  if (grid) grid.innerHTML = visible.map(({ project, i }) => projectCard(project, i)).join("") || (!EDITING ? `<p class="muted project-empty">No projects have been added yet.</p>` : "");
+  if (grid) grid.innerHTML = visible.filter(({ project }) => EDITING || projectsFilter === "all" || projectKind(project) === projectsFilter)
+    .map(({ project, i }) => projectCard(project, i)).join("") || (!EDITING ? `<p class="muted project-empty">No projects have been added yet.</p>` : "");
 
   const index = $("#projects-index"), detail = $("#project-detail");
   if (!index || !detail) return;
-  const { arg } = currentRoute();
-  let id = "";
-  try { id = decodeURIComponent(arg || ""); } catch { id = arg || ""; }
-  const project = items.find((item) => item.id === id);
+  const { route, arg, sub } = currentRoute();
+  const decode = (s) => { try { return decodeURIComponent(s || ""); } catch { return s || ""; } };
+  const project = route === "projects" ? items.find((item) => item.id === decode(arg)) : null;
   index.hidden = !!project;
   detail.hidden = !project;
   if (!project) { detail.innerHTML = ""; return; }
-
-  const cover = projectCover(project), mediaUrl = safeProjectUrl(project.primary_url || ""), embed = project.kind === "book" ? "" : youtubeEmbed(mediaUrl);
-  const photos = (project.photos || []).filter((photo) => photo.path);
-  const credits = projectCredits(project.credits);
-  detail.innerHTML = `<a class="back-link" href="#projects">← All projects</a>
-    <header class="project-detail-head"><p class="eyebrow">${project.kind === "book" ? "Book / manga" : "Video project"}</p><h1 class="display sm">${esc(project.title || "Untitled project")}</h1>
-      ${EDITING ? `<button type="button" class="ed-ui ed-add" data-act="project-edit" data-project-id="${esc(project.id)}">✎ Edit project</button>` : ""}
-      ${project.description ? `<p class="lede">${esc(project.description).replace(/\n/g, "<br>")}</p>` : ""}</header>
-    <section class="project-main" aria-label="Project media">
-      ${embed ? `<div class="project-player"><iframe src="${esc(embed)}" title="${esc(project.title || "Project video")}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div><a class="project-watch-link" href="${esc(mediaUrl)}" target="_blank" rel="noopener">Open on YouTube ↗</a>`
-        : mediaUrl ? `<a class="project-primary-link" href="${esc(mediaUrl)}" target="_blank" rel="noopener">${cover ? `<img src="${esc(cover)}" alt="" />` : ""}<span>${project.kind === "book" ? "Read this project" : "Watch this project"} <b aria-hidden="true">↗</b></span></a>`
-          : `<div class="project-primary-link">${cover ? `<img src="${esc(cover)}" alt="" />` : ""}<span>Project link not added</span></div>`}
-    </section>
-    ${credits ? `<section class="project-credits"><h2 class="section-title">Credits &amp; details</h2><ul>${credits}</ul></section>` : ""}
-    ${photos.length ? `<section class="project-gallery-section"><h2 class="section-title">Project gallery</h2><div class="project-gallery">${photos.map((photo, i) => `<a href="${esc(Rette.publicUrl(photo.path))}" target="_blank" rel="noopener" aria-label="Open project image ${i + 1}"><img src="${esc(Rette.publicUrl(photo.path))}" alt="${esc(photo.caption || `${project.title || "Project"}, image ${i + 1}`)}" loading="lazy" /></a>`).join("")}</div></section>` : ""}`;
+  renderProjectDetail(project, decode(sub));
 }
+function renderProjectDetail(project, albumId) {
+  const detail = $("#project-detail");
+  const kind = projectKind(project), cover = projectCover(project);
+  const mediaUrl = safeProjectUrl(project.primary_url || ""), info = linkInfo(mediaUrl);
+  const embed = kind === "video" ? info?.embed : "";
+  const { named, all } = projectAlbums(project);
+  const gallery = projectGallery(project, albumId);
+  const about = projectRichText(project.description), credits = projectRichText(project.credits, true);
+  const action = kind === "book" ? "Read" : info?.type === "music" ? "Listen" : "Watch";
+  const media = embed
+    ? `<div class="project-media is-player"><iframe src="${esc(embed)}" title="${esc(project.title || "Project video")}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>`
+    : `<${mediaUrl ? `a href="${esc(mediaUrl)}" target="_blank" rel="noopener"` : "div"} class="project-media is-${kind} ${cover ? "" : "no-cover"}">
+        ${cover ? `<img class="project-media-blur" src="${esc(cover.url)}" alt="" aria-hidden="true" ${cover.photo ? "" : 'referrerpolicy="no-referrer"'} /><img class="project-media-img project-cover-img" src="${esc(cover.url)}" alt="" ${cover.photo ? "" : 'referrerpolicy="no-referrer" data-fallback'} />` : ""}
+        <span class="project-cover-empty" aria-hidden="true">${KIND_GLYPH[kind]}</span>
+        ${mediaUrl ? `<span class="project-media-go">${action} on ${esc(info?.site || "the web")} <b aria-hidden="true">↗</b></span>` : ""}
+      </${mediaUrl ? "a" : "div"}>`;
+  const facts = [
+    ["Format", kind === "book" ? "Book / manga" : "Video"],
+    info ? ["Platform", info.site] : null,
+    all.length ? ["Photos", plural(all.length, "photo")] : null,
+    named.length ? ["Albums", named.map((a) => a.name).join(", ")] : null,
+  ].filter(Boolean);
+  detail.innerHTML = `<a class="back-link" href="#projects">← All projects</a>
+    <header class="project-detail-head">
+      <p class="eyebrow">${PROJECT_KIND[kind]}</p>
+      <h1 class="project-title">${esc(project.title || "Untitled project")}</h1>
+      ${EDITING ? `<button type="button" class="ed-ui ed-add" data-act="project-edit" data-project-id="${esc(project.id)}">✎ Edit project, photos and albums</button>` : ""}
+    </header>
+    <div class="project-layout ${about ? "" : "no-about"}">
+      ${media}
+      <aside class="project-side">
+        <section class="project-info panel" aria-labelledby="project-info-title">
+          <h2 class="project-panel-title" id="project-info-title">Project info</h2>
+          <dl class="credit-rows">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+          ${mediaUrl || all.length ? `<div class="project-info-actions">
+            ${mediaUrl ? `<a class="btn btn-primary gloss" href="${esc(mediaUrl)}" target="_blank" rel="noopener">${action} on ${esc(info?.site || "the web")} ↗</a>` : ""}
+            ${all.length ? `<a class="btn btn-ghost gloss" href="#project-gallery" data-jump-gallery>View gallery · ${all.length}</a>` : ""}
+          </div>` : ""}
+        </section>
+        ${credits ? `<section class="project-credits panel" aria-labelledby="project-credits-title"><h2 class="project-panel-title" id="project-credits-title">Credits</h2><div class="project-rich">${credits}</div></section>` : ""}
+      </aside>
+      ${about ? `<section class="project-about" aria-labelledby="project-about-title"><h2 class="section-title" id="project-about-title">About</h2><div class="project-rich">${about}</div></section>` : ""}
+    </div>
+    ${gallery.html ? `<section class="project-gallery-section" id="project-gallery"><h2 class="section-title">Gallery</h2>${gallery.html}</section>` : ""}`;
+  hydrateLinkCards(detail);
+  const list = gallery.photos.map((ph, n) => ({ projectPhoto: true, id: `${project.id}-${n}`, title: ph.caption || `${gallery.name} · ${n + 1} of ${gallery.photos.length}`,
+    url: Rette.publicUrl(ph.path), description: "", albumHash: `#projects/${encodeURIComponent(project.id)}${albumId ? `/${encodeURIComponent(albumId)}` : ""}` }));
+  detail.onclick = (e) => {
+    const jump = e.target.closest("[data-jump-gallery]");
+    if (jump) { e.preventDefault(); $("#project-gallery")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    const b = e.target.closest("[data-photo]");
+    if (b) openLightbox(list, +b.dataset.photo);
+  };
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-project-filter]");
+  if (!b) return;
+  projectsFilter = b.dataset.projectFilter;
+  renderProjects();
+  rendered();
+});
 
 /** Payment methods grouped by client type: [{ label, methods: [..], i }] */
 function methodGroups(site) {
@@ -1404,7 +1668,7 @@ document.addEventListener("click", (e) => {
     return;
   }
   const button = e.target.closest("[data-art-filter]");
-  if (!button) return;
+  if (!button || (button.id === "lb-title" && lb.classList.contains("is-project"))) return;
   e.preventDefault();
   e.stopPropagation();
   const kind = button.dataset.artFilter, value = button.dataset.filterValue;
@@ -1471,6 +1735,9 @@ function openLightbox(list, i, pic = 0) {
   }
   lbIndex = (i + list.length) % list.length;
   const a = list[lbIndex];
+  const isProjectPhoto = !!a.projectPhoto; // a photo from a project album: none of the artwork details apply
+  lb.classList.toggle("is-project", isProjectPhoto);
+  $("#lb-collection-head h3").textContent = isProjectPhoto ? "More from this album" : "More from this collection";
   const pics = imagesOf(a);
   lbPic = pic < 0 ? pics.length - 1 : Math.min(pic, pics.length - 1);
   $("#lb-img").src = pics[lbPic].url;
@@ -1504,7 +1771,7 @@ function openLightbox(list, i, pic = 0) {
   if (multi && pics[lbPic + 1]) new Image().src = pics[lbPic + 1].url; // get the next picture ready
   const serviceName = DATA.services.find((s) => s.id === p.service_id)?.name;
   $("#lb-collection").hidden = $("#lb-collection-head").hidden = lbList.length < 2;
-  $("#lb-view-all").href = artworkBaseHash(a, p);
+  $("#lb-view-all").href = a.albumHash || artworkBaseHash(a, p);
   $("#lb-title").textContent = title;
   $("#lb-title").dataset.filterValue = title;
   const detailRow = (label, kind, value, text) => {
@@ -1516,11 +1783,11 @@ function openLightbox(list, i, pic = 0) {
   const tone = (p.tone || a.tone) === "light" ? "light" : "dull";
   const desc = (p.own ? p.description : p.description || a.description) || "";
   const characters = DATA.site.artwork_characters?.[a.id] || [];
-  const meta = [
+  const meta = isProjectPhoto ? [] : [
     `<div class="lb-detail"><dt>Character</dt><dd>${characters.length ? characters.map((name) => filterButton("character", name, name, "lb-detail-value")).join(", ") : '<span class="lb-detail-plain">None tagged</span>'}</dd></div>`,
     detailRow("Posted", "year", p.year || a.year, p.year || a.year),
   ].filter(Boolean);
-  const extraMeta = [
+  const extraMeta = isProjectPhoto ? [] : [
     detailRow("Framing", "framing", p.framing, FRAMING_LABEL[p.framing]),
     detailRow("Color tone", "tone", tone, tone === "light" ? "Light colored" : "Dull colored"),
     p.cat === "commission" ? detailRow("Commissioned by", "client", `${p.client_type || ""}|${p.client_name || ""}`, commissionedBy) : "",
