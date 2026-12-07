@@ -1807,9 +1807,9 @@ function openLightbox(list, i, pic = 0) {
   // a proof leads to its finished artwork; an artwork leads to its proof of the conversation
   const goArt = !a.cat && artById(a.artwork_id), goProofs = a.cat ? proofsOf(a.id) : [];
   $("#lb-goto").hidden = !goArt && !goProofs.length;
-  $("#lb-goto").textContent = goArt ? "View the artwork" : "Proof of the conversation";
+  $("#lb-goto span").textContent = goArt ? "View the artwork" : "See proof";
   $("#lb-goto").onclick = () => (goArt ? openLightbox([goArt], 0) : openLightbox(goProofs, 0));
-  $("#lb-actions").hidden = $("#lb-cta").hidden && $("#lb-goto").hidden;
+  $("#lb-actions").hidden = $("#lb-cta").hidden;
   $("#lb-meta").hidden = !meta.length;
   $$("#lb-strip button").forEach((b, j) => b.classList.toggle("is-active", j === lbIndex));
   $(`#lb-strip button[data-j="${lbIndex}"]`)?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });

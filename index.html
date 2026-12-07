@@ -370,14 +370,16 @@
         </section>
         <h3 class="lb-details-heading">Artwork details</h3>
         <dl class="lb-details lb-meta" id="lb-meta"></dl>
-        <button class="lb-download" type="button" id="lb-dl" aria-label="Download artwork"><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M10 2.5v10M5.5 8.5 10 13l4.5-4.5M3 17h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Download Art</button>
+        <div class="lb-download-actions">
+          <button class="lb-download" type="button" id="lb-dl" aria-label="Download artwork"><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M10 2.5v10M5.5 8.5 10 13l4.5-4.5M3 17h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Download</button>
+          <button class="lb-download lb-goto" id="lb-goto" type="button" hidden><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m12.5 12.5 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span></span></button>
+        </div>
         <h3 class="lb-details-subheading">Details</h3>
         <section class="lb-detail-card" aria-label="More artwork details">
           <dl class="lb-details lb-extra-details" id="lb-extra"></dl>
         </section>
         <div class="lb-actions" id="lb-actions">
           <a class="btn btn-primary gloss lb-cta" id="lb-cta" href="#commission" hidden>Commission something like this</a>
-          <button class="btn btn-ghost gloss lb-cta lb-goto" id="lb-goto" type="button" hidden></button>
         </div>
       </figcaption>
       <header class="lb-collection-head" id="lb-collection-head" hidden><h3>More from this collection</h3><a id="lb-view-all" href="#artwork">View all →</a></header>
