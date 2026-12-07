@@ -1068,6 +1068,7 @@
           <label class="btn btn-ghost gloss">${values[f.key] ? "Replace QR" : "Upload QR"}<input type="file" data-qr-file accept="image/png, image/jpeg, image/webp" hidden /></label></div>
       </div>` : f.type === "albums" ? `
       <fieldset class="ed-project-images"><legend>${esc(f.label)}</legend>
+        <label>Project thumbnail<select data-key="cover_source"><option value="photo" ${values.cover_source !== "video" ? "selected" : ""}>Photo cover</option><option value="video" ${values.cover_source === "video" ? "selected" : ""}>Video thumbnail</option></select></label>
         <p class="muted small ed-hint">The first photo is the project's cover (★ picks another). Albums show as folders in the project's gallery: sketches, pages, behind the scenes…</p>
         <div data-albums-body></div>
         <button type="button" class="btn btn-ghost gloss ed-album-new" data-album-new>＋ New album</button>

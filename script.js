@@ -658,10 +658,10 @@ function projectSummary(project) {
 /** The picture that stands for a project: its cover photo, or the thumbnail of its video. */
 function projectCover(project) {
   const photo = projectPhotos(project)[0];
-  if (photo) return { url: Rette.publicUrl(photo.path), photo: true };
+  if (photo && project.cover_source !== "video") return { url: Rette.publicUrl(photo.path), photo: true };
   const info = linkInfo(project.primary_url || "");
   const thumb = info?.thumb || linkMetaCache[info?.href]?.thumb || "";
-  return thumb ? { url: thumb, photo: false } : null;
+  return thumb ? { url: thumb, photo: false } : photo ? { url: Rette.publicUrl(photo.path), photo: true } : null;
 }
 const KIND_GLYPH = { video: "▶", book: "▤" };
 function projectCard(project, i) {
