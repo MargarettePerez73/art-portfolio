@@ -170,9 +170,6 @@ function localText(s) {
   if (lp == null || !methods.length) return "";
   return `<span class="price-local">${s.price_prefix ? `${esc(s.price_prefix)} ` : ""}<b>${money(PESO, lp)}</b> with ${esc(orList(methods))}</span>`;
 }
-const clientLine = (a) => a.cat !== "commission" ? "" :
-  a.client_type === "named" && a.client_name ? `Commissioned by ${a.client_name}` :
-  a.client_type === "anonymous" ? "Commissioned by Anonymous" : "";
 const MONOGRAMS = { vgen: "VG", "ko-fi": "KF", kofi: "KF", x: "X", twitter: "X", instagram: "IG", facebook: "FB", deviantart: "DA",
   youtube: "YT", tiktok: "TT", twitch: "TW", tumblr: "TB", bluesky: "BS", discord: "DC", patreon: "PT", pixiv: "PX", threads: "TH", gmail: "@" };
 const monogram = (name) => {

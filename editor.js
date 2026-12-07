@@ -34,7 +34,6 @@
   /** A picture of an album that is an example for this service on its own (its own details). */
   const ownPicFor = (a, svcId) => (a.photos?.length > 1 ? a.photos : []).find((p) => p.own && p.service_id === svcId);
   const photosOf = (svcId) => E.arts.filter((a) => a.service_id === svcId || ownPicFor(a, svcId)).sort((x, y) => x.service_position - y.service_position);
-  const subcatName = (id) => E.subcats.find((s) => s.id === id)?.name;
   const src = (path) => Rette.publicUrl(path);
   const ICON = {
     pencil: `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 20l.9-4.3L16.2 4.4a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.3 19.1 4 20z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>`,
