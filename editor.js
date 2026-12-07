@@ -106,7 +106,7 @@
           </div>
           <label>Title<input type="text" id="f-title" required maxlength="120" /></label>
           <div class="row">
-            <label>Year<input type="number" id="f-year" min="1900" max="2200" required /></label>
+            <label>Date<input type="number" id="f-year" min="1900" max="2200" required /></label>
             <label>Category
               <select id="f-cat"><option value="commission">Commission</option><option value="fanart">Fanart</option><option value="oc">Character</option></select>
             </label>
@@ -1769,7 +1769,7 @@
     const toPost = () => { const p = pics.find((x) => x.o.same); if (p) { selKey = p.key; renderPics(); } };
     const yr = Number(P.year);
     if (!P.title.trim()) { toPost(); return problem("#f-title", "Please give the post a title."); }
-    if (!Number.isInteger(yr) || yr < 1900 || yr > THIS_YEAR + 1) { toPost(); return problem("#f-year", `The post's year should be between 1900 and ${THIS_YEAR + 1}.`); }
+    if (!Number.isInteger(yr) || yr < 1900 || yr > THIS_YEAR + 1) { toPost(); return problem("#f-year", `Enter a year between 1900 and ${THIS_YEAR + 1}; an exact date isn't needed.`); }
     const noName = isCommission && P.ct === "named" && !P.cn.trim();
     if (noName && !await ask({ title: "Keep it without a client name?", danger: false, yes: "Yes, keep it", no: "Add a name",
       text: "“Client name” is selected but empty, so no client will be shown. You can also choose Anonymous or Rather not say." })) { toPost(); return $("#f-client-name").focus(); }
@@ -1777,7 +1777,7 @@
       toPost(); problem("#f-oc-credit", "Add a creator name for this OC, or choose By me."); return;
     }
     const badYear = pics.findIndex((p) => !p.o.same && p.o.year !== "" && !(Number(p.o.year) >= 1900 && Number(p.o.year) <= THIS_YEAR + 1));
-    if (badYear >= 0) { selKey = pics[badYear].key; renderPics(); return problem("#f-year", `Picture ${badYear + 1}: the year should be between 1900 and ${THIS_YEAR + 1}.`); }
+    if (badYear >= 0) { selKey = pics[badYear].key; renderPics(); return problem("#f-year", `Picture ${badYear + 1}: enter a year between 1900 and ${THIS_YEAR + 1}; an exact date isn't needed.`); }
     const row = editingArt;
     const serviceId = P.svc || null;
     if (serviceId && serviceId !== row.service_id) row.service_position = photosOf(serviceId).length + 1;

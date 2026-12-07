@@ -1125,7 +1125,7 @@ function renderGallery() {
   const addActive = (list, type, key, value, label) => list.push(`<button type="button" class="refine-chip" data-remove-filter="${esc(type)}" data-filter-key="${esc(key)}" data-filter-value="${esc(value)}"><span>${esc(label)}</span><b aria-hidden="true">×</b></button>`);
   refine.framing.forEach((value) => addActive(activeFilters, "framing", "framing", value, FRAMING_LABEL[value] || value));
   if (refine.bg) addActive(activeFilters, "background", "background", "true", "With background");
-  const detailNames = { title: "Title", year: "Year", cat: "Category", character: "Character", subcategory_id: "Folder", client: "Client", service_id: "Service", source: "Commission source", tone: "Tone", description: "Description", has_background: "Background" };
+  const detailNames = { title: "Title", year: "Date", cat: "Category", character: "Character", subcategory_id: "Folder", client: "Client", service_id: "Service", source: "Commission source", tone: "Tone", description: "Description", has_background: "Background" };
   refine.details.forEach((values, kind) => values.forEach((value) => {
     let label = value;
     if (kind === "cat") label = CAT_LABEL[value] || value;
@@ -1440,7 +1440,7 @@ function openLightbox(list, i, pic = 0) {
   const meta = [
     p.cat ? `<div class="lb-detail"><dt>Category</dt><dd><button type="button" class="art-filter-chip lb-detail-value" data-artwork-route="${esc(p.cat)}" aria-label="Go to the ${esc(TAB_LABEL[p.cat] || "Artwork")} tab">${esc(CAT_LABEL[p.cat] || p.cat)}</button></dd></div>` : "",
     detailRow("Framing", "framing", p.framing, FRAMING_LABEL[p.framing]),
-    detailRow("Year", "year", p.year || a.year, p.year || a.year),
+    detailRow("Date", "year", p.year || a.year, p.year || a.year),
     `<div class="lb-detail"><dt>Character</dt><dd>${characters.length ? characters.map((name) => filterButton("character", name, name, "lb-detail-value")).join(", ") : '<span class="lb-detail-plain">None tagged</span>'}</dd></div>`,
   ].filter(Boolean);
   const extraMeta = [
