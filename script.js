@@ -209,7 +209,7 @@ function toast(msg, html = false) {
 }
 
 /* ---------------- routing ---------------- */
-const ROUTES = ["home", "commission", "service", "proofs", "queue", "artwork", "terms", "contact"];
+const ROUTES = ["home", "commission", "service", "proofs", "queue", "artwork", "projects", "terms", "contact"];
 function currentRoute() {
   const parts = location.hash.slice(1).split("/");
   let [route, arg, sub] = parts;
@@ -227,6 +227,7 @@ function showRoute() {
   if (!page) return;
   // Switch pages before drawing gallery content so a rendering error cannot leave the old page visible.
   $$(".page").forEach((p) => (p.hidden = p.dataset.page !== route));
+  renderProjects();
   const navRoute = ["service", "proofs", "queue"].includes(route) ? "commission"
     : route === "terms" && arg === "payment" ? "payment" : route;
   $$(".tab").forEach((t) => {
@@ -456,7 +457,89 @@ function renderSite() {
   };
 
   renderProofs();
+  renderProjects();
   rendered();
+}
+
+function projectCover(project) {
+  const photo = project.photos?.find((p) => p.path);
+  return photo ? Rette.publicUrl(photo.path) : "";
+}
+function projectCard(project, i) {
+  const cover = projectCover(project);
+  const href = `#projects/${encodeURIComponent(project.id || "")}`;
+  return `<article class="project-card panel gloss" data-i="${i}">
+    <a class="project-card-link" href="${href}">
+      <div class="project-card-cover">${cover ? `<img src="${esc(cover)}" alt="" loading="lazy" />` : `<span class="project-cover-empty" aria-hidden="true">${project.kind === "book" ? "▤" : "▶"}</span>`}</div>
+      <div class="project-card-copy"><span class="eyebrow">${project.kind === "book" ? "Book / manga" : "Video project"}</span>
+        <h2 data-f="title" data-ph="Project title">${esc(project.title || "Untitled project")}</h2>
+        ${project.description ? `<p data-f="description">${esc(project.description)}</p>` : ""}
+        <span class="project-card-cta">View project <span aria-hidden="true">→</span></span>
+      </div>
+    </a>
+  </article>`;
+}
+function youtubeEmbed(link) {
+  try {
+    const url = new URL(link);
+    const host = url.hostname.replace(/^www\./, "");
+    let id = host === "youtu.be" ? url.pathname.split("/")[1]
+      : ["youtube.com", "m.youtube.com", "youtube-nocookie.com"].includes(host)
+        ? url.pathname.match(/^\/(?:watch|embed|shorts)\/?$/) ? url.searchParams.get("v") : url.pathname.match(/^\/(?:embed|shorts)\/([^/]+)/)?.[1]
+        : "";
+    return /^[\w-]{11}$/.test(id || "") ? `https://www.youtube-nocookie.com/embed/${id}` : "";
+  } catch { return ""; }
+}
+function projectCredits(text) {
+  return String(text || "").split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+    const match = line.match(/https?:\/\/\S+/);
+    if (!match) return `<li>${esc(line)}</li>`;
+    const urlText = match[0].replace(/[.,;)]+$/, ""), href = safeProjectUrl(urlText);
+    return `<li>${esc(line.slice(0, match.index))}${href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(urlText)}</a>` : esc(urlText)}${esc(line.slice(match.index + urlText.length))}</li>`;
+  }).join("");
+}
+function safeProjectUrl(value) {
+  try { const url = new URL(value); return /^https?:$/.test(url.protocol) ? url.href : ""; }
+  catch { return ""; }
+}
+function renderProjects() {
+  const items = DATA.site.projects?.items || [];
+  const visible = items.map((project, i) => ({ project, i })).filter(({ project }) => EDITING || project.title || project.primary_url || project.photos?.length);
+  const featured = visible.filter(({ project }) => project.featured !== false).slice(0, 3);
+  const homeWrap = $("#home-projects-wrap");
+  if (homeWrap) {
+    homeWrap.hidden = !featured.length;
+    $("#home-project-grid").innerHTML = featured.map(({ project, i }) => projectCard(project, i)).join("");
+  }
+  const tab = $("#projects-tab");
+  if (tab) tab.hidden = !visible.length && !EDITING;
+  const grid = $("#projects-grid");
+  if (grid) grid.innerHTML = visible.map(({ project, i }) => projectCard(project, i)).join("") || (!EDITING ? `<p class="muted project-empty">No projects have been added yet.</p>` : "");
+
+  const index = $("#projects-index"), detail = $("#project-detail");
+  if (!index || !detail) return;
+  const { arg } = currentRoute();
+  let id = "";
+  try { id = decodeURIComponent(arg || ""); } catch { id = arg || ""; }
+  const project = items.find((item) => item.id === id);
+  index.hidden = !!project;
+  detail.hidden = !project;
+  if (!project) { detail.innerHTML = ""; return; }
+
+  const cover = projectCover(project), mediaUrl = safeProjectUrl(project.primary_url || ""), embed = project.kind === "book" ? "" : youtubeEmbed(mediaUrl);
+  const photos = (project.photos || []).filter((photo) => photo.path);
+  const credits = projectCredits(project.credits);
+  detail.innerHTML = `<a class="back-link" href="#projects">← All projects</a>
+    <header class="project-detail-head"><p class="eyebrow">${project.kind === "book" ? "Book / manga" : "Video project"}</p><h1 class="display sm">${esc(project.title || "Untitled project")}</h1>
+      ${EDITING ? `<button type="button" class="ed-ui ed-add" data-act="project-edit" data-project-id="${esc(project.id)}">✎ Edit project</button>` : ""}
+      ${project.description ? `<p class="lede">${esc(project.description).replace(/\n/g, "<br>")}</p>` : ""}</header>
+    <section class="project-main" aria-label="Project media">
+      ${embed ? `<div class="project-player"><iframe src="${esc(embed)}" title="${esc(project.title || "Project video")}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div><a class="project-watch-link" href="${esc(mediaUrl)}" target="_blank" rel="noopener">Open on YouTube ↗</a>`
+        : mediaUrl ? `<a class="project-primary-link" href="${esc(mediaUrl)}" target="_blank" rel="noopener">${cover ? `<img src="${esc(cover)}" alt="" />` : ""}<span>${project.kind === "book" ? "Read this project" : "Watch this project"} <b aria-hidden="true">↗</b></span></a>`
+          : `<div class="project-primary-link">${cover ? `<img src="${esc(cover)}" alt="" />` : ""}<span>Project link not added</span></div>`}
+    </section>
+    ${credits ? `<section class="project-credits"><h2 class="section-title">Credits &amp; details</h2><ul>${credits}</ul></section>` : ""}
+    ${photos.length ? `<section class="project-gallery-section"><h2 class="section-title">Project gallery</h2><div class="project-gallery">${photos.map((photo, i) => `<a href="${esc(Rette.publicUrl(photo.path))}" target="_blank" rel="noopener" aria-label="Open project image ${i + 1}"><img src="${esc(Rette.publicUrl(photo.path))}" alt="${esc(photo.caption || `${project.title || "Project"}, image ${i + 1}`)}" loading="lazy" /></a>`).join("")}</div></section>` : ""}`;
 }
 
 /** Payment methods grouped by client type: [{ label, methods: [..], i }] */

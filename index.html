@@ -30,6 +30,7 @@
       <a href="#home" data-route="home" class="tab gloss">Home</a>
       <a href="#commission" data-route="commission" class="tab gloss">Commission</a>
       <a href="#artwork" data-route="artwork" class="tab gloss">Artwork</a>
+      <a href="#projects" data-route="projects" class="tab gloss" id="projects-tab" hidden>Projects</a>
       <a href="#terms" data-route="terms" class="tab gloss">Guidelines</a>
       <a href="#contact" data-route="contact" class="tab gloss">Contact</a>
     </nav>
@@ -67,6 +68,14 @@
         <div class="gallery home-recent-grid" id="home-recent-grid"></div>
       </section>
 
+      <section class="home-projects-wrap" id="home-projects-wrap" aria-labelledby="home-projects-title" hidden>
+        <div class="home-projects-head">
+          <h2 class="section-title" id="home-projects-title">Featured projects</h2>
+          <a class="btn btn-ghost gloss" href="#projects">View projects</a>
+        </div>
+        <div class="project-grid home-project-grid" id="home-project-grid"></div>
+      </section>
+
       <h2 class="section-title" data-t="home.status">Commission status</h2>
       <div class="status-list" id="status-list"></div>
 
@@ -78,6 +87,19 @@
 
       <h2 class="section-title" data-t="home.find">Find me</h2>
       <div class="socials" data-socials data-items="contact.socials" data-fields="name:Name, e.g. Instagram|handle:Handle, e.g. @rettesu|url:Link:url"></div>
+    </section>
+
+    <!-- ============ PROJECTS ============ -->
+    <section class="page projects-page" data-page="projects" hidden>
+      <div id="projects-index">
+        <header class="page-head">
+          <p class="eyebrow">Selected work</p>
+          <h1 class="display sm">Projects</h1>
+          <p class="lede">Videos, books, and the artwork made for them.</p>
+        </header>
+        <div class="project-grid" id="projects-grid" data-items="projects.items" data-extra="project" data-fields="kind:Format:projectkind|title:Project title|primary_url:Video or reading link:url|description:Description:textarea|credits:Credits and notes, one per line:textarea|photos:Project photos:images"></div>
+      </div>
+      <article class="project-detail" id="project-detail" hidden></article>
     </section>
 
     <!-- ============ COMMISSION ============ -->

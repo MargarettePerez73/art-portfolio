@@ -757,13 +757,18 @@
     "payment.support_qr": { name: "", note: "", image_path: "" },
     "payment.flows": { title: "", kind: "regular", note: "", steps: [{ text: "You send your request", pay: false }, { text: "Pay", pay: true }, { text: "You get the final artwork", pay: false }] },
     "payment.flows.#.steps": { text: "", pay: false },
+    "projects.items": { title: "", kind: "video", primary_url: "", description: "", credits: "", photos: [], featured: true },
   };
   const ADD_LABEL = {
     "profile.stats": "Add stat", "contact.socials": "Add social link", "contact.platforms": "Add platform",
     "rules.sections": "Add section", "payment.method_groups": "Add group", "payment.support_qr": "Add QR code",
     "payment.flows": "Add process", "payment.flows.#.steps": "Add step",
+    "projects.items": "Add project",
   };
-  const fieldsOf = (box) => (box.dataset.fields || "").split("|").filter(Boolean).map((f) => { const [key, label, type = "text"] = f.split(":"); return { key, label, type }; });
+  const fieldsOf = (box) => (box.dataset.fields || "").split("|").filter(Boolean).map((f) => {
+    const [key, label, type = "text"] = f.split(":");
+    return type === "projectkind" ? { key, label, type: "select", options: [["video", "Video"], ["book", "Book / manga"]] } : { key, label, type };
+  });
   const TONES = [["", "• Plain list"], ["yes", "✔ Allowed list"], ["no", "✕ Not-allowed list"]];
 
   function decorateItems(box) {
@@ -786,7 +791,9 @@
           : box.dataset.extra === "artlink"
             ? `<span class="ed-btn ${obj.artwork_id ? "is-on" : ""}" role="button" tabindex="0" data-act="proof-link" title="${obj.artwork_id ? "Linked to an artwork. Click to change or unlink" : "Link to its artwork, so visitors can go from one to the other (and it shows on the queue)"}">🔗</span>`
           : box.dataset.extra === "kind"
-            ? `<span class="ed-btn ed-wide" role="button" tabindex="0" data-act="kind" title="Which service pages show this process">For: ${{ regular: "regular services", skeb: "Skeb / Surprise", none: "no service" }[flowKind(obj)]}</span>` : "";
+            ? `<span class="ed-btn ed-wide" role="button" tabindex="0" data-act="kind" title="Which service pages show this process">For: ${{ regular: "regular services", skeb: "Skeb / Surprise", none: "no service" }[flowKind(obj)]}</span>`
+          : box.dataset.extra === "project"
+            ? `<span class="ed-btn ed-wide ${obj.featured === false ? "" : "is-on"}" role="button" tabindex="0" data-act="project-feature" title="${obj.featured === false ? "Show this project on Home" : "Remove this project from Home features"}">${obj.featured === false ? "☆ Home" : "★ Featured"}</span>` : "";
       item.insertAdjacentHTML("beforeend", `<span class="ed-ui ed-tools">${grip(box)}${extra}
         ${fields.length ? `<span class="ed-btn" role="button" tabindex="0" data-act="edit" title="Edit">${ICON.pencil}</span>` : ""}
         <span class="ed-btn ed-x" role="button" tabindex="0" data-act="del" title="Remove">✕</span></span>`);
@@ -909,6 +916,18 @@
       case "add": return addItem(box, path);
       case "del": return delItem(box, path, +item.dataset.i);
       case "edit": return editItem(box, path, +item.dataset.i);
+      case "project-feature": {
+        const project = listAt(path)[item.dataset.i];
+        project.featured = project.featured === false;
+        return redraw();
+      }
+      case "project-edit": {
+        const project = E.site.projects.items.find((p) => p.id === b.dataset.projectId);
+        if (!project) return;
+        const out = await itemWindow("Edit project", fieldsOf($("#projects-grid")), project);
+        if (out) Object.assign(project, out);
+        return redraw();
+      }
       case "tone": {
         const o = listAt(path)[item.dataset.i];
         o.tone = TONES[(TONES.findIndex(([t]) => t === (o.tone || "")) + 1) % TONES.length][0];
@@ -975,7 +994,9 @@
       redraw();
       return focusFirst(`${path}.${arr.length - 1}`);
     }
-    arr.push(clone(NEW[shape(path)] || Object.fromEntries(fieldsOf(box).map((f) => [f.key, ""]))));
+    const fresh = clone(NEW[shape(path)] || Object.fromEntries(fieldsOf(box).map((f) => [f.key, ""])));
+    if (shape(path) === "projects.items") fresh.id = uid();
+    arr.push(fresh);
     redraw();
     const i = arr.length - 1;
     if (fieldsOf(box).length) editItem(box, path, i, true);
@@ -1005,16 +1026,45 @@
     $("#item-title").textContent = title;
     $("#item-error").hidden = true;
     const staged = {};
+    const imageDraft = Object.fromEntries(fields.filter((f) => f.type === "images").map((f) => [f.key, [...(values[f.key] || [])]]));
+    const paintImages = (key) => {
+      const grid = $(`[data-images-grid="${key}"]`, d);
+      if (grid) grid.innerHTML = imageDraft[key].map((photo, i) => `<figure>${i === 0 ? '<span class="project-image-cover">Cover</span>' : ""}<img src="${esc(src(photo.path))}" alt="" /><button type="button" class="image-remove" data-image-remove="${i}" data-image-key="${key}" aria-label="Remove image ${i + 1}">×</button><span class="image-order"><button type="button" data-image-move="up" data-image-index="${i}" data-image-key="${key}" aria-label="Move image ${i + 1} earlier" ${i === 0 ? "disabled" : ""}>↑</button><button type="button" data-image-move="down" data-image-index="${i}" data-image-key="${key}" aria-label="Move image ${i + 1} later" ${i === imageDraft[key].length - 1 ? "disabled" : ""}>↓</button></span></figure>`).join("");
+    };
     $("#item-fields").innerHTML = fields.map((f) => f.type === "qr" ? `
       <div class="qr-row" data-key="${f.key}">
         <span class="qr-thumb">${values[f.key] ? `<img src="${esc(src(values[f.key]))}" alt="" />` : "No QR yet"}</span>
         <div class="qr-fields"><span class="muted small">${esc(f.label)}. It's kept exactly as you upload it, so banking apps can read it.</span>
           <label class="btn btn-ghost gloss">${values[f.key] ? "Replace QR" : "Upload QR"}<input type="file" data-qr-file accept="image/png, image/jpeg, image/webp" hidden /></label></div>
-      </div>` : f.type === "select" ? `
+      </div>` : f.type === "images" ? `
+      <fieldset class="ed-project-images"><legend>${esc(f.label)}</legend><div class="project-image-edit-grid" data-images-grid="${f.key}"></div>
+        <label class="btn btn-ghost gloss">＋ Add project photos<input type="file" data-images-upload="${f.key}" accept="${IMG_TYPES}" multiple hidden /></label>
+      </fieldset>` : f.type === "select" ? `
       <label>${esc(f.label)}<select data-key="${f.key}">${f.options.map(([value, label]) => `<option value="${esc(value)}" ${String(values[f.key] ?? "") === String(value) ? "selected" : ""}>${esc(label)}</option>`).join("")}</select></label>` : `
       <label>${esc(f.label)}${f.type === "textarea"
-        ? `<textarea data-key="${f.key}" rows="3">${esc(values[f.key] || "")}</textarea>`
+        ? `<textarea data-key="${f.key}" rows="${f.key === "credits" ? 7 : 3}" ${f.key === "credits" ? 'placeholder="Music — Track title — https://youtube.com/..."' : ""}>${esc(values[f.key] || "")}</textarea>`
         : `<input data-key="${f.key}" type="${f.type === "email" ? "email" : "text"}" value="${esc(values[f.key] || "")}" ${f.type === "url" ? 'inputmode="url" placeholder="https://"' : ""} />`}</label>`).join("");
+    fields.filter((f) => f.type === "images").forEach((f) => {
+      const input = $(`[data-images-upload="${f.key}"]`, d);
+      input.addEventListener("change", () => {
+        const good = usableImages(input.files);
+        input.value = "";
+        imageDraft[f.key].push(...good.map((file) => ({ path: stage(file), caption: "" })));
+        paintImages(f.key);
+      });
+      paintImages(f.key);
+    });
+    $("#item-fields").onclick = (e) => {
+      const b = e.target.closest("[data-image-remove], [data-image-move]");
+      if (!b) return;
+      const rows = imageDraft[b.dataset.imageKey];
+      if (b.hasAttribute("data-image-remove")) rows.splice(+b.dataset.imageRemove, 1);
+      else {
+        const from = +b.dataset.imageIndex, to = from + (b.dataset.imageMove === "up" ? -1 : 1);
+        [rows[from], rows[to]] = [rows[to], rows[from]];
+      }
+      paintImages(b.dataset.imageKey);
+    };
     $$("[data-qr-file]", d).forEach((input) => input.addEventListener("change", () => {
       const [file] = usableImages(input.files, ["png", "jpeg", "webp"]);
       input.value = "";
@@ -1032,6 +1082,7 @@
         const out = { ...values, ...staged };
         $$("[data-key]:is(input, textarea, select)", d).forEach((el) => (out[el.dataset.key] = el.value.trim()));
         for (const f of fields) {
+          if (f.type === "images") { out[f.key] = imageDraft[f.key]; continue; }
           const v = out[f.key];
           const wrong = f.type === "url" && v && !webLink(v) ? `“${v}” doesn't look like a link.`
             : f.type === "email" && v && !isEmail(v) ? `“${v}” doesn't look like an email address.` : "";
@@ -2485,6 +2536,13 @@
     site.payment.method_groups = (site.payment.method_groups || []).filter((g) => g.label || g.methods);
     (site.payment.flows || []).forEach((f) => (f.steps = (f.steps || []).filter((s) => s.text?.trim())));
     site.payment.flows = (site.payment.flows || []).filter((f) => f.title || f.steps.length);
+    site.projects ??= {};
+    site.projects.items = (site.projects.items || []).filter((p) => p.title?.trim() || p.primary_url?.trim() || p.photos?.length);
+    site.projects.items.forEach((p) => {
+      p.title = (p.title || "").trim(); p.primary_url = (p.primary_url || "").trim();
+      p.description = (p.description || "").trim(); p.credits = (p.credits || "").trim();
+      p.photos = (p.photos || []).filter((photo) => photo.path);
+    });
     delete site.payment.steps; delete site.payment.steps_title; // replaced by the process cards
   }
   function filesIn(st) {
@@ -2492,6 +2550,7 @@
     st.arts.forEach((a) => { if (a.image_path) out.add(a.image_path); photosIn(a).forEach((p) => p.path && out.add(p.path)); });
     (st.site.payment?.support_qr || []).forEach((q) => q.image_path && out.add(q.image_path));
     (st.site.proofs?.items || []).forEach((p) => p.image_path && out.add(p.image_path));
+    (st.site.projects?.items || []).forEach((p) => (p.photos || []).forEach((photo) => photo.path && out.add(photo.path)));
     (st.queue || []).forEach((q) => (q.proofs || []).forEach((p) => p && out.add(p)));
     if (st.site.profile?.avatar_path) out.add(st.site.profile.avatar_path);
     return out;
