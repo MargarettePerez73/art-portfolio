@@ -149,6 +149,7 @@
           </div>
           <label><span id="f-desc-label">Description</span><textarea id="f-desc" rows="5" maxlength="2000" placeholder="Story, character, tools…"></textarea></label>
           <label>Service example for<select id="f-service"></select></label>
+          <label>Linked project<select id="f-project"><option value="">None</option></select></label>
           <label>“Commission something like this” button goes to<select id="f-cta"></select></label>
         </div>
       </div>
@@ -1686,6 +1687,9 @@
     postDesc = item.description || "";
     if (pics.length > 1) pics.forEach((p) => { if (p.o.same && p.description.trim() && p.description !== postDesc) p.o = { ...postV, same: false }; });
     $("#f-service").innerHTML = `<option value="">— Not a service example —</option>` + E.services.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join("");
+    const projects = E.site.projects?.items || [];
+    $("#f-project").innerHTML = `<option value="">None</option>` + projects.map((p) => `<option value="${esc(p.id)}">${esc(p.title || "Untitled project")}</option>`).join("");
+    $("#f-project").value = E.site.artwork_projects?.[item.id] || "";
     $("#art-error").hidden = true;
     renderPics(); // fills the main fields with the post's details
     artModal.showModal();
@@ -1860,7 +1864,7 @@
   });
 
   const formState = (form, skip) => JSON.stringify($$("input:not([type=file]), select, textarea", form).filter((el) => !skip || !el.closest(skip)).map((el) => (el.type === "checkbox" ? el.checked : el.value)));
-  const artState = () => formState($("#art-form"), "#art-pic-panel, #pic-target, #f-desc, #f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta") + JSON.stringify([postV, postDesc, $("#f-characters").value, $("#f-oc-owner").value, $("#f-oc-credit").value, pics.map((p) => [p.path, p.description, p.o]), proofDraft]);
+  const artState = () => formState($("#art-form"), "#art-pic-panel, #pic-target, #f-desc, #f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta, #f-project") + JSON.stringify([postV, postDesc, $("#f-characters").value, $("#f-oc-owner").value, $("#f-oc-credit").value, pics.map((p) => [p.path, p.description, p.o]), proofDraft]);
   const askDiscard = () => ask({ title: "Close without keeping these changes?", text: "What you changed in this window will be lost.", yes: "Discard", no: "Keep editing" });
   function closeArt() {
     artModal.close();
@@ -1912,6 +1916,9 @@
     E.site.artwork_sources ??= {};
     if (isCommission) E.site.artwork_sources[row.id] = P.via === "other" ? "other" : "vgen";
     else delete E.site.artwork_sources[row.id];
+    E.site.artwork_projects ??= {};
+    if ((E.site.projects?.items || []).some((p) => p.id === $("#f-project").value)) E.site.artwork_projects[row.id] = $("#f-project").value;
+    else delete E.site.artwork_projects[row.id];
     E.site.proofs ??= {};
     E.site.proofs.items = [...(E.site.proofs.items || []).filter((p) => p.artwork_id !== row.id), ...proofDraft];
     E.site.artwork_characters ??= {};

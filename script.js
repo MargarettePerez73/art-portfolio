@@ -1809,6 +1809,10 @@ function openLightbox(list, i, pic = 0) {
   $("#lb-goto").hidden = !goArt && !goProofs.length;
   $("#lb-goto span").textContent = goArt ? "View the artwork" : "See proof";
   $("#lb-goto").onclick = () => (goArt ? openLightbox([goArt], 0) : openLightbox(goProofs, 0));
+  const linkedProjectId = DATA.site.artwork_projects?.[a.id];
+  const linkedProject = (DATA.site.projects?.items || []).find((project) => project.id === linkedProjectId);
+  $("#lb-project").hidden = !linkedProject;
+  $("#lb-project").onclick = () => { if (linkedProject) { lb.close(); location.hash = `#projects/${encodeURIComponent(linkedProject.id)}`; } };
   $("#lb-actions").hidden = $("#lb-cta").hidden;
   $("#lb-meta").hidden = !meta.length;
   $$("#lb-strip button").forEach((b, j) => b.classList.toggle("is-active", j === lbIndex));
@@ -2011,7 +2015,7 @@ function qCard(x, pos) {
   return `
     <article class="q-card is-${x.status}" data-qid="${esc(x.id)}">
       ${done ? "" : `<div class="q-top"><b class="q-code" title="Place in the queue">#${pos}</b></div>`}
-      ${art ? `<button class="q-art" type="button" data-q-art="${esc(art.id)}" aria-label="View the finished artwork"><img src="${art.url}" alt="" loading="lazy" /><span>View artwork</span></button>` : ""}
+      ${art ? `<button class="q-art" type="button" data-q-art="${esc(art.id)}" aria-label="View the finished artwork"><img src="${art.url}" alt="" loading="lazy" /></button>` : ""}
       <span class="q-svc">${esc(name)}</span>
       <span class="q-dates">${(artworkOnly ? [] : [["Requested", x.created_at], [done ? "Started" : "Starts", x.started_at], done ? ["Finished", x.completed_at || x.created_at] : ["Deadline", x.completed_at, "is-deadline"]])
         .filter(([, d]) => d).map(([label, d, cls]) => `<small class="${cls || ""}"><span>${label}</span>${qDate(d)}</small>`).join("")}</span>
