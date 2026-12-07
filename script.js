@@ -1317,6 +1317,7 @@ document.addEventListener("click", (e) => {
     galleryFilter = category;
     galleryFolder = null;
     clearRefine();
+    if (lbInfoModal.open) lbInfoModal.close();
     if (lb.open) lb.close();
     const destination = `#artwork/${category}`;
     if (location.hash === destination) renderGallery();
@@ -1343,6 +1344,7 @@ document.addEventListener("click", (e) => {
   }
   searchQ = ""; $("#art-search").value = "";
   galleryFilter = "all"; galleryFolder = null;
+  if (lbInfoModal.open) lbInfoModal.close();
   if (lb.open) lb.close();
   if (currentRoute().route === "artwork") {
     if (location.hash !== "#artwork") setHash("artwork");
@@ -1370,6 +1372,19 @@ $("#gallery").addEventListener("click", (e) => { if (e.target.closest("[data-cle
 
 /* ---------------- lightbox (scrolls through a list) ---------------- */
 const lb = $("#lightbox");
+const lbInfoModal = $("#lb-info-modal");
+let lbInfoScrollY = 0;
+function openLbInfo() {
+  lbInfoScrollY = window.scrollY;
+  document.documentElement.style.setProperty("--lb-info-scroll-top", `${-lbInfoScrollY}px`);
+  document.documentElement.classList.add("lb-info-open");
+  lbInfoModal.showModal();
+}
+function restorePageScroll() {
+  document.documentElement.classList.remove("lb-info-open");
+  document.documentElement.style.removeProperty("--lb-info-scroll-top");
+  window.scrollTo(0, lbInfoScrollY);
+}
 let lbList = [], lbIndex = 0, lbPic = 0;
 function artworkBaseHash(a, p) {
   if (currentRoute().route === "artwork") {
@@ -1421,9 +1436,12 @@ function openLightbox(list, i, pic = 0) {
     lbDeepBaseHash = "";
     lbReturnHash = "";
   }
-  $("#lb-more-details").open = false;
   if (multi && pics[lbPic + 1]) new Image().src = pics[lbPic + 1].url; // get the next picture ready
   const serviceName = DATA.services.find((s) => s.id === p.service_id)?.name;
+  $("#lb-category").textContent = CAT_LABEL[p.cat] || "Artwork";
+  $("#lb-category").hidden = !p.cat;
+  $("#lb-collection").hidden = $("#lb-collection-head").hidden = lbList.length < 2;
+  $("#lb-view-all").href = artworkBaseHash(a, p);
   $("#lb-title").textContent = title;
   $("#lb-title").dataset.filterValue = title;
   const detailRow = (label, kind, value, text) => {
@@ -1435,20 +1453,16 @@ function openLightbox(list, i, pic = 0) {
   const tone = (p.tone || a.tone) === "light" ? "light" : "dull";
   const desc = (p.own ? p.description : p.description || a.description) || "";
   const characters = DATA.site.artwork_characters?.[a.id] || [];
-  const typeLabel = p.cat === "commission" ? "Commissioned artwork" : CAT_LABEL[p.cat] || "Artwork";
-  const typeRow = `<div class="lb-detail"><dt>Type</dt><dd><button type="button" class="art-filter-chip lb-detail-value" data-artwork-route="${esc(p.cat)}" aria-label="Go to the ${esc(TAB_LABEL[p.cat] || "Artwork")} tab">${esc(typeLabel)}</button></dd></div>`;
   const meta = [
-    p.cat ? `<div class="lb-detail"><dt>Category</dt><dd><button type="button" class="art-filter-chip lb-detail-value" data-artwork-route="${esc(p.cat)}" aria-label="Go to the ${esc(TAB_LABEL[p.cat] || "Artwork")} tab">${esc(CAT_LABEL[p.cat] || p.cat)}</button></dd></div>` : "",
-    detailRow("Framing", "framing", p.framing, FRAMING_LABEL[p.framing]),
-    detailRow("Date", "year", p.year || a.year, p.year || a.year),
     `<div class="lb-detail"><dt>Character</dt><dd>${characters.length ? characters.map((name) => filterButton("character", name, name, "lb-detail-value")).join(", ") : '<span class="lb-detail-plain">None tagged</span>'}</dd></div>`,
+    detailRow("Date added", "year", p.year || a.year, p.year || a.year),
   ].filter(Boolean);
   const extraMeta = [
-    typeRow,
-    p.cat === "commission" ? detailRow("Commissioned artwork by", "client", `${p.client_type || ""}|${p.client_name || ""}`, commissionedBy) : "",
+    detailRow("Framing", "framing", p.framing, FRAMING_LABEL[p.framing]),
+    detailRow("Color tone", "tone", tone, tone === "light" ? "Light colored" : "Dull colored"),
+    p.cat === "commission" ? detailRow("Commissioned by", "client", `${p.client_type || ""}|${p.client_name || ""}`, commissionedBy) : "",
     detailRow("Folder", "subcategory_id", p.subcategory_id, subName(p.subcategory_id)),
     detailRow("Background", "has_background", String(!!p.has_background), p.has_background ? "With background" : "No background"),
-    detailRow("Color tone", "tone", tone, tone === "light" ? "Light colored" : "Dull colored"),
     detailRow("Service", "service_id", p.service_id, serviceName),
     p.cat === "commission" ? detailRow("Commission source", "source", source, source === "other" ? "Outside VGen" : "VGen") : "",
     p.cat === "oc" && DATA.site.oc_credits?.[a.id]?.by === "other" ? `<div class="lb-detail"><dt>OC created by</dt><dd><span class="lb-detail-value">${esc(DATA.site.oc_credits[a.id].credit || "Someone else")}</span></dd></div>` : "",
@@ -1474,6 +1488,7 @@ function openLightbox(list, i, pic = 0) {
   if (!lb.open) lb.showModal();
 }
 lb.addEventListener("close", () => {
+  if (lbInfoModal.open) lbInfoModal.close();
   const shouldRestore = lbArtworkHash && location.hash === lbArtworkHash;
   const returnHash = lbReturnHash;
   lbArtworkHash = "";
@@ -1585,6 +1600,10 @@ $("#lb-dots").addEventListener("click", (e) => { const b = e.target.closest("[da
 $$("[data-art]", lb).forEach((b) => (b.onclick = () => goArt(+b.dataset.art)));
 $$("[data-step]", lb).forEach((b) => (b.onclick = () => openLightbox(lbList, lbIndex, lbPic + +b.dataset.step)));
 lb.addEventListener("click", (e) => { if (e.target === lb) lb.close(); });
+$("#lb-more-details").addEventListener("click", openLbInfo);
+$("#lb-info-close").addEventListener("click", () => lbInfoModal.close());
+lbInfoModal.addEventListener("click", (e) => { if (e.target === lbInfoModal) lbInfoModal.close(); });
+lbInfoModal.addEventListener("close", restorePageScroll);
 lb.addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft") stepLightbox(-1);
   if (e.key === "ArrowRight") stepLightbox(1);
