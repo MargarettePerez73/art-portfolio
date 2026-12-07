@@ -1314,7 +1314,6 @@ document.addEventListener("click", (e) => {
     galleryFilter = category;
     galleryFolder = null;
     clearRefine();
-    if (lbInfoModal.open) lbInfoModal.close();
     if (lb.open) lb.close();
     const destination = `#artwork/${category}`;
     if (location.hash === destination) renderGallery();
@@ -1341,7 +1340,6 @@ document.addEventListener("click", (e) => {
   }
   searchQ = ""; $("#art-search").value = "";
   galleryFilter = "all"; galleryFolder = null;
-  if (lbInfoModal.open) lbInfoModal.close();
   if (lb.open) lb.close();
   if (currentRoute().route === "artwork") {
     if (location.hash !== "#artwork") setHash("artwork");
@@ -1369,19 +1367,6 @@ $("#gallery").addEventListener("click", (e) => { if (e.target.closest("[data-cle
 
 /* ---------------- lightbox (scrolls through a list) ---------------- */
 const lb = $("#lightbox");
-const lbInfoModal = $("#lb-info-modal");
-let lbInfoScrollY = 0;
-function openLbInfo() {
-  lbInfoScrollY = window.scrollY;
-  document.documentElement.style.setProperty("--lb-info-scroll-top", `${-lbInfoScrollY}px`);
-  document.documentElement.classList.add("lb-info-open");
-  lbInfoModal.showModal();
-}
-function restorePageScroll() {
-  document.documentElement.classList.remove("lb-info-open");
-  document.documentElement.style.removeProperty("--lb-info-scroll-top");
-  window.scrollTo(0, lbInfoScrollY);
-}
 let lbList = [], lbIndex = 0, lbPic = 0;
 function artworkBaseHash(a, p) {
   if (currentRoute().route === "artwork") {
@@ -1435,8 +1420,6 @@ function openLightbox(list, i, pic = 0) {
   }
   if (multi && pics[lbPic + 1]) new Image().src = pics[lbPic + 1].url; // get the next picture ready
   const serviceName = DATA.services.find((s) => s.id === p.service_id)?.name;
-  $("#lb-category").textContent = CAT_LABEL[p.cat] || "Artwork";
-  $("#lb-category").hidden = !p.cat;
   $("#lb-collection").hidden = $("#lb-collection-head").hidden = lbList.length < 2;
   $("#lb-view-all").href = artworkBaseHash(a, p);
   $("#lb-title").textContent = title;
@@ -1452,7 +1435,7 @@ function openLightbox(list, i, pic = 0) {
   const characters = DATA.site.artwork_characters?.[a.id] || [];
   const meta = [
     `<div class="lb-detail"><dt>Character</dt><dd>${characters.length ? characters.map((name) => filterButton("character", name, name, "lb-detail-value")).join(", ") : '<span class="lb-detail-plain">None tagged</span>'}</dd></div>`,
-    detailRow("Date added", "year", p.year || a.year, p.year || a.year),
+    detailRow("Posted", "year", p.year || a.year, p.year || a.year),
   ].filter(Boolean);
   const extraMeta = [
     detailRow("Framing", "framing", p.framing, FRAMING_LABEL[p.framing]),
@@ -1466,7 +1449,6 @@ function openLightbox(list, i, pic = 0) {
   ].filter(Boolean);
   $("#lb-meta").innerHTML = meta.join("");
   $("#lb-extra").innerHTML = extraMeta.join("");
-  $("#lb-more-details").hidden = !extraMeta.length;
   $("#lb-desc").textContent = desc;
   $("#lb-description-card").hidden = !desc;
   const cta = ctaLink(a, pics[lbPic]);
@@ -1485,7 +1467,6 @@ function openLightbox(list, i, pic = 0) {
   if (!lb.open) lb.showModal();
 }
 lb.addEventListener("close", () => {
-  if (lbInfoModal.open) lbInfoModal.close();
   const shouldRestore = lbArtworkHash && location.hash === lbArtworkHash;
   const returnHash = lbReturnHash;
   lbArtworkHash = "";
@@ -1597,10 +1578,6 @@ $("#lb-dots").addEventListener("click", (e) => { const b = e.target.closest("[da
 $$("[data-art]", lb).forEach((b) => (b.onclick = () => goArt(+b.dataset.art)));
 $$("[data-step]", lb).forEach((b) => (b.onclick = () => openLightbox(lbList, lbIndex, lbPic + +b.dataset.step)));
 lb.addEventListener("click", (e) => { if (e.target === lb) lb.close(); });
-$("#lb-more-details").addEventListener("click", openLbInfo);
-$("#lb-info-close").addEventListener("click", () => lbInfoModal.close());
-lbInfoModal.addEventListener("click", (e) => { if (e.target === lbInfoModal) lbInfoModal.close(); });
-lbInfoModal.addEventListener("close", restorePageScroll);
 lb.addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft") stepLightbox(-1);
   if (e.key === "ArrowRight") stepLightbox(1);

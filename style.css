@@ -1222,12 +1222,14 @@ html[data-theme="light"] .lightbox .lb-detail-value { color: #a33c36; }
 
 /* ---------- v11: full quality view ---------- */
 #lb-img { cursor: zoom-in; }
-.lb-full {
-  position: absolute; left: .7rem; bottom: .7rem; z-index: 4; display: inline-flex; align-items: center; gap: .45rem; padding: .5rem .75rem; cursor: pointer;
+.lb-full, .lb-post .lb-download {
+  display: inline-flex; align-items: center; gap: .45rem; padding: .5rem .75rem; cursor: pointer;
   border-radius: 999px; border: 1px solid rgba(255,255,255,.18); background: rgba(11,11,12,.78); color: #fff; font: 700 .78rem/1 var(--body);
   transition: background .2s, border-color .2s;
 }
-.lb-full:hover { background: #17181b; border-color: var(--gold); }
+.lb-full { position: absolute; left: .7rem; bottom: .7rem; z-index: 4; }
+.lb-post .lb-download { align-self: flex-start; width: fit-content; }
+.lb-full:hover, .lb-post .lb-download:hover, .lb-post .lb-download:focus-visible { background: #17181b; border-color: var(--gold); color: #fff; }
 
 .zoom { width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #060607; overflow: hidden; }
 .zoom-stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; }
@@ -1275,8 +1277,6 @@ html[data-theme="light"] .lightbox .lb-detail-value { color: #a33c36; }
 .footer .sign:hover img { transform: rotate(-10deg) scale(1.08); }
 .footer .sign span { font: 900 1.3rem/1 var(--display); letter-spacing: .14em; text-transform: uppercase; }
 
-/* download in the viewer */
-.lb-dl { left: auto; right: .7rem; }
 .zoom-bar #zoom-dl { display: grid; place-items: center; }
 
 @media (max-width: 900px) {
@@ -1822,29 +1822,34 @@ html[data-theme="light"] .price-local b, html[data-theme="light"] .pay-price b, 
 /* Artwork viewer: image and details above a full-width collection rail. */
 .lightbox[open] { display: grid; place-items: center; }
 .lightbox figure {
-  width: min(1500px, calc(100vw - 2rem)); height: min(94dvh, 1000px); max-width: none; max-height: none; padding: 1rem;
-  display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, .8fr);
+  width: calc(100vw - 2rem); height: min(94dvh, 1000px); max-width: none; max-height: none; padding: 1rem;
+  display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, .9fr);
   grid-template-rows: minmax(0, 1fr) auto auto auto;
   grid-template-areas: "stage details" "dots details" "collection-head collection-head" "strip strip";
   align-items: stretch; gap: .55rem 1.25rem;
 }
-.lightbox .lb-stage { grid-area: stage; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 12px; background: #1b1b1d; }
+.lightbox .lb-stage { grid-area: stage; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 12px; background: var(--slate); }
 .lightbox img#lb-img { width: auto; height: auto; max-width: 100%; max-height: 100%; border: 0; border-radius: 8px; object-fit: contain; box-shadow: none; }
+.lightbox.has-multi img#lb-img { max-height: 100%; }
 .lightbox #lb-dots { grid-area: dots; align-self: center; }
 .lightbox .lb-post { grid-area: details; width: 100%; height: 100%; min-height: 0; max-height: 100%; overflow-y: auto; padding: .4rem 0; gap: .6rem; text-align: left; scrollbar-width: thin; }
-.lightbox .lb-category { align-self: flex-start; padding: .3rem .65rem; border-radius: 999px; background: rgba(30, 125, 66, .2); color: #48d17a; font: 700 .72rem/1.2 var(--body); text-transform: uppercase; letter-spacing: .06em; }
 .lightbox .lb-post h2 { margin: 0; }
-.lightbox .lb-post .lb-filter-title { color: var(--bone); font: 800 1.6rem/1 var(--display); letter-spacing: .06em; text-transform: uppercase; }
+.lightbox .lb-post .lb-filter-title { width: fit-content; max-width: 100%; padding: 0; border-radius: 0; background: transparent; color: var(--bone); font: 800 1.6rem/1 var(--display); letter-spacing: .06em; text-align: left; text-transform: uppercase; }
 .lightbox .lb-post .lb-filter-title:hover { color: var(--gold); }
 .lightbox .lb-details-heading { margin: .25rem 0 0; padding-bottom: .7rem; border-bottom: 1px solid var(--line); color: var(--bone-dim); font: 700 .72rem/1.4 var(--body); letter-spacing: .1em; text-transform: uppercase; }
-.lightbox .lb-detail-card, .lightbox .lb-description-card { padding: 0; border: 0; border-radius: 0; background: transparent; }
-.lightbox #lb-meta { display: grid; grid-template-columns: 1fr; gap: 0; margin: 0; }
+.lightbox .lb-detail-card { display: grid; gap: .8rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: linear-gradient(180deg, var(--slate), var(--coal)); }
+.lightbox .lb-description-card { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.lightbox #lb-meta { display: grid; grid-template-columns: 1fr; gap: .35rem; margin: 0; }
+.lightbox #lb-extra { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem .8rem; margin: 0; }
 .lightbox .lb-detail { gap: .25rem; padding: .55rem 0; border-bottom: 0; }
 .lightbox .lb-detail dt { font-size: .68rem; }
+.lightbox #lb-meta .lb-detail:nth-child(2) { flex-direction: row; align-items: baseline; gap: .35rem; }
+.lightbox #lb-meta .lb-detail:nth-child(2) dt { color: var(--bone-dim); font-size: .78rem; letter-spacing: 0; text-transform: none; }
 .lightbox .lb-detail-value, .lightbox .lb-detail-plain { color: var(--red-soft); font: 600 .9rem/1.5 var(--body); text-transform: none; letter-spacing: 0; }
 .lightbox .lb-detail-value:hover, .lightbox .lb-detail-value:focus-visible { color: var(--gold); }
 html[data-theme="light"] .lightbox .lb-detail-value, html[data-theme="light"] .lightbox .lb-detail-plain { color: #a33c36; }
 html[data-theme="light"] .lightbox .lb-detail-value:hover, html[data-theme="light"] .lightbox .lb-detail-value:focus-visible { color: #946f22; }
+.lightbox .lb-details-subheading { margin: .15rem 0 0; color: var(--bone-dim); font: 700 .72rem/1.4 var(--body); letter-spacing: .1em; text-transform: uppercase; }
 .lightbox .lb-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: .5rem; margin-top: auto; }
 .lightbox .lb-actions .btn { width: auto; }
 .lightbox .lb-description-card { margin: 0; }
@@ -1855,7 +1860,7 @@ html[data-theme="light"] .lightbox .lb-detail-value:hover, html[data-theme="ligh
 .lightbox .lb-row { grid-area: strip; width: 100%; max-width: 100%; min-width: 0; }
 .lightbox .lb-row .lb-strip { flex: 1; max-width: 100%; }
 .lightbox .lb-strip { padding: .1rem 0 .35rem; }
-.lightbox .lb-strip button { flex-basis: 116px; height: 116px; opacity: .72; }
+.lightbox .lb-strip button { flex-basis: clamp(84px, 8vw, 146px); height: clamp(84px, 8vw, 146px); opacity: .72; }
 @media (max-width: 640px) {
   .lightbox figure {
     width: 100vw; height: 100dvh; padding: 3.3rem .7rem .7rem;
@@ -1865,29 +1870,11 @@ html[data-theme="light"] .lightbox .lb-detail-value:hover, html[data-theme="ligh
   .lightbox .lb-post { padding: .2rem 0; gap: .4rem; }
   .lightbox .lb-post h2 { font-size: 1.45rem; }
   .lightbox .lb-detail { padding: .3rem 0; }
+  .lightbox #lb-extra { grid-template-columns: 1fr; }
+  .lightbox .lb-detail-card { padding: .75rem; }
   .lightbox .lb-row { max-width: calc(100vw - 1.4rem); }
   .lightbox .lb-strip button { flex-basis: 68px; height: 68px; }
   .lightbox .lb-actions { margin-top: .3rem; }
 }
-html[data-theme="light"] .lightbox .lb-detail-card,
 html[data-theme="light"] .lightbox .lb-description-card { padding: 0; border: 0; border-radius: 0; background: transparent; }
 html[data-theme="light"] .lightbox .lb-stage { background: #e7dfd4; }
-.lightbox .lb-post .lb-info-trigger { position: relative; align-self: flex-start; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: var(--red-soft); cursor: pointer; }
-.lightbox .lb-post .lb-info-trigger:hover, .lightbox .lb-post .lb-info-trigger:focus-visible { border-color: var(--gold); color: var(--gold); outline: none; }
-.lb-info-trigger::after { content: "See more"; position: absolute; left: calc(100% + .55rem); top: 50%; translate: 0 -50%; padding: .3rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--coal); color: var(--bone); font: 600 .72rem/1 var(--body); white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .15s ease; }
-.lb-info-trigger:hover::after, .lb-info-trigger:focus-visible::after { opacity: 1; visibility: visible; }
-.lb-info-modal { padding: 1.2rem; }
-.lb-info-body { display: grid; gap: 1rem; max-height: calc(92vh - 2.4rem); overflow-y: auto; overscroll-behavior: contain; }
-.lb-info-body .modal-head h2 { margin: 0; font-size: 1.55rem; }
-.lb-info-modal #lb-extra { display: grid; grid-template-columns: 1fr; gap: .3rem; margin: 0; }
-.lb-info-modal .lb-detail { display: grid; gap: .2rem; padding: .55rem 0; border-bottom: 1px solid var(--line); }
-.lb-info-modal .lb-detail dt { color: var(--bone-dim); font-size: .68rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
-.lb-info-modal .lb-detail dd { margin: 0; }
-.lb-info-modal .lb-detail-value, .lb-info-modal .lb-detail-plain { color: var(--red-soft); font: 600 .9rem/1.5 var(--body); }
-.lb-info-modal .lb-detail-value:hover, .lb-info-modal .lb-detail-value:focus-visible { color: var(--gold); }
-html[data-theme="light"] .lb-info-modal { background: linear-gradient(180deg, var(--slate), var(--coal)); border-color: var(--line); }
-html[data-theme="light"] .lb-info-modal .lb-detail-value, html[data-theme="light"] .lb-info-modal .lb-detail-plain { color: #a33c36; }
-html[data-theme="light"] .lb-info-modal .lb-detail-value:hover, html[data-theme="light"] .lb-info-modal .lb-detail-value:focus-visible { color: #946f22; }
-html[data-theme="light"] .lightbox .lb-post .lb-info-trigger::after { background: var(--slate); color: var(--bone); }
-html.lb-info-open, html.lb-info-open body { overflow: hidden; overscroll-behavior: none; }
-html.lb-info-open body { position: fixed; inset: var(--lb-info-scroll-top, 0) 0 auto; width: 100%; height: 100%; }
