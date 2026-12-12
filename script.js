@@ -51,6 +51,7 @@ function picOf(a, p) {
     const cat = p.category || a.cat;
     return {
       own: true, url: p.url, description: p.description || "", cat, title: p.title || a.title, year: p.year || a.year,
+      month: p.month || null, day: p.day || null,
       show: p.show_in_gallery !== false, service_id: p.service_id || null, cta: p.cta_service || "auto",
       tone: p.tone === "light" ? "light" : "dull", subcategory_id: p.subcategory_id || null, framing: p.framing || null,
       has_background: !!p.has_background, client_type: cat === "commission" ? p.client_type || null : null,
@@ -61,6 +62,7 @@ function picOf(a, p) {
   const same = cat === a.cat; // a picture of another type doesn't inherit the post's sub-category or client
   return {
     url: p.url, description: p.description || "", cat, title: a.title, year: a.year, tone: a.tone,
+    month: DATA.site.artwork_dates?.[a.id]?.month || null, day: DATA.site.artwork_dates?.[a.id]?.day || null,
     show: a.show_in_gallery, service_id: a.service_id, cta: a.cta,
     subcategory_id: p.subcategory_id !== undefined ? p.subcategory_id : same ? a.subcategory_id : null,
     framing: p.framing || a.framing,
@@ -1785,7 +1787,7 @@ function openLightbox(list, i, pic = 0) {
   const characters = DATA.site.artwork_characters?.[a.id] || [];
   const meta = isProjectPhoto ? [] : [
     `<div class="lb-detail"><dt>Character</dt><dd>${characters.length ? characters.map((name) => filterButton("character", name, name, "lb-detail-value")).join(", ") : '<span class="lb-detail-plain">None tagged</span>'}</dd></div>`,
-    detailRow("Posted", "year", p.year || a.year, p.year || a.year),
+    detailRow("Posted", "year", p.year || a.year, Rette.formatArtDate(p.year || a.year, p.month, p.day)),
   ].filter(Boolean);
   const extraMeta = isProjectPhoto ? [] : [
     detailRow("Framing", "framing", p.framing, FRAMING_LABEL[p.framing]),

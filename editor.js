@@ -11,7 +11,7 @@
   const cfg = Rette.cfg;
   const sb = Rette.getSupabase();
   const pending = Rette.pending; // pictures added but not uploaded yet
-  const { esc, CAT_LABEL, STATUS_LABEL, FRAMING_LABEL, CATEGORIES } = Rette;
+  const { esc, CAT_LABEL, STATUS_LABEL, FRAMING_LABEL, CATEGORIES, MONTHS, daysInMonth, formatArtDate } = Rette;
   const MAX_SIDE = 2560;          // uploads are resized to this longest side
   const MAX_UPLOAD_MB = 25;
   const THIS_YEAR = new Date().getFullYear();
@@ -105,7 +105,19 @@
           </div>
           <label>Title<input type="text" id="f-title" required maxlength="120" /></label>
           <div class="row">
-            <label>Date<input type="number" id="f-year" min="1900" max="2200" required /></label>
+            <div class="date-field" id="f-date">
+              <span class="date-field-label" id="f-date-label">Date</span>
+              <button type="button" class="date-trigger" id="f-date-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="f-date-pop" aria-describedby="f-date-label"></button>
+              <div class="date-pop" id="f-date-pop" role="dialog" aria-label="Date" hidden>
+                <label>Year<input type="number" id="f-year" inputmode="numeric" aria-required="true" /></label>
+                <div class="date-pop-row">
+                  <label>Month<select id="f-month"><option value="">Not selected</option>${MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join("")}</select></label>
+                  <label>Day<input type="text" id="f-day" inputmode="numeric" maxlength="2" placeholder="Not selected" autocomplete="off" /></label>
+                </div>
+                <p class="muted small date-pop-hint">Only the year is required. Month and day are optional; a day needs a month.</p>
+                <button type="button" class="btn btn-ghost gloss date-pop-done" id="f-date-done">Done</button>
+              </div>
+            </div>
             <label>Category
               <select id="f-cat"><option value="commission">Commission</option><option value="fanart">Fanart</option><option value="oc">Character</option></select>
             </label>
@@ -1270,6 +1282,7 @@
       text: `${n > 1 ? `This whole album of ${n} pictures` : "This artwork"} is removed from your site and storage when you press Save page.${svc ? ` It's also an example for ${svc.name}.` : ""} To only hide it, use the eye button instead.` })) return false;
     E.arts = E.arts.filter((a) => a.id !== row.id);
     if (E.site.artwork_characters) delete E.site.artwork_characters[row.id];
+    if (E.site.artwork_dates) delete E.site.artwork_dates[row.id];
     if (E.site.oc_credits) delete E.site.oc_credits[row.id];
     Object.keys(E.site.folder_thumbnails || {}).forEach((folderId) => {
       const value = E.site.folder_thumbnails[folderId];
@@ -1698,29 +1711,79 @@
   }
   /* A picture's own details: either "same as the post" (o.same), or a full set of its own
      (title, year, category, sub-category, framing, color style, background, client). */
-  const OWN_KEYS = ["own", "title", "year", "category", "subcategory_id", "framing", "tone", "has_background", "client_type"];
+  const OWN_KEYS = ["own", "title", "year", "month", "day", "category", "subcategory_id", "framing", "tone", "has_background", "client_type"];
   let postV = null; // the post's own details while its window is open
   let postDesc = ""; // the post's description: every picture that follows the post shows it
+  /** A post's optional month and day (kept beside the site text, so the artworks table needs no new columns). */
+  const postDay = (id) => E.site.artwork_dates?.[id] || {};
   const toVals = (r) => ({
-    title: r.title || "", year: String(r.year ?? THIS_YEAR), cat: r.category, sub: r.subcategory_id || "", framing: r.framing || "",
+    title: r.title || "", year: String(r.year ?? THIS_YEAR), month: String(postDay(r.id).month || ""), day: String(postDay(r.id).day || ""), cat: r.category, sub: r.subcategory_id || "", framing: r.framing || "",
     tone: r.tone === "light" ? "light" : "dull", bg: !!r.has_background, ct: r.client_type || "named", cn: r.client_name || "",
     via: artSource(r.id),
     svc: r.service_id || "", show: r.show_in_gallery !== false, cta: r.cta_service || "auto",
   });
   /** What the main fields are editing right now: the selected picture's own details, or the whole post's. */
   const editTarget = () => { const p = selPic(); return pics.length > 1 && p && !p.o.same ? p.o : postV; };
-  const isDetailField = (el) => el.matches?.("#f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta");
+  const isDetailField = (el) => el.matches?.("#f-title, #f-year, #f-month, #f-day, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta");
   function readFields() {
     Object.assign(editTarget(), {
-      title: $("#f-title").value, year: $("#f-year").value, cat: $("#f-cat").value, sub: $("#f-sub").value, framing: $("#f-framing").value,
+      title: $("#f-title").value, year: $("#f-year").value, month: $("#f-month").value, day: $("#f-day").value,
+      cat: $("#f-cat").value, sub: $("#f-sub").value, framing: $("#f-framing").value,
       tone: $("#f-tone").value, bg: $("#f-bg").checked, ct: $("#f-client-type").value, cn: $("#f-client-name").value,
       svc: $("#f-service").value, cta: $("#f-cta").value,
     });
     postV.via = $("#f-via").value;
+    syncDateButton();
   }
+  /* ---- Date: a small pop-up with Year (required), Month and Day (both optional) ---- */
+  function syncDateButton() {
+    const y = $("#f-year").value.trim(), m = $("#f-month").value, d = $("#f-day").value;
+    const btn = $("#f-date-btn");
+    btn.textContent = y ? formatArtDate(y, m, m ? d : "") : "Pick a year";
+    btn.classList.toggle("is-empty", !y);
+  }
+  const datePopOpen = () => !$("#f-date-pop").hidden;
+  function openDatePop(focus = "#f-year") {
+    $("#f-date-pop").hidden = false;
+    $("#f-date-btn").setAttribute("aria-expanded", "true");
+    $(focus)?.focus();
+  }
+  function closeDatePop(refocus = true) {
+    if (!datePopOpen()) return;
+    $("#f-date-pop").hidden = true;
+    $("#f-date-btn").setAttribute("aria-expanded", "false");
+    if (refocus) $("#f-date-btn").focus();
+  }
+  $("#f-date-btn").addEventListener("click", () => (datePopOpen() ? closeDatePop() : openDatePop()));
+  $("#f-date-done").addEventListener("click", () => closeDatePop());
+  // the day can only be typed as a number from 1 to 31
+  $("#f-day").addEventListener("input", (e) => {
+    const el = e.target;
+    let v = el.value.replace(/\D/g, "").slice(0, 2);
+    if (Number(v) > 31) v = v.slice(0, 1); // "45" → "4"
+    if (v === "00") v = "0";
+    if (el.value !== v) el.value = v;
+  });
+  $("#f-day").addEventListener("change", (e) => { if (!Number(e.target.value)) e.target.value = ""; else e.target.value = String(Number(e.target.value)); readFields(); });
+  $("#f-day").addEventListener("keydown", (e) => { // arrow keys step through 1-31
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    const n = Number(e.target.value) || 0;
+    e.target.value = String(e.key === "ArrowUp" ? (n >= 31 ? 1 : n + 1) : (n <= 1 ? 31 : n - 1));
+    readFields();
+  });
+  // click outside the pop-up (or Esc) closes it, without closing the whole artwork window
+  document.addEventListener("pointerdown", (e) => { if (datePopOpen() && !e.target.closest("#f-date")) closeDatePop(false); });
+  artModal.addEventListener("cancel", (e) => { if (datePopOpen()) { e.preventDefault(); e.stopImmediatePropagation(); closeDatePop(); } }, true);
+  $("#f-date-pop").addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeDatePop(); }
+    if (e.key === "Enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); closeDatePop(); } // don't submit the whole form
+  });
   function loadFields() {
     const v = editTarget(), p = selPic(), i = pics.indexOf(p), album = pics.length > 1, own = album && !p.o.same;
     $("#f-title").value = v.title; $("#f-year").value = v.year; $("#f-cat").value = v.cat;
+    $("#f-month").value = v.month || ""; $("#f-day").value = v.day || "";
+    syncDateButton();
     fillSubOptions(v.cat, v.sub);
     syncCharacterTagSummaryFromField();
     $("#f-framing").value = v.framing || ""; $("#f-tone").value = v.tone; $("#f-bg").checked = !!v.bg;
@@ -1759,7 +1822,9 @@
     const otherCat = p.category && p.category !== post.category;
     return {
       same: false,
-      title: p.title ?? post.title ?? "", year: String(p.year ?? post.year ?? ""), cat: p.category || post.category,
+      title: p.title ?? post.title ?? "", year: String(p.year ?? post.year ?? ""),
+      month: String((p.own ? p.month : postDay(post.id).month) || ""), day: String((p.own ? p.day : postDay(post.id).day) || ""),
+      cat: p.category || post.category,
       sub: p.subcategory_id !== undefined ? p.subcategory_id || "" : otherCat ? "" : post.subcategory_id || "",
       framing: p.framing !== undefined ? p.framing || "" : post.framing || "", tone: p.tone || post.tone || "dull",
       bg: p.has_background ?? !!post.has_background,
@@ -1768,11 +1833,25 @@
       cta: p.cta_service || post.cta_service || "auto",
     };
   }
+  /** The month and day to keep: { month, day }, either one null when not selected (no day without a month). */
+  function monthDay(o) {
+    const m = Number(o.month), d = Number(o.day);
+    const month = m >= 1 && m <= 12 ? m : null;
+    return { month, day: month && d >= 1 && d <= 31 ? d : null };
+  }
+  /** What's wrong with a date's month and day, if anything (the year is checked on its own). */
+  function dayProblem(o) {
+    const m = Number(o.month), d = Number(o.day);
+    if (!o.day) return "";
+    if (!m) return "Pick a month for that day, or clear the day.";
+    if (d > daysInMonth(o.year, m)) return `${MONTHS[m - 1]} ${Number(o.year) || ""} only has ${daysInMonth(o.year, m)} days.`.replace("  ", " ");
+    return "";
+  }
   function detailsToSave(o) {
     if (o.same) return {};
     const yr = Number(o.year);
     return {
-      own: true, title: o.title.trim(), year: Number.isInteger(yr) && yr > 0 ? yr : null, category: o.cat, subcategory_id: o.sub || null,
+      own: true, title: o.title.trim(), year: Number.isInteger(yr) && yr > 0 ? yr : null, ...monthDay(o), category: o.cat, subcategory_id: o.sub || null,
       framing: o.framing || null, tone: o.tone === "light" ? "light" : "dull", has_background: !!o.bg,
       service_id: o.svc || null, show_in_gallery: o.show !== false, cta_service: o.cta || "auto",
       ...(o.cat === "commission" ? { client_type: o.ct, client_name: o.ct === "named" ? o.cn.trim() : "" } : {}),
@@ -1864,9 +1943,10 @@
   });
 
   const formState = (form, skip) => JSON.stringify($$("input:not([type=file]), select, textarea", form).filter((el) => !skip || !el.closest(skip)).map((el) => (el.type === "checkbox" ? el.checked : el.value)));
-  const artState = () => formState($("#art-form"), "#art-pic-panel, #pic-target, #f-desc, #f-title, #f-year, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta, #f-project") + JSON.stringify([postV, postDesc, $("#f-characters").value, $("#f-oc-owner").value, $("#f-oc-credit").value, pics.map((p) => [p.path, p.description, p.o]), proofDraft]);
+  const artState = () => formState($("#art-form"), "#art-pic-panel, #pic-target, #f-desc, #f-title, #f-year, #f-month, #f-day, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta, #f-project") + JSON.stringify([postV, postDesc, $("#f-characters").value, $("#f-oc-owner").value, $("#f-oc-credit").value, pics.map((p) => [p.path, p.description, p.o]), proofDraft]);
   const askDiscard = () => ask({ title: "Close without keeping these changes?", text: "What you changed in this window will be lost.", yes: "Discard", no: "Keep editing" });
   function closeArt() {
+    closeDatePop(false);
     artModal.close();
     if (artIsNew) { E.arts = E.arts.filter((a) => a !== editingArt); redraw(); } // cancelled: never posted
     editingArt = null; artIsNew = false; pics = [];
@@ -1879,12 +1959,17 @@
     err.hidden = true;
     readFields();
     const P = postV, isCommission = P.cat === "commission";
-    const problem = (sel, msg) => { err.textContent = msg; err.hidden = false; $(sel).focus(); err.scrollIntoView({ block: "nearest" }); };
+    const problem = (sel, msg) => {
+      err.textContent = msg; err.hidden = false;
+      if ($(sel).closest("#f-date-pop")) openDatePop(sel); else $(sel).focus();
+      err.scrollIntoView({ block: "nearest" });
+    };
     /** Shows the post's details in the main fields (an album may be showing a picture's own). */
     const toPost = () => { const p = pics.find((x) => x.o.same); if (p) { selKey = p.key; renderPics(); } };
     const yr = Number(P.year);
     if (!P.title.trim()) { toPost(); return problem("#f-title", "Please give the post a title."); }
     if (!Number.isInteger(yr) || yr < 1900 || yr > THIS_YEAR + 1) { toPost(); return problem("#f-year", `Enter a year between 1900 and ${THIS_YEAR + 1}; an exact date isn't needed.`); }
+    if (dayProblem(P)) { toPost(); return problem(P.month ? "#f-day" : "#f-month", dayProblem(P)); }
     const noName = isCommission && P.ct === "named" && !P.cn.trim();
     if (noName && !await ask({ title: "Keep it without a client name?", danger: false, yes: "Yes, keep it", no: "Add a name",
       text: "“Client name” is selected but empty, so no client will be shown. You can also choose Anonymous or Rather not say." })) { toPost(); return $("#f-client-name").focus(); }
@@ -1893,6 +1978,8 @@
     }
     const badYear = pics.findIndex((p) => !p.o.same && p.o.year !== "" && !(Number(p.o.year) >= 1900 && Number(p.o.year) <= THIS_YEAR + 1));
     if (badYear >= 0) { selKey = pics[badYear].key; renderPics(); return problem("#f-year", `Picture ${badYear + 1}: enter a year between 1900 and ${THIS_YEAR + 1}; an exact date isn't needed.`); }
+    const badDay = pics.findIndex((p) => !p.o.same && dayProblem(p.o));
+    if (badDay >= 0) { const o = pics[badDay].o; selKey = pics[badDay].key; renderPics(); return problem(o.month ? "#f-day" : "#f-month", `Picture ${badDay + 1}: ${dayProblem(o)}`); }
     const row = editingArt;
     const serviceId = P.svc || null;
     if (serviceId && serviceId !== row.service_id) row.service_position = photosOf(serviceId).length + 1;
@@ -1913,6 +2000,10 @@
       image_path: pics[0].path,
       photos: pics.length > 1 ? pics.map((p) => ({ path: p.path, description: p.o.same ? "" : p.description.trim(), ...detailsToSave(p.o) })) : [],
     });
+    E.site.artwork_dates ??= {};
+    const md = monthDay(P);
+    if (md.month) E.site.artwork_dates[row.id] = md;
+    else delete E.site.artwork_dates[row.id];
     E.site.artwork_sources ??= {};
     if (isCommission) E.site.artwork_sources[row.id] = P.via === "other" ? "other" : "vgen";
     else delete E.site.artwork_sources[row.id];

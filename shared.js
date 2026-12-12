@@ -152,6 +152,17 @@
   /** Newest year first, oldest last; artworks of the same year keep your order. No year goes last. */
   const byYear = (list) => list.map((a, i) => [a, i]).sort(([a, i], [b, j]) => (Number(b.year) || 0) - (Number(a.year) || 0) || i - j).map((x) => x[0]);
 
+  /* ---------- artwork dates: the year is always set; month and day are optional ---------- */
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  /** Days in a month (1-12) of a year (a leap year when the year isn't known). */
+  const daysInMonth = (year, month) => new Date(Number(year) || 2000, Number(month), 0).getDate();
+  /** "2026", "March 2026" or "March 5, 2026", from what was filled in. */
+  function formatArtDate(year, month, day) {
+    const y = Number(year) || "", m = Number(month), d = Number(day);
+    if (!y || !(m >= 1 && m <= 12)) return String(y);
+    return d >= 1 && d <= 31 ? `${MONTHS[m - 1]} ${d}, ${y}` : `${MONTHS[m - 1]} ${y}`;
+  }
+
   /* ---------- phone / tablet menu drawer ---------- */
   function setupDrawer() {
     const menu = document.getElementById("nav-menu");
@@ -182,7 +193,7 @@
   setupDrawer();
 
   window.Rette = {
-    cfg, getSupabase, publicUrl, pending, listenForSecret, loadContent, mergeSite, fromDbArtwork, servicePhotos, pickFeatured, byYear, esc,
+    cfg, getSupabase, publicUrl, pending, listenForSecret, loadContent, mergeSite, fromDbArtwork, servicePhotos, pickFeatured, byYear, esc, MONTHS, daysInMonth, formatArtDate,
     CAT_LABEL, STATUS_LABEL, FRAMING_LABEL, CATEGORIES,
   };
 })();
