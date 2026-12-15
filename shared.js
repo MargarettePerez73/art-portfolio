@@ -137,10 +137,22 @@
    * The artworks featured on Home. `list` is everything visible, in gallery order.
    * Dull pieces come before light ones, except when you pick them yourself.
    */
+  /** How recent an artwork is: its date (year, then month, then day), then when it was uploaded. Newest first when sorted. */
+  const newestFirst = (list) => list.map((a, i) => [a, i]).sort(([a, i], [b, j]) => {
+    const key = (x) => (Number(x.pics?.[0]?.year || x.year) || 0) * 10000 + (Number(x.pics?.[0]?.month) || 0) * 100 + (Number(x.pics?.[0]?.day) || 0);
+    return key(b) - key(a) || String(b.created_at || "").localeCompare(String(a.created_at || "")) || i - j;
+  }).map((x) => x[0]);
+  /**
+   * The 3 Home pictures. "pick": the ones chosen for this tone (cfg.ids = dull, for dark mode; cfg.ids_light = light, for light mode);
+   * spots left open take the newest artworks of that tone.
+   */
   function pickFeatured(list, cfg, first = "dull", n = 3) {
     const dullFirst = (l) => [...l.filter((a) => (a.tone === "light") === (first === "light")), ...l.filter((a) => (a.tone === "light") !== (first === "light"))];
     let picks = [];
-    if (cfg?.mode === "pick") picks = (cfg.ids || []).map((id) => list.find((a) => a.id === id)).filter(Boolean);
+    if (cfg?.mode === "pick") {
+      const ids = (first === "light" ? cfg.ids_light : cfg.ids) || [];
+      picks = [...ids.map((id) => list.find((a) => a.id === id)).filter(Boolean), ...dullFirst(newestFirst(list))];
+    }
     if (cfg?.mode === "recent") picks = dullFirst([...list].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))));
     if (cfg?.mode === "daily") { // same set for everyone all day, changes at midnight Philippine time
       const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date());
@@ -193,7 +205,7 @@
   setupDrawer();
 
   window.Rette = {
-    cfg, getSupabase, publicUrl, pending, listenForSecret, loadContent, mergeSite, fromDbArtwork, servicePhotos, pickFeatured, byYear, esc, MONTHS, daysInMonth, formatArtDate,
+    cfg, getSupabase, publicUrl, pending, listenForSecret, loadContent, mergeSite, fromDbArtwork, servicePhotos, pickFeatured, newestFirst, byYear, esc, MONTHS, daysInMonth, formatArtDate,
     CAT_LABEL, STATUS_LABEL, FRAMING_LABEL, CATEGORIES,
   };
 })();

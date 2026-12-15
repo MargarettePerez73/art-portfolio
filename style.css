@@ -2070,3 +2070,25 @@ html[data-theme="light"] .lightbox .lb-detail-value:hover, html[data-theme="ligh
 }
 html[data-theme="light"] .lightbox .lb-description-card { padding: 0; border: 0; border-radius: 0; background: transparent; }
 html[data-theme="light"] .lightbox .lb-stage { background: #e7dfd4; }
+
+/* links typed into an artwork's description: highlighted and clickable */
+.lightbox .desc-link {
+  color: var(--gold); font-weight: 600; text-decoration: underline; text-decoration-color: rgba(200, 162, 74, .45);
+  text-underline-offset: 3px; overflow-wrap: anywhere; cursor: pointer; border-radius: 4px; transition: color .2s, background .2s, text-decoration-color .2s;
+}
+.lightbox .desc-link:hover, .lightbox .desc-link:focus-visible { color: #e6c873; background: rgba(200, 162, 74, .12); text-decoration-color: currentColor; outline: none; }
+html[data-theme="light"] .lightbox .desc-link { color: #8a6516; text-decoration-color: rgba(138, 101, 22, .45); }
+html[data-theme="light"] .lightbox .desc-link:hover, html[data-theme="light"] .lightbox .desc-link:focus-visible { color: #6b4d0f; background: rgba(138, 101, 22, .1); }
+
+/* project dates: the year on cards, "Posted March 5, 2026" under About (or under the title when there's no About) */
+.project-card-year {
+  display: inline-block; margin-right: .5rem; padding: .12rem .45rem; border-radius: 999px; border: 1px solid rgba(200, 162, 74, .45);
+  color: var(--gold); font-weight: 700; font-size: .92em; letter-spacing: .04em; vertical-align: baseline;
+}
+.project-posted {
+  margin: -.55rem 0 1rem; color: var(--bone-dim); font: 700 .74rem/1.4 var(--body); letter-spacing: .16em; text-transform: uppercase;
+}
+.project-posted time { color: var(--gold); }
+.project-detail-head .project-posted { margin: .45rem 0 0; }
+html[data-theme="light"] .project-card-year { color: #8a6516; border-color: rgba(138, 101, 22, .45); }
+html[data-theme="light"] .project-posted time { color: #8a6516; }

@@ -536,3 +536,21 @@ input[type="date"]:disabled { opacity: .5; }
 .month-list li { padding: .5rem .6rem; border-radius: 7px; cursor: pointer; }
 .month-list li:hover, .month-list li.is-active { background: rgba(200, 162, 74, .16); color: var(--gold); }
 .month-list .month-none { cursor: default; color: var(--bone-dim); background: none; }
+
+/* Featured on Home: choosing the dull (dark mode) or the light (light mode) pictures */
+.tone-switch { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; padding: .3rem; border: 1px solid var(--line); border-radius: 12px; }
+.tone-switch[hidden] { display: none; }
+.tone-switch button {
+  display: grid; gap: .1rem; padding: .55rem .6rem; border: 1px solid transparent; border-radius: 9px; background: none; cursor: pointer;
+  color: var(--bone-dim); font: 700 .85rem/1.2 var(--body); letter-spacing: 0; text-transform: none; transition: background .2s, color .2s, border-color .2s;
+}
+.tone-switch button small { font-weight: 500; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; opacity: .8; }
+.tone-switch button:hover { color: var(--bone); }
+.tone-switch button.is-active { color: var(--gold); border-color: rgba(200, 162, 74, .5); background: rgba(200, 162, 74, .12); }
+.tone-switch button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* a character's two thumbnails: dull colored (dark mode) and light colored (light mode) */
+.character-edit-thumbs { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.character-edit-thumb-label { font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--bone-dim); }
+.character-edit-thumb-label small { display: block; font-weight: 500; font-size: .66rem; opacity: .8; }
+@media (max-width: 520px) { .character-edit-thumbs { grid-template-columns: 1fr; } }

@@ -98,7 +98,7 @@
           <p class="lede">Videos, books, and the artwork made for them.</p>
         </header>
         <div class="filters project-filters" id="project-filters" role="tablist" aria-label="Project formats" hidden></div>
-        <div class="project-grid" id="projects-grid" data-items="projects.items" data-extra="project" data-fields="kind:Format:projectkind|title:Project title|primary_url:Video or reading link:url|description:Description:textarea|credits:Credits, one per line:textarea|photos:Photos and albums:albums"></div>
+        <div class="project-grid" id="projects-grid" data-items="projects.items" data-extra="project" data-fields="kind:Format:projectkind|title:Project title|posted:Date posted:date|primary_url:Video or reading link:url|description:Description:textarea|credits:Credits, one per line:textarea|photos:Photos and albums:albums"></div>
       </div>
       <article class="project-detail" id="project-detail" hidden></article>
     </section>
@@ -184,10 +184,10 @@
             <label class="refine-opt"><input type="checkbox" id="refine-bg" /> With background</label>
             <p class="refine-label">Sort</p>
             <select class="refine-sort" id="refine-sort" aria-label="Sort artworks">
-              <option value="">Gallery order</option>
-              <option value="uploaded">Newest uploaded</option>
-              <option value="newest">Newest date</option>
+              <option value="newest" selected>Newest date</option>
               <option value="oldest">Oldest date</option>
+              <option value="uploaded">Newest uploaded</option>
+              <option value="">Custom order</option>
             </select>
             <div class="refine-ed" id="refine-ed" hidden>
               <p class="refine-label">Not set yet <small>editor only</small></p>

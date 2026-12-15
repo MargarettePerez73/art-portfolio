@@ -223,6 +223,18 @@ function currentRoute() {
 function showRoute() {
   const { route, arg, sub, parts } = currentRoute();
   if (route === "service" && !renderServiceDetail(arg)) { location.replace("#commission"); return; }
+  // Opening, flipping through or closing an artwork only changes "/view/<id>" in the address:
+  // the gallery behind it stays as it is, scrolled where you left it.
+  const hash = location.hash, prevHash = showRoute.lastHash;
+  showRoute.lastHash = hash;
+  const galleryOf = (h) => String(h || "").replace(/\/view\/[^/]*$/, "").replace(/\/root$/, "");
+  if (route === "artwork" && showRoute.last === "artwork" && prevHash !== undefined && hash !== prevHash && galleryOf(hash) === galleryOf(prevHash)) {
+    const view = hash.match(/\/view\/([^/]+)$/);
+    if (!view) { if (lb.open && lbArtworkHash) lb.close(); return; } // closed (or Back): nothing to redraw
+    let id;
+    try { id = decodeURIComponent(view[1]); } catch { id = view[1]; }
+    if (lb.open && lbList[lbIndex]?.id === id) return; // the viewer is already showing it
+  }
   const inGallery = route === "artwork" && showRoute.last === "artwork"; // moving between folders: stay at the gallery
   const inProject = route === "projects" && !!arg && showRoute.last === `projects/${arg}`; // between the albums of one project
   showRoute.last = route === "projects" && arg ? `projects/${arg}` : route;
@@ -317,6 +329,8 @@ window.addEventListener("hashchange", showRoute);
 
 /** Redraws everything from DATA, staying where you are (used by the editor after each change). */
 function refresh() {
+  const y = scrollY;
+  holdGalleryHeight();
   preparePics();
   renderSite();
   renderServices();
@@ -324,7 +338,21 @@ function refresh() {
   renderQueue();
   const { route, arg } = currentRoute();
   if (route === "service" && !renderServiceDetail(arg)) location.replace("#commission");
+  if (scrollY !== y) window.scrollTo({ top: y, behavior: "instant" });
   rendered();
+}
+/** While the gallery is redrawn its pictures reload and have no height for a moment, which would pull the page up:
+ *  it keeps its old height until they're back (at most a few seconds). */
+function holdGalleryHeight() {
+  const g = $("#gallery"), h = g.offsetHeight;
+  if (!h) return;
+  g.style.minHeight = `${h}px`;
+  clearTimeout(holdGalleryHeight.timer);
+  const release = () => { clearTimeout(holdGalleryHeight.timer); g.style.minHeight = ""; };
+  holdGalleryHeight.timer = setTimeout(release, 4000);
+  requestAnimationFrame(() => Promise.all($$("#gallery img").filter((img) => !img.complete)
+    .map((img) => new Promise((done) => { img.addEventListener("load", done, { once: true }); img.addEventListener("error", done, { once: true }); })))
+    .then(() => { if (g.style.minHeight === `${h}px`) release(); }));
 }
 
 /* ---------------- render: site text ---------------- */
@@ -499,6 +527,19 @@ function linkifyText(text) {
   }
   return out + esc(text.slice(last));
 }
+/** An artwork's description with its links highlighted and clickable: "https://…" and "www.…" both work. */
+const ART_URL_IN_TEXT = /\b(?:https?:\/\/|www\.)[^\s<>"]+/gi;
+function linkifyArtText(text) {
+  text = String(text || "");
+  let out = "", last = 0;
+  for (const m of text.matchAll(ART_URL_IN_TEXT)) {
+    const raw = trimUrl(m[0]), href = safeProjectUrl(/^www\./i.test(raw) ? `https://${raw}` : raw);
+    out += esc(text.slice(last, m.index));
+    out += href ? `<a class="desc-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(prettyUrl(raw).replace(/^www\./i, ""))}</a>` : esc(raw);
+    last = m.index + raw.length;
+  }
+  return out + esc(text.slice(last));
+}
 
 /* ----- what a link points to, and a picture for it ----- */
 const SITE_NAMES = [[/youtu\.?be/, "YouTube"], [/nicovideo|nico\.ms/, "Niconico"], [/vimeo/, "Vimeo"], [/spotify/, "Spotify"], [/soundcloud/, "SoundCloud"],
@@ -666,6 +707,11 @@ function projectCover(project) {
   return thumb ? { url: thumb, photo: false } : photo ? { url: Rette.publicUrl(photo.path), photo: true } : null;
 }
 const KIND_GLYPH = { video: "▶", book: "▤" };
+/** A project's posted date from the editor ("2026-03-05"): { year, text: "March 5, 2026" }, or null when it isn't set. */
+function projectPosted(project) {
+  const m = String(project.posted || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? { year: Number(m[1]), text: Rette.formatArtDate(m[1], m[2], m[3]) } : null;
+}
 function projectCard(project, i) {
   const kind = projectKind(project), cover = projectCover(project);
   const { named, all } = projectAlbums(project);
@@ -673,6 +719,7 @@ function projectCard(project, i) {
   const summary = projectSummary(project);
   const site = linkInfo(project.primary_url || "")?.site;
   const meta = [all.length ? plural(all.length, "photo") : "", named.length ? plural(named.length, "album") : "", !all.length && site ? site : ""].filter(Boolean).join(" · ");
+  const posted = projectPosted(project);
   return `<article class="project-card gloss is-${kind}" data-i="${i}">
     <a class="project-card-link" href="${href}" aria-label="${esc(project.title || "Untitled project")}">
       <span class="project-card-cover ${cover ? "" : "no-cover"}">
@@ -683,7 +730,7 @@ function projectCard(project, i) {
       <span class="project-card-copy">
         <b class="project-card-title">${esc(project.title || "Untitled project")}</b>
         ${summary ? `<span class="project-card-text">${esc(summary)}</span>` : ""}
-        <span class="project-card-foot"><span>${esc(meta)}</span><span class="project-card-cta">View <span aria-hidden="true">→</span></span></span>
+        <span class="project-card-foot"><span>${posted ? `<time class="project-card-year" datetime="${esc(project.posted)}" title="Posted ${esc(posted.text)}">${posted.year}</time>` : ""}${esc(meta)}</span><span class="project-card-cta">View <span aria-hidden="true">→</span></span></span>
       </span>
     </a>
   </article>`;
@@ -755,6 +802,8 @@ function renderProjectDetail(project, albumId) {
   const gallery = projectGallery(project, albumId);
   const about = projectRichText(project.description), credits = projectRichText(project.credits, true);
   const action = kind === "book" ? "Read" : info?.type === "music" ? "Listen" : "Watch";
+  const posted = projectPosted(project);
+  const postedLine = posted ? `<p class="project-posted">Posted <time datetime="${esc(project.posted)}">${esc(posted.text)}</time></p>` : "";
   const media = embed
     ? `<div class="project-media is-player"><iframe src="${esc(embed)}" title="${esc(project.title || "Project video")}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>`
     : `<${mediaUrl ? `a href="${esc(mediaUrl)}" target="_blank" rel="noopener"` : "div"} class="project-media is-${kind} ${cover ? "" : "no-cover"}">
@@ -772,6 +821,7 @@ function renderProjectDetail(project, albumId) {
     <header class="project-detail-head">
       <p class="eyebrow">${PROJECT_KIND[kind]}</p>
       <h1 class="project-title">${esc(project.title || "Untitled project")}</h1>
+      ${about ? "" : postedLine}
       ${EDITING ? `<button type="button" class="ed-ui ed-add" data-act="project-edit" data-project-id="${esc(project.id)}">✎ Edit project, photos and albums</button>` : ""}
     </header>
     <div class="project-layout ${about ? "" : "no-about"}">
@@ -787,7 +837,7 @@ function renderProjectDetail(project, albumId) {
         </section>
         ${credits ? `<section class="project-credits panel" aria-labelledby="project-credits-title"><h2 class="project-panel-title" id="project-credits-title">Credits</h2><div class="project-rich">${credits}</div></section>` : ""}
       </aside>
-      ${about ? `<section class="project-about" aria-labelledby="project-about-title"><h2 class="section-title" id="project-about-title">About</h2><div class="project-rich">${about}</div></section>` : ""}
+      ${about ? `<section class="project-about" aria-labelledby="project-about-title"><h2 class="section-title" id="project-about-title">About</h2>${postedLine}<div class="project-rich">${about}</div></section>` : ""}
     </div>
     ${gallery.html ? `<section class="project-gallery-section" id="project-gallery"><h2 class="section-title">Gallery</h2>${gallery.html}</section>` : ""}`;
   hydrateLinkCards(detail);
@@ -1180,7 +1230,8 @@ const characterBelongsHere = (name, cat, galleryFolder) => {
 const refine = { framing: new Set(), bg: false, details: new Map() };
 const advancedFilters = { title: "", character: "", client: "", service: "", year: "" };
 /* the order the gallery is sorted in (everyone), and artworks with details not set yet (editor only) */
-const edRefine = { missing: new Set(), sort: "" };
+const DEFAULT_SORT = "newest"; // newest date first, unless another order is picked
+const edRefine = { missing: new Set(), sort: DEFAULT_SORT };
 const MISSING_LABEL = { framing: "No framing", folder: "No folder", month: "No month", day: "No day" };
 /** "March 5, 2026" (or "March 2026", or "2026"): a picture's date with what was filled in. */
 const picDate = (p, a) => Rette.formatArtDate(p.year || a?.year, p.month, p.day);
@@ -1195,8 +1246,8 @@ function resetRefineState() {
   Object.keys(advancedFilters).forEach((key) => { advancedFilters[key] = ""; });
   $$("#refine-advanced [data-advanced-filter]").forEach((input) => { input.value = ""; });
   edRefine.missing.clear();
-  edRefine.sort = "";
-  if ($("#refine-sort")) $("#refine-sort").value = "";
+  edRefine.sort = DEFAULT_SORT;
+  if ($("#refine-sort")) $("#refine-sort").value = DEFAULT_SORT;
   searchQ = "";
   if ($("#art-search")) $("#art-search").value = "";
 }
@@ -1401,16 +1452,29 @@ function renderGallery() {
     else { characterMap.get(normalized).profile = profile; characterMap.get(normalized).name = name; Object.assign(characterMap.get(normalized), placement); }
   });
   const characters = [...characterMap.values()].sort((a, b) => a.name.localeCompare(b.name));
+  // A character's picture follows the mode: dark mode shows its dull colored thumbnail, light mode its light colored one.
+  // Not chosen: its newest artwork of that color; then the other color's thumbnail; then its newest artwork of any color.
+  const tone = firstTone(), otherTone = tone === "light" ? "dull" : "light";
+  const THUMB_MAPS = { dull: DATA.site.character_thumbnails, light: DATA.site.character_thumbnails_light };
+  const toneOfArt = (art) => (art.tone === "light" ? "light" : "dull");
   characters.forEach((character) => {
-    const thumbnail = DATA.site.character_thumbnails?.[characterFolderKey(character.name)];
-    const artworkId = typeof thumbnail === "string" ? thumbnail : thumbnail?.artwork_id;
-    const chosen = DATA.artworks.find((art) => art.id === artworkId && art.pics?.length);
-    if (chosen) character.url = chosen.pics[0].url;
+    const key = characterFolderKey(character.name);
+    const chosenFor = (t) => {
+      const thumbnail = THUMB_MAPS[t]?.[key];
+      const artworkId = typeof thumbnail === "string" ? thumbnail : thumbnail?.artwork_id;
+      const art = DATA.artworks.find((item) => item.id === artworkId && item.pics?.length);
+      return art ? { art, thumbnail } : null;
+    };
+    const tagged = Rette.newestFirst(arts.filter((art) => art.pics?.length && (DATA.site.artwork_characters?.[art.id] || []).some((name) => characterFolderKey(name) === key)));
+    const newestOf = (t) => { const art = tagged.find((item) => !t || toneOfArt(item) === t); return art ? { art, thumbnail: null } : null; };
+    const pick = chosenFor(tone) || newestOf(tone) || chosenFor(otherTone) || newestOf("");
+    if (pick) character.url = pick.art.pics[0].url;
     const cropValue = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.min(max, Math.max(min, Number(value))) : fallback;
-    character.crop = chosen ? {
-      x: cropValue(thumbnail?.x, 50, 0, 100),
-      y: cropValue(thumbnail?.y, 50, 0, 100),
-      zoom: cropValue(thumbnail?.zoom, 1, 1, 3),
+    const thumbnail = pick?.thumbnail;
+    character.crop = thumbnail && typeof thumbnail === "object" ? {
+      x: cropValue(thumbnail.x, 50, 0, 100),
+      y: cropValue(thumbnail.y, 50, 0, 100),
+      zoom: cropValue(thumbnail.zoom, 1, 1, 3),
     } : { x: 50, y: 50, zoom: 1 };
   });
   const characterNames = characters.map((character) => character.name);
@@ -1833,7 +1897,8 @@ function openLightbox(list, i, pic = 0) {
   ].filter(Boolean);
   $("#lb-meta").innerHTML = meta.join("");
   $("#lb-extra").innerHTML = extraMeta.join("");
-  $("#lb-desc").textContent = desc;
+  if (isProjectPhoto) $("#lb-desc").textContent = desc; // project albums keep their own way of showing links
+  else $("#lb-desc").innerHTML = linkifyArtText(desc);
   $("#lb-description-card").hidden = !desc;
   const cta = ctaLink(a, pics[lbPic]);
   $("#lb-cta").hidden = !cta;
@@ -2174,6 +2239,39 @@ async function setupEditShortcut() {
   if (sessionStorage.getItem("rette-editing")) loadEditor();
 }
 
+/* ---------------- scroll memory: a reload comes back to the same spot of the same page ---------------- */
+const SCROLL_KEY = "rette-scroll";
+if ("scrollRestoration" in history) history.scrollRestoration = "manual"; // the content loads later: we put it back ourselves
+let scrollTarget = null; // while coming back after a reload: where we're heading
+function saveScroll() {
+  try { sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ hash: location.hash, y: scrollTarget ?? Math.round(scrollY) })); } catch {}
+}
+let scrollSaveTimer;
+addEventListener("scroll", () => { clearTimeout(scrollSaveTimer); scrollSaveTimer = setTimeout(saveScroll, 200); }, { passive: true });
+addEventListener("pagehide", saveScroll);
+addEventListener("hashchange", () => setTimeout(saveScroll, 0)); // e.g. an artwork opened: a reload reopens it over the same spot
+/** After a reload: scrolls back to where you were. Pictures load lazily and the page grows as they come in,
+ *  so it keeps going for a few seconds, and stops as soon as you scroll yourself. */
+function restoreScroll() {
+  let saved;
+  try { saved = JSON.parse(sessionStorage.getItem(SCROLL_KEY) || "null"); } catch {}
+  if (!saved || saved.hash !== location.hash || !(saved.y > 0)) return;
+  scrollTarget = saved.y;
+  const until = Date.now() + 6000;
+  const stop = () => {
+    scrollTarget = null;
+    ["wheel", "touchstart", "keydown", "pointerdown"].forEach((t) => removeEventListener(t, stop));
+  };
+  ["wheel", "touchstart", "keydown", "pointerdown"].forEach((t) => addEventListener(t, stop, { passive: true }));
+  const step = () => {
+    if (scrollTarget === null) return;
+    window.scrollTo({ top: scrollTarget, behavior: "instant" });
+    if (Math.abs(scrollY - scrollTarget) <= 2 || Date.now() > until) return stop();
+    requestAnimationFrame(step);
+  };
+  step();
+}
+
 /* ---------------- init ---------------- */
 initImageLoading();
 $("#year").textContent = new Date().getFullYear();
@@ -2189,6 +2287,7 @@ Rette.listenForSecret(loadEditor);
   catch (error) { console.error("Could not render initial artwork gallery:", error); }
   renderQueue();
   showRoute();
+  restoreScroll();
   setupEditShortcut();
   const params = new URLSearchParams(location.search);
   if (params.get("sent")) {

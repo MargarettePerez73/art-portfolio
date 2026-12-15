@@ -37,6 +37,9 @@
   const src = (path) => Rette.publicUrl(path);
   /** A post's full date for lists: "March 5, 2026", "March 2026" or "2026". */
   const artDate = (r) => formatArtDate(r.year ?? "", E.site.artwork_dates?.[r.id]?.month, E.site.artwork_dates?.[r.id]?.day);
+  /** Today on this device: { year, month, day } and as "2026-12-15" (what a date box holds). */
+  const today = () => { const d = new Date(); return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() }; };
+  const todayISO = () => { const t = today(); return `${t.year}-${String(t.month).padStart(2, "0")}-${String(t.day).padStart(2, "0")}`; };
   const ICON = {
     pencil: `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 20l.9-4.3L16.2 4.4a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.3 19.1 4 20z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>`,
     eye: `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>`,
@@ -262,6 +265,10 @@
       </label>
       <p class="muted small" id="feat-hint"></p>
       <div class="feat-thumbs" id="feat-now"></div>
+      <div class="tone-switch" id="feat-tone" role="tablist" aria-label="Which pictures you're choosing">
+        <button type="button" role="tab" data-feat-tone="dull">Dull colored <small>dark mode</small></button>
+        <button type="button" role="tab" data-feat-tone="light">Light colored <small>light mode</small></button>
+      </div>
       <p class="muted small" id="feat-count"></p>
       <div class="pick-grid" id="feat-grid"></div>
       <p class="form-error" id="feat-error" role="alert" hidden></p>
@@ -387,7 +394,11 @@
       <label>Character created by<select id="character-edit-creator"><option value="unknown">Rather not say</option><option value="me">Me</option><option value="other">Someone else</option></select></label>
       <label id="character-edit-credit-wrap" hidden>Creator name<input type="text" id="character-edit-credit" maxlength="120" placeholder="Name or handle" /></label>
       <label>Character folder<select id="character-edit-folder"></select></label>
-      <div class="character-edit-thumb"><button type="button" class="btn btn-ghost gloss" id="character-edit-thumbnail">Choose thumbnail</button><small class="muted" id="character-edit-thumbnail-summary">Automatic thumbnail</small></div>
+      <div class="character-edit-thumbs">
+        <div class="character-edit-thumb"><span class="character-edit-thumb-label">Dull colored thumbnail <small>dark mode</small></span><button type="button" class="btn btn-ghost gloss" id="character-edit-thumbnail" data-thumb-tone="dull">Choose thumbnail</button><small class="muted" id="character-edit-thumbnail-summary">Automatic thumbnail</small></div>
+        <div class="character-edit-thumb"><span class="character-edit-thumb-label">Light colored thumbnail <small>light mode</small></span><button type="button" class="btn btn-ghost gloss" id="character-edit-thumbnail-light" data-thumb-tone="light">Choose thumbnail</button><small class="muted" id="character-edit-thumbnail-light-summary">Automatic thumbnail</small></div>
+      </div>
+      <small class="muted">Not chosen: the newest artwork of that color tagged with this character.</small>
       <small class="muted">Characters can belong to someone else. They appear in All and in their assigned category or folder, and you can tag them on any artwork.</small>
       <div class="modal-actions"><button type="button" class="btn btn-ghost gloss" data-close>Cancel</button><span class="spacer"></span><button type="submit" class="btn btn-primary gloss" id="character-edit-save">Save character</button></div>
     </form>
@@ -775,7 +786,7 @@
     "payment.support_qr": { name: "", note: "", image_path: "" },
     "payment.flows": { title: "", kind: "regular", note: "", steps: [{ text: "You send your request", pay: false }, { text: "Pay", pay: true }, { text: "You get the final artwork", pay: false }] },
     "payment.flows.#.steps": { text: "", pay: false },
-    "projects.items": { title: "", kind: "video", primary_url: "", description: "", credits: "", photos: [], albums: [], featured: true },
+    "projects.items": { title: "", kind: "video", posted: "", primary_url: "", description: "", credits: "", photos: [], albums: [], featured: true },
   };
   const ADD_LABEL = {
     "profile.stats": "Add stat", "contact.socials": "Add social link", "contact.platforms": "Add platform",
@@ -1021,7 +1032,7 @@
       return focusFirst(`${path}.${arr.length - 1}`);
     }
     const fresh = clone(NEW[shape(path)] || Object.fromEntries(fieldsOf(box).map((f) => [f.key, ""])));
-    if (shape(path) === "projects.items") fresh.id = uid();
+    if (shape(path) === "projects.items") { fresh.id = uid(); fresh.posted = todayISO(); } // a new project is posted today (changeable)
     arr.push(fresh);
     redraw();
     const i = arr.length - 1;
@@ -1094,6 +1105,7 @@
       <label>${esc(f.label)}<select data-key="${f.key}">${f.options.map(([value, label]) => `<option value="${esc(value)}" ${String(values[f.key] ?? "") === String(value) ? "selected" : ""}>${esc(label)}</option>`).join("")}</select></label>` : `
       <label>${esc(f.label)}${f.type === "textarea"
         ? `<textarea data-key="${f.key}" rows="${albumField && ["credits", "description"].includes(f.key) ? 6 : 3}" ${albumField ? `placeholder="${esc(TEXT_HINTS[f.key] || "")}"` : ""}>${esc(values[f.key] || "")}</textarea>${albumField && TEXT_TIPS[f.key] ? `<small class="ed-hint muted">${TEXT_TIPS[f.key]}</small>` : ""}`
+        : f.type === "date" ? `<input data-key="${f.key}" type="date" value="${esc(/^\d{4}-\d{2}-\d{2}$/.test(values[f.key] || "") ? values[f.key] : "")}" max="${todayISO()}" />`
         : `<input data-key="${f.key}" type="${f.type === "email" ? "email" : "text"}" value="${esc(values[f.key] || "")}" ${f.type === "url" ? 'inputmode="url" placeholder="https://"' : ""} />`}</label>`).join("");
     paintAlbums();
     $("#item-fields").onclick = (e) => {
@@ -1164,7 +1176,8 @@
           }
           const v = out[f.key];
           const wrong = f.type === "url" && v && !webLink(v) ? `“${v}” doesn't look like a link.`
-            : f.type === "email" && v && !isEmail(v) ? `“${v}” doesn't look like an email address.` : "";
+            : f.type === "email" && v && !isEmail(v) ? `“${v}” doesn't look like an email address.`
+            : f.type === "date" && v && !/^\d{4}-\d{2}-\d{2}$/.test(v) ? "Pick the date from the calendar, or clear it." : "";
           if (wrong) { $("#item-error").textContent = wrong; $("#item-error").hidden = false; return; }
           if (f.type === "url" && v) out[f.key] = webLink(v);
         }
@@ -1230,10 +1243,14 @@
   /* =========================================================
      ARTWORKS
      ========================================================= */
+  /** A new post, dated the day it's uploaded (year, month and day: all can be changed in its window). */
   function newArtRow(path, extra = {}) {
     const top = E.arts.length ? Math.min(...E.arts.map((a) => a.position)) - 1 : 0;
+    const t = today(), id = uid();
+    E.site.artwork_dates ??= {};
+    E.site.artwork_dates[id] = { month: t.month, day: t.day };
     return {
-      id: uid(), title: "Untitled", year: THIS_YEAR, description: "", category: "oc", image_path: path, position: top,
+      id, title: "Untitled", year: t.year, description: "", category: "oc", image_path: path, position: top,
       created_at: new Date().toISOString(), service_id: null, service_position: 0, show_in_gallery: true,
       client_type: null, client_name: "", framing: null, has_background: false, subcategory_id: null,
       tone: "dull", cta_service: "auto", photos: [], ...extra,
@@ -1293,7 +1310,7 @@
       const value = E.site.folder_thumbnails[folderId];
       if ((typeof value === "string" ? value : value?.artwork_id) === row.id) delete E.site.folder_thumbnails[folderId];
     });
-    Object.keys(E.site.character_thumbnails || {}).forEach((key) => { const value = E.site.character_thumbnails[key]; if ((typeof value === "string" ? value : value?.artwork_id) === row.id) delete E.site.character_thumbnails[key]; });
+    ["character_thumbnails", "character_thumbnails_light"].forEach((map) => Object.keys(E.site[map] || {}).forEach((key) => { const value = E.site[map][key]; if ((typeof value === "string" ? value : value?.artwork_id) === row.id) delete E.site[map][key]; }));
     E.queue.forEach((q) => { if (q.artwork_id === row.id) q.artwork_id = null; }); // a completed request loses its artwork
     (E.site.proofs?.items || []).forEach((p) => { if (p.artwork_id === row.id) p.artwork_id = null; }); // so does a linked client proof
     redraw();
@@ -1409,20 +1426,25 @@
     touch();
   }
   const characterArtModal = $("#character-art-modal"), characterCropModal = $("#character-crop-modal"), characterEditModal = $("#character-edit-modal");
-  let editingCharacterName = "", selectedCharacterArt = null, characterEditThumbDraft = null, characterCrop = { x: 50, y: 50, zoom: 1 }, cropDrag = null;
+  /* a character's thumbnails while its window is open: dull (dark mode, kept in character_thumbnails) and light (light mode, character_thumbnails_light) */
+  const THUMB_MAP = { dull: "character_thumbnails", light: "character_thumbnails_light" };
+  let thumbDrafts = { dull: null, light: null }, editingThumbTone = "dull";
+  let editingCharacterName = "", selectedCharacterArt = null, characterCrop = { x: 50, y: 50, zoom: 1 }, cropDrag = null;
   const cropClamp = (value, min, max) => Math.min(max, Math.max(min, Number(value)));
   let characterBeingEdited = "";
   function updateCharacterEditThumbnailSummary() {
-    const value = characterEditThumbDraft;
-    const id = typeof value === "string" ? value : value?.artwork_id;
-    const art = E.arts.find((row) => row.id === id);
-    $("#character-edit-thumbnail").textContent = art ? "Change thumbnail" : "Choose thumbnail";
-    $("#character-edit-thumbnail-summary").textContent = art?.title || "Automatic thumbnail";
+    [["dull", "#character-edit-thumbnail"], ["light", "#character-edit-thumbnail-light"]].forEach(([tone, sel]) => {
+      const value = thumbDrafts[tone];
+      const id = typeof value === "string" ? value : value?.artwork_id;
+      const art = E.arts.find((row) => row.id === id);
+      $(sel).textContent = art ? "Change thumbnail" : "Choose thumbnail";
+      $(`${sel}-summary`).textContent = art?.title || `Automatic: newest ${tone} colored artwork`;
+    });
   }
   function openCharacterEditor(key, name) {
     characterBeingEdited = key;
     editingCharacterName = name || "";
-    characterEditThumbDraft = key ? clone(E.site.character_thumbnails?.[key] ?? null) : null;
+    thumbDrafts = { dull: key ? clone(E.site.character_thumbnails?.[key] ?? null) : null, light: key ? clone(E.site.character_thumbnails_light?.[key] ?? null) : null };
     const profile = E.site.character_registry?.[key] || {};
     const nameInput = $("#character-edit-name");
     nameInput.value = name || "";
@@ -1440,19 +1462,21 @@
     characterEditModal.showModal();
     nameInput.focus();
   }
-  $("#character-edit-thumbnail").addEventListener("click", () => {
+  $$("#character-edit-thumbnail, #character-edit-thumbnail-light").forEach((btn) => btn.addEventListener("click", () => {
+    editingThumbTone = btn.dataset.thumbTone;
     editingCharacterName = $("#character-edit-name").value.trim();
     editingThumbnailType = "character";
     editingThumbnailKey = characterBeingEdited || characterFolderKey(editingCharacterName);
     editingThumbnailName = editingCharacterName;
-    $("#character-art-title").textContent = `Choose a thumbnail for ${editingCharacterName}`;
-    $("#character-art-for").textContent = `Choose an artwork tagged ${editingCharacterName}. You can position and crop it next.`;
-    $("#character-thumb-auto").textContent = "Use automatic thumbnail";
+    const toneName = editingThumbTone === "light" ? "light" : "dull";
+    $("#character-art-title").textContent = `Choose a ${toneName} colored thumbnail for ${editingCharacterName}`;
+    $("#character-art-for").textContent = `Shown in ${editingThumbTone === "light" ? "light" : "dark"} mode. Choose an artwork tagged ${editingCharacterName} (${toneName} colored ones first). You can position and crop it next.`;
+    $("#character-thumb-auto").textContent = `Use the newest ${toneName} colored artwork`;
     $("#folder-thumb-remove").hidden = true;
     $("#character-art-search").value = "";
     renderCharacterArtChoices();
     characterArtModal.showModal();
-  });
+  }));
   $("#character-edit-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const name = $("#character-edit-name").value.trim(), newKey = characterFolderKey(name), oldKey = characterBeingEdited;
@@ -1465,10 +1489,11 @@
       E.site.character_folders ??= {};
       E.site.character_folders[newKey] = $("#character-edit-folder").value || null;
       delete E.site.character_folders[oldKey];
-      if (E.site.character_thumbnails?.[oldKey] !== undefined) {
-        E.site.character_thumbnails[newKey] = E.site.character_thumbnails[oldKey];
-        delete E.site.character_thumbnails[oldKey];
-      }
+      Object.values(THUMB_MAP).forEach((map) => {
+        if (E.site[map]?.[oldKey] === undefined) return;
+        E.site[map][newKey] = E.site[map][oldKey];
+        delete E.site[map][oldKey];
+      });
       delete registry[oldKey];
     }
     const creatorType = $("#character-edit-creator").value;
@@ -1477,10 +1502,12 @@
     E.site.character_folders[newKey] = $("#character-edit-folder").value || null;
     const assignedFolder = E.site.character_folders[newKey];
     const assignedCategory = E.subcats.find((folder) => folder.id === assignedFolder)?.category || "oc";
-    E.site.character_thumbnails ??= {};
-    if (characterEditThumbDraft) E.site.character_thumbnails[newKey] = clone(characterEditThumbDraft);
-    else delete E.site.character_thumbnails[newKey];
-    characterEditThumbDraft = null;
+    Object.entries(THUMB_MAP).forEach(([tone, map]) => {
+      E.site[map] ??= {};
+      if (thumbDrafts[tone]) E.site[map][newKey] = clone(thumbDrafts[tone]);
+      else delete E.site[map][newKey];
+    });
+    thumbDrafts = { dull: null, light: null };
     const returnToCharacterGallery = currentRoute().route === "artwork";
     if (returnToCharacterGallery) {
       routeCharacter = name;
@@ -1502,6 +1529,10 @@
         : (E.site.artwork_characters?.[art.id] || []).some((name) => characterFolderKey(name) === editingThumbnailKey));
       return eligible && (!query || String(art.title || "").toLocaleLowerCase().includes(query));
     });
+    if (editingThumbnailType === "character") { // that tone's artworks first
+      const tone = (art) => (art.tone === "light" ? "light" : "dull");
+      arts.sort((a, b) => (tone(b) === editingThumbTone) - (tone(a) === editingThumbTone));
+    }
     $("#character-art-grid").innerHTML = arts.length ? arts.map((art) => `
       <button type="button" class="pick-item" data-character-art="${esc(art.id)}">
         <img src="${esc(src(art.image_path))}" alt="" loading="lazy" /><span>${esc(art.title || "Untitled artwork")}</span><small>${esc(artDate(art))}</small>
@@ -1512,7 +1543,7 @@
     selectedCharacterArt = art;
     const current = editingThumbnailType === "folder"
       ? E.site.folder_thumbnails?.[editingThumbnailKey]
-      : characterEditThumbDraft;
+      : thumbDrafts[editingThumbTone];
     const currentId = typeof current === "string" ? current : current?.artwork_id;
     characterCrop = currentId === art.id && typeof current === "object"
       ? { x: cropClamp(current.x ?? 50, 0, 100), y: cropClamp(current.y ?? 50, 0, 100), zoom: cropClamp(current.zoom ?? 1, 1, 3) }
@@ -1555,7 +1586,7 @@
       E.site.folder_thumbnails ??= {};
       delete E.site.folder_thumbnails[editingThumbnailKey];
     } else {
-      characterEditThumbDraft = null;
+      thumbDrafts[editingThumbTone] = null;
       updateCharacterEditThumbnailSummary();
     }
     characterArtModal.close();
@@ -1592,12 +1623,12 @@
       E.site.folder_thumbnails ??= {};
       E.site.folder_thumbnails[editingThumbnailKey] = { artwork_id: selectedCharacterArt.id, ...characterCrop };
     } else {
-      characterEditThumbDraft = { artwork_id: selectedCharacterArt.id, ...characterCrop };
+      thumbDrafts[editingThumbTone] = { artwork_id: selectedCharacterArt.id, ...characterCrop };
       updateCharacterEditThumbnailSummary();
     }
     characterCropModal.close();
     if (editingThumbnailType === "folder") redraw();
-    else say(`Thumbnail updated for ${editingCharacterName}. Save the character to keep it.`);
+    else say(`${editingThumbTone === "light" ? "Light" : "Dull"} colored thumbnail updated for ${editingCharacterName}. Save the character to keep it.`);
   });
   $("#f-cat").addEventListener("change", () => { syncClientBox(); fillSubOptions($("#f-cat").value, $("#f-sub").value); });
   $("#f-client-type").addEventListener("change", syncClientBox);
@@ -2027,7 +2058,11 @@
   function closeArt() {
     closeDatePop(false);
     artModal.close();
-    if (artIsNew) { E.arts = E.arts.filter((a) => a !== editingArt); redraw(); } // cancelled: never posted
+    if (artIsNew) { // cancelled: never posted
+      E.arts = E.arts.filter((a) => a !== editingArt);
+      if (E.site.artwork_dates) delete E.site.artwork_dates[editingArt.id];
+      redraw();
+    }
     editingArt = null; artIsNew = false; pics = [];
   }
   async function tryCloseArt() { if (!artModal.open) return; if (artState() === artSnap || await askDiscard()) closeArt(); }
@@ -2302,54 +2337,75 @@
   /* =========================================================
      FEATURED ON HOME
      ========================================================= */
-  let featSel = [];
+  /* the pictures chosen for each tone: dull ones show in dark mode, light ones in light mode */
+  let featSel = { dull: [], light: [] }, featTone = "dull";
   const visibleArts = () => galleryArts();
+  const toneOfArt = (a) => (a.tone === "light" ? "light" : "dull");
   function openFeatured() {
     const cfgNow = E.site.featured || { mode: "order", ids: [] };
-    featSel = (cfgNow.ids || []).filter((id) => visibleArts().some((a) => a.id === id));
+    const keep = (ids, tone) => (ids || []).filter((id) => visibleArts().some((a) => a.id === id && toneOfArt(a) === tone)).slice(0, 3);
+    featSel = { dull: keep(cfgNow.ids, "dull"), light: keep(cfgNow.ids_light, "light") };
+    featTone = firstTone();
     $("#feat-mode").value = cfgNow.mode || "order";
-    $("#feat-grid").innerHTML = visibleArts().map((a) => `
-      <label class="pick-item" data-id="${a.id}"><input type="checkbox" value="${a.id}" />
-        <img src="${esc(a.url)}" alt="" loading="lazy" /><span>${esc(a.title)}</span><b class="feat-n"></b></label>`).join("");
     $("#feat-error").hidden = true;
-    syncFeatured();
+    drawFeatGrid();
     $("#feat-modal").showModal();
+  }
+  function drawFeatGrid() {
+    const arts = Rette.newestFirst(visibleArts().filter((a) => toneOfArt(a) === featTone));
+    $("#feat-grid").innerHTML = arts.map((a) => `
+      <label class="pick-item" data-id="${a.id}"><input type="checkbox" value="${a.id}" />
+        <img src="${esc(a.url)}" alt="" loading="lazy" /><span>${esc(a.title)}</span><b class="feat-n"></b></label>`).join("")
+      || `<p class="muted small">No ${featTone === "light" ? "light" : "dull"} colored artworks yet. Set an artwork's color style in its window.</p>`;
+    syncFeatured();
   }
   function syncFeatured() {
     const mode = $("#feat-mode").value, picking = mode === "pick";
+    const toneName = featTone === "light" ? "light" : "dull", modeName = featTone === "light" ? "light mode" : "dark mode";
     $("#feat-hint").textContent = {
       order: "The first 3 dull artworks on your Artwork page (newest year first). In light mode, light ones first.",
-      pick: "The artworks you choose, in the order you choose them.",
+      pick: "Choose up to 3 dull colored pictures for dark mode and up to 3 light colored ones for light mode. Any spot you leave open shows the newest artworks of that color.",
       recent: "The 3 newest posts. Dull ones come first (light ones in light mode).",
       daily: "3 random artworks, the same for everyone, changing at midnight (Philippine time).",
     }[mode];
-    $("#feat-grid").hidden = $("#feat-count").hidden = !picking;
-    $("#feat-now").hidden = picking;
-    $("#feat-now").innerHTML = picking ? "" : `<span class="muted small">Today:</span>` +
-      Rette.pickFeatured(visibleArts(), { mode, ids: featSel }, firstTone()).map((a) => `<img src="${esc(a.url)}" alt="${esc(a.title)}" title="${esc(a.title)}" />`).join("");
+    $("#feat-grid").hidden = $("#feat-count").hidden = $("#feat-tone").hidden = !picking;
+    $$("#feat-tone [data-feat-tone]").forEach((b) => {
+      const on = b.dataset.featTone === featTone;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-selected", on);
+    });
+    const preview = Rette.pickFeatured(visibleArts(), { mode, ids: featSel.dull, ids_light: featSel.light }, picking ? featTone : firstTone());
+    $("#feat-now").innerHTML = `<span class="muted small">${picking ? `On Home in ${modeName}:` : "Today:"}</span>` +
+      preview.map((a) => `<img src="${esc(a.url)}" alt="${esc(a.title)}" title="${esc(a.title)}" />`).join("");
+    const sel = featSel[featTone];
     $$("#feat-grid .pick-item").forEach((el) => {
-      const i = featSel.indexOf(el.dataset.id);
+      const i = sel.indexOf(el.dataset.id);
       $("input", el).checked = i >= 0;
       $(".feat-n", el).textContent = i >= 0 ? i + 1 : "";
     });
-    $("#feat-count").textContent = `Choose 3. The numbers are their spots on Home: 1 left, 2 right, 3 front. ${featSel.length} of 3 chosen.`;
+    $("#feat-count").textContent = `Up to 3 ${toneName} colored pictures for ${modeName}. The numbers are their spots on Home: 1 left, 2 right, 3 front. ${sel.length} of 3 chosen${sel.length < 3 ? `: the rest are your newest ${toneName} colored artworks` : ""}.`;
   }
   $("#feat-mode").addEventListener("change", syncFeatured);
-  $("#feat-grid").addEventListener("change", (e) => {
-    const id = e.target.value;
+  $("#feat-tone").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-feat-tone]");
+    if (!b || b.dataset.featTone === featTone) return;
+    featTone = b.dataset.featTone;
     $("#feat-error").hidden = true;
-    if (!e.target.checked) featSel = featSel.filter((x) => x !== id);
-    else if (featSel.length < 3) featSel.push(id);
-    else { $("#feat-error").textContent = "You can only feature 3. Unselect one first."; $("#feat-error").hidden = false; }
+    drawFeatGrid();
+  });
+  $("#feat-grid").addEventListener("change", (e) => {
+    const id = e.target.value, sel = featSel[featTone];
+    $("#feat-error").hidden = true;
+    if (!e.target.checked) featSel[featTone] = sel.filter((x) => x !== id);
+    else if (sel.length < 3) sel.push(id);
+    else { e.target.checked = false; $("#feat-error").textContent = "You can only choose 3 for each color. Unselect one first."; $("#feat-error").hidden = false; }
     syncFeatured();
   });
   $("#feat-done").addEventListener("click", () => {
-    const mode = $("#feat-mode").value;
-    if (mode === "pick" && featSel.length !== 3 && visibleArts().length >= 3) {
-      $("#feat-error").textContent = `Please choose 3 artworks (${featSel.length} chosen).`; $("#feat-error").hidden = false;
-      return;
-    }
-    E.site.featured = { mode, ids: mode === "pick" ? featSel : E.site.featured?.ids || [] };
+    const mode = $("#feat-mode").value, old = E.site.featured || {};
+    E.site.featured = mode === "pick"
+      ? { mode, ids: featSel.dull, ids_light: featSel.light }
+      : { mode, ids: old.ids || [], ...(old.ids_light ? { ids_light: old.ids_light } : {}) };
     $("#feat-modal").close();
     redraw();
   });
