@@ -43,6 +43,12 @@ const galleryArts = () => DATA.artworks.filter((a) => a.pics.length && !a.offSit
   const pics = a.pics.filter((p) => p.show && !hiddenSub(p.subcategory_id));
   return pics.length === a.pics.length ? a : { ...a, pics, url: pics[0].url };
 });
+/** Pictures dated with only a year stay out of the Artwork gallery (for visitors); a post with none left isn't shown there. */
+const hasMonth = (p) => !!Number(p?.month);
+const datedOnly = (arts) => arts.map((a) => {
+  const pics = a.pics.filter(hasMonth);
+  return pics.length === a.pics.length ? a : pics.length ? { ...a, pics, url: pics[0].url } : null;
+}).filter(Boolean);
 /** What the gallery shows right now: in the editor, hidden artworks too (dimmed). */
 const shownArts = () => (EDITING ? DATA.artworks.filter((a) => a.pics.length) : galleryArts());
 /** One picture of a post with its final details: its own where set ("individual"), the post's everywhere else ("general"). */
@@ -515,8 +521,24 @@ const URL_IN_TEXT = /https?:\/\/[^\s<>"]+/g;
 const HAS_URL = /https?:[/][/]/i;
 const trimUrl = (u) => u.replace(/[.,;:!?'"）)\]」』】>]+$/, "");
 const prettyUrl = (u) => u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
-/** Text with its web addresses turned into links. */
+/* A character mentioned in a project's text is kept as an invisible mark, "@", the name, and a closing mark.
+   Only picking a name from the editor's suggestions makes one, so typing "@someone" by hand stays plain text. */
+const MENTION_OPEN = "\u2063", MENTION_CLOSE = "\u2064";
+const MENTION_RE = /\u2063@([^\u2063\u2064\n]{1,60})\u2064/g;
+const MENTION_SPLIT = /\u2063@([^\u2063\u2064\n]{1,60})\u2064/;
+const mentionToken = (name) => `${MENTION_OPEN}@${name}${MENTION_CLOSE}`;
+const stripMentionMarks = (text) => String(text || "").replace(/[\u2063\u2064]/g, "");
+/** A mention as a highlighted name that opens a small card about the character (plain text if the character is gone). */
+function mentionHtml(name, names = characterNameMap()) {
+  const known = names.get(characterFolderKey(name));
+  return known ? `<button type="button" class="mention" data-mention="${esc(known)}" aria-haspopup="dialog" aria-expanded="false">@${esc(known)}</button>` : esc(`@${name}`);
+}
+/** Text with its web addresses turned into links, and its character mentions highlighted. */
 function linkifyText(text) {
+  const names = characterNameMap();
+  return String(text || "").split(MENTION_SPLIT).map((part, k) => (k % 2 ? mentionHtml(part, names) : linkifyUrls(stripMentionMarks(part)))).join("");
+}
+function linkifyUrls(text) {
   text = String(text || "");
   let out = "", last = 0;
   for (const m of text.matchAll(URL_IN_TEXT)) {
@@ -563,7 +585,7 @@ function linkInfo(href) {
   const site = SITE_NAMES.find(([re]) => re.test(host))?.[1] || host;
   const base = { href: url.href, host, site, type: "web", thumb: "", embed: "", label: "", oembed: "" };
   const yt = youtubeId(url);
-  if (yt) return { ...base, site: host.startsWith("music.") ? "YouTube Music" : "YouTube", type: "video", thumb: `https://i.ytimg.com/vi/${yt}/hqdefault.jpg`,
+  if (yt) return { ...base, site: host.startsWith("music.") ? "YouTube Music" : "YouTube", type: "video", vertical: /^\/shorts\//.test(url.pathname), thumb: `https://i.ytimg.com/vi/${yt}/hqdefault.jpg`,
     embed: `https://www.youtube-nocookie.com/embed/${yt}`, label: "YouTube video", oembed: `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${yt}`)}` };
   if (/(^|\.)nicovideo\.jp$|^nico\.ms$/.test(url.hostname)) {
     const video = url.pathname.match(/^\/(?:watch\/)?((?:sm|nm|so)(\d+))/);
@@ -571,6 +593,14 @@ function linkInfo(href) {
       embed: `https://embed.nicovideo.jp/watch/${video[1]}`, label: `Niconico video · ${video[1]}` };
     const user = url.pathname.match(/^\/user\/(\d+)/);
     if (user) return { ...base, type: "profile", thumb: `https://secure-dcdn.cdn.nimg.jp/nicoaccount/usericon/${Math.floor(user[1] / 10000)}/${user[1]}.jpg`, label: "Niconico profile" };
+  }
+  if (/(^|\.)tiktok\.com$/.test(url.hostname)) {
+    const id = url.pathname.match(/\/(?:video|v)\/(\d+)/)?.[1];
+    return { ...base, site: "TikTok", type: id ? "video" : "web", vertical: true, embed: id ? `https://www.tiktok.com/embed/v2/${id}` : "", label: id ? "TikTok video" : "" };
+  }
+  if (/(^|\.)instagram\.com$/.test(url.hostname)) {
+    const [, kind, id] = url.pathname.match(/\/(reels?|p|tv)\/([\w-]+)/) || [];
+    if (id) return { ...base, site: "Instagram", type: "video", vertical: kind !== "p", embed: `https://www.instagram.com/${kind === "reels" ? "reel" : kind}/${id}/embed/`, label: "Instagram post" };
   }
   if (/vimeo\.com$/.test(host)) {
     const id = url.pathname.match(/^\/(?:video\/)?(\d+)/)?.[1];
@@ -648,6 +678,7 @@ document.addEventListener("error", (e) => {
     const info = linkInfo(img.closest("[data-link-card]")?.dataset.linkCard || "");
     if (info) img.outerHTML = linkFallback(info);
   } else if (img.matches(".project-cover-img[data-fallback]")) img.closest(".project-card-cover, .project-media")?.classList.add("no-cover");
+  else if (img.matches(".work-cover-img")) { img.closest(".work-cover")?.classList.add("no-cover"); img.remove(); }
 }, true);
 
 /* ----- descriptions and credits: paragraphs, "Role: name" rows, small headings, and link cards ----- */
@@ -688,15 +719,15 @@ function parseProjectText(text, credits = false) {
 }
 function projectRichText(text, credits = false) {
   return parseProjectText(text, credits).map((b) =>
-    b.type === "heading" ? `<h3 class="rich-heading">${esc(b.items[0])}</h3>`
-      : b.type === "facts" ? `<dl class="credit-rows">${b.items.map((f) => `<div><dt>${esc(f.label)}</dt><dd>${linkifyText(f.value)}</dd></div>`).join("")}</dl>`
+    b.type === "heading" ? `<h3 class="rich-heading">${linkifyText(b.items[0])}</h3>`
+      : b.type === "facts" ? `<dl class="credit-rows">${b.items.map((f) => `<div><dt>${linkifyText(f.label)}</dt><dd>${linkifyText(f.value)}</dd></div>`).join("")}</dl>`
         : b.type === "links" ? `<div class="link-cards">${b.items.map(linkCard).join("")}</div>`
           : `<p>${b.items.map(linkifyText).join("<br>")}</p>`).join("");
 }
 /** The first words of a description, for a card: no links, no "Role: name" rows. */
 function projectSummary(project) {
   const para = parseProjectText(project.description).find((b) => b.type === "para");
-  return para ? para.items.join(" ").replace(URL_IN_TEXT, "").replace(/\s+/g, " ").trim() : "";
+  return para ? stripMentionMarks(para.items.join(" ")).replace(URL_IN_TEXT, "").replace(/\s+/g, " ").trim() : "";
 }
 /** The picture that stands for a project: its cover photo, or the thumbnail of its video. */
 function projectCover(project) {
@@ -769,8 +800,16 @@ function renderProjects() {
     homeWrap.hidden = !featured.length;
     $("#home-project-grid").innerHTML = featured.map(({ project, i }) => projectCard(project, i)).join("");
   }
+  const works = { participation: workItems("participation"), videos: workItems("videos") };
   const tab = $("#projects-tab");
-  if (tab) tab.hidden = !visible.length && !EDITING;
+  if (tab) tab.hidden = !visible.length && !works.participation.length && !works.videos.length && !EDITING;
+  Object.entries(works).forEach(([kind, list]) => {
+    const wrap = $(`#${kind}-wrap`), workGrid = $(`#${kind}-grid`);
+    if (!wrap || !workGrid) return;
+    wrap.hidden = !list.length && !EDITING;
+    workGrid.innerHTML = list.map(({ item, i }) => workCard(kind, item, i)).join("");
+    hydrateWorkCards(workGrid);
+  });
   const kinds = new Set(visible.map(({ project }) => projectKind(project)));
   if (!kinds.has(projectsFilter)) projectsFilter = "all";
   const filters = $("#project-filters");
@@ -781,7 +820,7 @@ function renderProjects() {
   }
   const grid = $("#projects-grid");
   if (grid) grid.innerHTML = visible.filter(({ project }) => EDITING || projectsFilter === "all" || projectKind(project) === projectsFilter)
-    .map(({ project, i }) => projectCard(project, i)).join("") || (!EDITING ? `<p class="muted project-empty">No projects have been added yet.</p>` : "");
+    .map(({ project, i }) => projectCard(project, i)).join("") || (!EDITING && !works.participation.length && !works.videos.length ? `<p class="muted project-empty">No projects have been added yet.</p>` : "");
 
   const index = $("#projects-index"), detail = $("#project-detail");
   if (!index || !detail) return;
@@ -805,7 +844,7 @@ function renderProjectDetail(project, albumId) {
   const posted = projectPosted(project);
   const postedLine = posted ? `<p class="project-posted">Posted <time datetime="${esc(project.posted)}">${esc(posted.text)}</time></p>` : "";
   const media = embed
-    ? `<div class="project-media is-player"><iframe src="${esc(embed)}" title="${esc(project.title || "Project video")}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>`
+    ? `<div class="project-media is-player ${info.vertical ? "is-vertical" : ""}"><iframe src="${esc(embed)}" title="${esc(project.title || "Project video")}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>`
     : `<${mediaUrl ? `a href="${esc(mediaUrl)}" target="_blank" rel="noopener"` : "div"} class="project-media is-${kind} ${cover ? "" : "no-cover"}">
         ${cover ? `<img class="project-media-blur" src="${esc(cover.url)}" alt="" aria-hidden="true" ${cover.photo ? "" : 'referrerpolicy="no-referrer"'} /><img class="project-media-img project-cover-img" src="${esc(cover.url)}" alt="" ${cover.photo ? "" : 'referrerpolicy="no-referrer" data-fallback'} />` : ""}
         <span class="project-cover-empty" aria-hidden="true">${KIND_GLYPH[kind]}</span>
@@ -850,6 +889,138 @@ function renderProjectDetail(project, albumId) {
     if (b) openLightbox(list, +b.dataset.photo);
   };
 }
+/* ----- Participation (projects I was part of) and Other videos (shorts and reels): cards that open a small window ----- */
+const WORK_KIND = { participation: "Participation", videos: "Video" };
+const workItems = (kind) => (DATA.site[kind]?.items || []).map((item, i) => ({ item, i })).filter(({ item }) => EDITING || item.title || item.primary_url);
+const workLink = (item) => linkInfo(safeProjectUrl(item?.primary_url || ""));
+const workThumb = (info) => info?.thumb || linkMetaCache[info?.href]?.thumb || "";
+const workTitle = (kind, item, info) => item.title || linkMetaCache[info?.href]?.title || (kind === "videos" ? "Untitled video" : "Untitled project");
+function workCard(kind, item, i) {
+  const info = workLink(item), thumb = workThumb(info), posted = projectPosted(item);
+  const sub = kind === "participation" ? [item.role, item.owner ? `for ${item.owner}` : ""].filter(Boolean).join(" · ") : "";
+  return `<article class="work-card gloss is-${kind}" data-i="${i}">
+    <button type="button" class="work-card-btn" data-work="${kind}" data-work-i="${i}" aria-haspopup="dialog">
+      <span class="work-cover ${thumb ? "" : "no-cover"}" ${info ? `data-work-link="${esc(info.href)}"` : ""}>
+        ${thumb ? `<img class="work-cover-img" src="${esc(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ""}
+        <span class="work-cover-empty" aria-hidden="true">${info ? linkFallback(info) : "▶"}</span>
+        ${kind === "videos" ? '<span class="work-play" aria-hidden="true">▶</span>' : '<span class="project-kind-badge">Participation</span>'}
+      </span>
+      <span class="work-copy">
+        <b class="work-title" ${item.title ? "" : "data-untitled"}>${esc(workTitle(kind, item, info))}</b>
+        ${sub ? `<span class="work-role">${esc(sub)}</span>` : ""}
+        <span class="work-foot">${posted ? `<time class="project-card-year" datetime="${esc(item.posted)}" title="${esc(posted.text)}">${posted.year}</time>` : ""}<span>${esc(info?.site || "")}</span></span>
+      </span>
+    </button>
+  </article>`;
+}
+/** Pictures and titles that need asking the site (TikTok, Instagram, other pages). */
+function hydrateWorkCards(root) {
+  $$("[data-work-link]", root).forEach((cover) => {
+    const title = $("[data-untitled]", cover.closest(".work-card"));
+    if (!cover.classList.contains("no-cover") && !title) return;
+    fetchLinkMeta(linkInfo(cover.dataset.workLink)).then((meta) => {
+      if (!meta || !cover.isConnected) return;
+      if (meta.thumb && cover.classList.contains("no-cover")) {
+        cover.insertAdjacentHTML("afterbegin", `<img class="work-cover-img" src="${esc(meta.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`);
+        cover.classList.remove("no-cover");
+      }
+      if (title && meta.title) title.textContent = meta.title;
+    });
+  });
+}
+const workModal = $("#work-modal");
+function openWork(kind, i) {
+  const item = DATA.site[kind]?.items?.[i];
+  if (!item || !workModal) return;
+  const isVideo = kind === "videos", url = safeProjectUrl(item.primary_url || ""), info = linkInfo(url);
+  const thumb = workThumb(info), posted = projectPosted(item), title = workTitle(kind, item, info);
+  const vertical = !!info?.vertical, playable = isVideo && !!info?.embed;
+  const media = playable
+    ? `<div class="work-player ${vertical ? "is-vertical" : ""}"><iframe src="${esc(info.embed)}" title="${esc(title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>`
+    : thumb ? `<div class="work-shot"><img src="${esc(thumb)}" alt="" referrerpolicy="no-referrer" /></div>` : "";
+  const facts = [
+    !isVideo && item.role ? ["My role", item.role] : null,
+    !isVideo && item.owner ? ["Made by", item.owner] : null,
+    posted ? [isVideo ? "Posted" : "Date", posted.text] : null,
+    info ? ["Platform", info.site] : null,
+  ].filter(Boolean);
+  const action = info?.type === "music" ? "Listen" : isVideo || info?.type === "video" ? "Watch" : kind === "participation" ? "See it" : "Open";
+  $("#work-body").innerHTML = `
+    <div class="modal-head"><p class="eyebrow">${WORK_KIND[kind]}</p><button class="lb-btn modal-close" type="button" data-work-close aria-label="Close">✕</button></div>
+    ${media}
+    <h2 class="work-modal-title" id="work-title">${esc(title)}</h2>
+    ${facts.length ? `<dl class="credit-rows">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
+    ${item.description ? `<p class="work-modal-text">${linkifyArtText(item.description)}</p>` : ""}
+    ${url ? `<a class="btn btn-primary gloss work-modal-go" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${action} on ${esc(info?.site || "the web")} <span aria-hidden="true">↗</span></a>` : ""}`;
+  workModal.classList.toggle("is-vertical", playable && vertical);
+  workModal.showModal();
+}
+if (workModal) {
+  workModal.addEventListener("click", (e) => { if (e.target === workModal || e.target.closest("[data-work-close]")) workModal.close(); });
+  workModal.addEventListener("close", () => { $("#work-body").innerHTML = ""; }); // stops the video
+}
+document.addEventListener("click", (e) => {
+  const card = e.target.closest("[data-work]");
+  if (card) openWork(card.dataset.work, +card.dataset.workI);
+});
+
+/* ----- a character mentioned in a project: a small card about it, then "See character" for its page ----- */
+let mentionPop = null, mentionFrom = null;
+function closeMentionPop(refocus = false) {
+  if (!mentionPop || mentionPop.hidden) return;
+  mentionPop.hidden = true;
+  mentionFrom?.setAttribute("aria-expanded", "false");
+  if (refocus) mentionFrom?.focus();
+  mentionFrom = null;
+}
+function openMentionPop(btn) {
+  if (mentionFrom === btn && !mentionPop.hidden) return closeMentionPop();
+  closeMentionPop();
+  if (!mentionPop) {
+    mentionPop = Object.assign(document.createElement("div"), { className: "mention-pop", id: "mention-pop", hidden: true });
+    mentionPop.setAttribute("role", "dialog");
+    mentionPop.setAttribute("aria-labelledby", "mention-pop-name");
+    document.body.append(mentionPop);
+  }
+  const name = btn.dataset.mention, key = characterFolderKey(name);
+  const profile = DATA.site.character_registry?.[key] || {};
+  const credit = profile.creator_type === "me" ? "Original character" : profile.creator_type === "other" && profile.creator_name ? `Character by ${profile.creator_name}` : "";
+  const { folder, category } = characterPlacement(name);
+  const place = folder && (EDITING || !hiddenSub(folder)) ? `${TAB_LABEL[category]} › ${folderPath(folder).map((f) => f.name).join(" › ")}` : TAB_LABEL[category];
+  const thumb = characterThumb(name);
+  const works = thumb.tagged.slice(0, 4);
+  mentionPop.innerHTML = `
+    <div class="mention-pop-head">
+      <span class="mention-pop-avatar" data-thumb-crop data-crop-x="${thumb.crop.x}" data-crop-y="${thumb.crop.y}" data-crop-zoom="${thumb.crop.zoom}">${thumb.url ? `<img src="${esc(thumb.url)}" alt="" />` : `<span aria-hidden="true">${esc(name.slice(0, 1).toLocaleUpperCase())}</span>`}</span>
+      <span class="mention-pop-who"><small>Character</small><b id="mention-pop-name">${esc(name)}</b>${credit ? `<span>${esc(credit)}</span>` : ""}</span>
+      <button type="button" class="mention-pop-x" data-mention-close aria-label="Close">✕</button>
+    </div>
+    <p class="mention-pop-meta">${thumb.tagged.length ? plural(thumb.tagged.length, "artwork") : "No artworks yet"} · ${esc(place || "Characters")}</p>
+    ${works.length ? `<div class="mention-pop-works">${works.map((a) => `<img src="${esc(a.pics[0].url)}" alt="" loading="lazy" />`).join("")}</div>` : ""}
+    <a class="btn btn-primary gloss mention-pop-go" href="#artwork/characters/${encodeURIComponent(name)}">See character <span aria-hidden="true">→</span></a>`;
+  mentionPop.hidden = false;
+  mentionFrom = btn;
+  btn.setAttribute("aria-expanded", "true");
+  applyThumbnailCrop($(".mention-pop-avatar", mentionPop));
+  const r = btn.getBoundingClientRect(), w = mentionPop.offsetWidth, h = mentionPop.offsetHeight;
+  let top = r.bottom + 8;
+  if (top + h > innerHeight - 8 && r.top - h - 8 > 8) top = r.top - h - 8; // no room below: above the name
+  const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
+  mentionPop.style.top = `${top + scrollY}px`;
+  mentionPop.style.left = `${left + scrollX}px`;
+  $(".mention-pop-go", mentionPop).focus({ preventScroll: true });
+}
+document.addEventListener("click", (e) => {
+  const mention = e.target.closest(".mention");
+  if (mention) { e.preventDefault(); openMentionPop(mention); return; }
+  if (!mentionPop || mentionPop.hidden) return;
+  if (e.target.closest("[data-mention-close]")) closeMentionPop(true);
+  else if (!e.target.closest("#mention-pop")) closeMentionPop();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && mentionPop && !mentionPop.hidden) { e.preventDefault(); closeMentionPop(true); } });
+addEventListener("hashchange", () => closeMentionPop());
+addEventListener("resize", () => closeMentionPop());
+
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-project-filter]");
   if (!b) return;
@@ -1227,6 +1398,40 @@ const characterBelongsHere = (name, cat, galleryFolder) => {
   // Category roots list every character assigned anywhere in that category; folders narrow to their own characters.
   return galleryFolder ? placement.folder === galleryFolder : cat === "all" || placement.category === cat;
 };
+/** Every character name there is (created ones and artwork tags), by lowercase key. */
+function characterNameMap() {
+  const names = new Map();
+  [...Object.entries(DATA.site.character_registry || {}).map(([key, c]) => c?.name || key), ...Object.values(DATA.site.artwork_characters || {}).flat()]
+    .map((name) => String(name || "").trim()).filter(Boolean)
+    .forEach((name) => { if (!names.has(characterFolderKey(name))) names.set(characterFolderKey(name), name); });
+  return names;
+}
+/** A character's picture in the current mode: dark mode shows its dull colored thumbnail, light mode its light colored one.
+    Not chosen: its newest artwork of that color; then the other color's thumbnail; then its newest artwork of any color.
+    Also gives its tagged artworks, newest first. */
+function characterThumb(name, arts = shownArts()) {
+  const key = characterFolderKey(name);
+  const tone = firstTone(), otherTone = tone === "light" ? "dull" : "light";
+  const THUMB_MAPS = { dull: DATA.site.character_thumbnails, light: DATA.site.character_thumbnails_light };
+  const toneOfArt = (art) => (art.tone === "light" ? "light" : "dull");
+  const chosenFor = (t) => {
+    const thumbnail = THUMB_MAPS[t]?.[key];
+    const artworkId = typeof thumbnail === "string" ? thumbnail : thumbnail?.artwork_id;
+    const art = DATA.artworks.find((item) => item.id === artworkId && item.pics?.length);
+    return art ? { art, thumbnail } : null;
+  };
+  const tagged = Rette.newestFirst(arts.filter((art) => art.pics?.length && (DATA.site.artwork_characters?.[art.id] || []).some((tag) => characterFolderKey(tag) === key)));
+  const newestOf = (t) => { const art = tagged.find((item) => !t || toneOfArt(item) === t); return art ? { art, thumbnail: null } : null; };
+  const pick = chosenFor(tone) || newestOf(tone) || chosenFor(otherTone) || newestOf("");
+  const cropValue = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.min(max, Math.max(min, Number(value))) : fallback;
+  const thumbnail = pick?.thumbnail;
+  const crop = thumbnail && typeof thumbnail === "object" ? {
+    x: cropValue(thumbnail.x, 50, 0, 100),
+    y: cropValue(thumbnail.y, 50, 0, 100),
+    zoom: cropValue(thumbnail.zoom, 1, 1, 3),
+  } : { x: 50, y: 50, zoom: 1 };
+  return { url: pick ? pick.art.pics[0].url : "", crop, tagged };
+}
 const refine = { framing: new Set(), bg: false, details: new Map() };
 const advancedFilters = { title: "", character: "", client: "", service: "", year: "" };
 /* the order the gallery is sorted in (everyone), and artworks with details not set yet (editor only) */
@@ -1319,8 +1524,9 @@ const multiIcon = (a) => imagesOf(a).length < 2 ? "" : `<span class="multi" titl
 
 function artFigure({ a, j, byDesc }, i, tagOf, tagKind = "cat") {
   const p = a.pics[j], n = a.pics.length, tag = tagOf(p);
+  const undated = EDITING && !a.offSite && !a.pics.some(hasMonth); // visitors don't see it in the gallery until it has a month
   return `
-    <figure class="art gloss ${byDesc ? "has-hit" : ""} ${a.offSite ? "is-off" : ""}" tabindex="0" data-index="${i}" data-pic="${j}" data-id="${esc(a.id)}" style="animation-delay:${Math.min(i, 20) * 45}ms">
+    <figure class="art gloss ${byDesc ? "has-hit" : ""} ${a.offSite || undated ? "is-off" : ""}" ${undated ? "data-undated" : ""} tabindex="0" data-index="${i}" data-pic="${j}" data-id="${esc(a.id)}" style="animation-delay:${Math.min(i, 20) * 45}ms">
       <img src="${p.url}" alt="${esc(p.title || a.title)} (${CAT_LABEL[p.cat]})" loading="lazy" onload="this.hidden=false; this.closest('.art')?.classList.remove('image-error')" onerror="this.hidden=true; this.closest('.art')?.classList.add('image-error')" />
       ${multiIcon(a)}
       ${n > 1 ? `<button class="pic-nav prev" type="button" data-flip="-1" aria-label="Previous picture" ${j === 0 ? "hidden" : ""}>‹</button>
@@ -1416,14 +1622,16 @@ function sortEntries(list) {
   if (!how) return list;
   const uploaded = (x) => String(x.a.created_at || "");
   const dated = (x) => { const p = x.a.pics[x.j]; return (Number(p.year || x.a.year) || 0) * 10000 + (Number(p.month) || 0) * 100 + (Number(p.day) || 0); };
+  // like Home's "Recent art": artworks with only a year aren't ranked among dated ones; they come after them (by year)
+  const yearOnly = (x) => !Number(x.a.pics[x.j].month);
   return list.map((x, i) => [x, i]).sort(([x, i], [y, k]) =>
     (how === "uploaded" ? uploaded(y).localeCompare(uploaded(x))
-      : how === "oldest" ? dated(x) - dated(y) || uploaded(x).localeCompare(uploaded(y))
-      : dated(y) - dated(x) || uploaded(y).localeCompare(uploaded(x))) || i - k).map(([x]) => x);
+      : yearOnly(x) - yearOnly(y) || (how === "oldest" ? dated(x) - dated(y) || uploaded(x).localeCompare(uploaded(y))
+        : dated(y) - dated(x) || uploaded(y).localeCompare(uploaded(x)))) || i - k).map(([x]) => x);
 }
 
 function renderGallery() {
-  const arts = shownArts();
+  const arts = EDITING ? shownArts() : datedOnly(shownArts()); // the editor still shows year-only ones (dimmed), to add a month
   const cat = galleryFilter, byFolder = cat !== "all" && !routeCharacter;
   const open = folderOf(galleryFolder);
   if (galleryFolder && (!open || open.category !== cat || (!EDITING && hiddenSub(galleryFolder)))) galleryFolder = null; // gone or hidden
@@ -1452,30 +1660,11 @@ function renderGallery() {
     else { characterMap.get(normalized).profile = profile; characterMap.get(normalized).name = name; Object.assign(characterMap.get(normalized), placement); }
   });
   const characters = [...characterMap.values()].sort((a, b) => a.name.localeCompare(b.name));
-  // A character's picture follows the mode: dark mode shows its dull colored thumbnail, light mode its light colored one.
-  // Not chosen: its newest artwork of that color; then the other color's thumbnail; then its newest artwork of any color.
-  const tone = firstTone(), otherTone = tone === "light" ? "dull" : "light";
-  const THUMB_MAPS = { dull: DATA.site.character_thumbnails, light: DATA.site.character_thumbnails_light };
-  const toneOfArt = (art) => (art.tone === "light" ? "light" : "dull");
+  // each character's picture follows the mode (see characterThumb)
   characters.forEach((character) => {
-    const key = characterFolderKey(character.name);
-    const chosenFor = (t) => {
-      const thumbnail = THUMB_MAPS[t]?.[key];
-      const artworkId = typeof thumbnail === "string" ? thumbnail : thumbnail?.artwork_id;
-      const art = DATA.artworks.find((item) => item.id === artworkId && item.pics?.length);
-      return art ? { art, thumbnail } : null;
-    };
-    const tagged = Rette.newestFirst(arts.filter((art) => art.pics?.length && (DATA.site.artwork_characters?.[art.id] || []).some((name) => characterFolderKey(name) === key)));
-    const newestOf = (t) => { const art = tagged.find((item) => !t || toneOfArt(item) === t); return art ? { art, thumbnail: null } : null; };
-    const pick = chosenFor(tone) || newestOf(tone) || chosenFor(otherTone) || newestOf("");
-    if (pick) character.url = pick.art.pics[0].url;
-    const cropValue = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.min(max, Math.max(min, Number(value))) : fallback;
-    const thumbnail = pick?.thumbnail;
-    character.crop = thumbnail && typeof thumbnail === "object" ? {
-      x: cropValue(thumbnail.x, 50, 0, 100),
-      y: cropValue(thumbnail.y, 50, 0, 100),
-      zoom: cropValue(thumbnail.zoom, 1, 1, 3),
-    } : { x: 50, y: 50, zoom: 1 };
+    const thumb = characterThumb(character.name, arts);
+    if (thumb.url) character.url = thumb.url;
+    character.crop = thumb.crop;
   });
   const characterNames = characters.map((character) => character.name);
   const cKey = `${cat}|${galleryFolder || ""}`;
@@ -1617,8 +1806,10 @@ function renderCommissionWorks() {
 
 /* category tabs and folders (kept in the address: #artwork/oc/<folder>, so links and Back work) */
 function renderHomeRecent() {
-  const entries = entriesFor(galleryArts(), "all", false).sort((a, b) =>
-    String(b.a.created_at || "").localeCompare(String(a.a.created_at || "")) || (Number(b.a.year) || 0) - (Number(a.a.year) || 0));
+  const dated = (x) => { const p = x.a.pics[x.j]; return (Number(p.year || x.a.year) || 0) * 10000 + (Number(p.month) || 0) * 100 + (Number(p.day) || 0); };
+  const entries = entriesFor(galleryArts(), "all", false)
+    .filter((x) => Number(x.a.pics[x.j].month)) // a year alone isn't "recent" enough to tell
+    .sort((a, b) => dated(b) - dated(a) || String(b.a.created_at || "").localeCompare(String(a.a.created_at || "")));
   const recent = toneFirst(entries).slice(0, 4);
   const wrap = $("#home-recent-wrap");
   wrap.hidden = !recent.length;

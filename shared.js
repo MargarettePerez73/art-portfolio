@@ -137,10 +137,12 @@
    * The artworks featured on Home. `list` is everything visible, in gallery order.
    * Dull pieces come before light ones, except when you pick them yourself.
    */
-  /** How recent an artwork is: its date (year, then month, then day), then when it was uploaded. Newest first when sorted. */
+  /** How recent an artwork is: its date (year, then month, then day), then when it was uploaded. Newest first when sorted.
+      Artworks with only a year can't be placed among dated ones, so they come after all of them (newest year first). */
   const newestFirst = (list) => list.map((a, i) => [a, i]).sort(([a, i], [b, j]) => {
     const key = (x) => (Number(x.pics?.[0]?.year || x.year) || 0) * 10000 + (Number(x.pics?.[0]?.month) || 0) * 100 + (Number(x.pics?.[0]?.day) || 0);
-    return key(b) - key(a) || String(b.created_at || "").localeCompare(String(a.created_at || "")) || i - j;
+    const yearOnly = (x) => !Number(x.pics?.[0]?.month);
+    return yearOnly(a) - yearOnly(b) || key(b) - key(a) || String(b.created_at || "").localeCompare(String(a.created_at || "")) || i - j;
   }).map((x) => x[0]);
   /**
    * The 3 Home pictures. "pick": the ones chosen for this tone (cfg.ids = dull, for dark mode; cfg.ids_light = light, for light mode);

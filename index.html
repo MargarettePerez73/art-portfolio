@@ -99,6 +99,16 @@
         </header>
         <div class="filters project-filters" id="project-filters" role="tablist" aria-label="Project formats" hidden></div>
         <div class="project-grid" id="projects-grid" data-items="projects.items" data-extra="project" data-fields="kind:Format:projectkind|title:Project title|posted:Date posted:date|primary_url:Video or reading link:url|description:Description:textarea|credits:Credits, one per line:textarea|photos:Photos and albums:albums"></div>
+        <section class="work-section" id="participation-wrap" aria-labelledby="participation-title" hidden>
+          <h2 class="section-title" id="participation-title" data-t="projects.participation">Participation</h2>
+          <p class="muted work-lede" data-t="projects.participation_note">Projects I took part in or was credited on.</p>
+          <div class="work-grid" id="participation-grid" data-items="participation.items" data-fields="title:Project title|role:My role, e.g. Illustrator|owner:Made by, e.g. the channel or circle|posted:Date:date|primary_url:Link to the video or project:url|description:A few words about it:textarea"></div>
+        </section>
+        <section class="work-section" id="videos-wrap" aria-labelledby="videos-title" hidden>
+          <h2 class="section-title" id="videos-title" data-t="projects.videos">Other videos</h2>
+          <p class="muted work-lede" data-t="projects.videos_note">Short videos and reels.</p>
+          <div class="work-grid video-grid" id="videos-grid" data-items="videos.items" data-fields="title:Title (leave empty to use the video's own)|posted:Date posted:date|primary_url:Video link (YouTube, TikTok, Instagram…):url|description:Caption:textarea"></div>
+        </section>
       </div>
       <article class="project-detail" id="project-detail" hidden></article>
     </section>
@@ -473,6 +483,11 @@
       <div id="vgen-queue"></div>
       <div class="vgen-go-wrap"><a class="btn btn-primary gloss vgen-link" id="vgen-go" target="_blank" rel="noopener" hidden><img src="icons/vgen.png" alt="" />Go to VGen ↗</a></div>
     </div>
+  </dialog>
+
+  <!-- ============ PROJECTS: PARTICIPATION AND OTHER VIDEOS ============ -->
+  <dialog class="modal work-modal" id="work-modal" aria-labelledby="work-title">
+    <div class="work-modal-body" id="work-body"></div>
   </dialog>
 
   <div class="toast" id="toast" role="status" hidden></div>

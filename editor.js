@@ -787,12 +787,15 @@
     "payment.flows": { title: "", kind: "regular", note: "", steps: [{ text: "You send your request", pay: false }, { text: "Pay", pay: true }, { text: "You get the final artwork", pay: false }] },
     "payment.flows.#.steps": { text: "", pay: false },
     "projects.items": { title: "", kind: "video", posted: "", primary_url: "", description: "", credits: "", photos: [], albums: [], featured: true },
+    "participation.items": { title: "", role: "", owner: "", posted: "", primary_url: "", description: "" },
+    "videos.items": { title: "", posted: "", primary_url: "", description: "" },
   };
   const ADD_LABEL = {
     "profile.stats": "Add stat", "contact.socials": "Add social link", "contact.platforms": "Add platform",
     "rules.sections": "Add section", "payment.method_groups": "Add group", "payment.support_qr": "Add QR code",
     "payment.flows": "Add process", "payment.flows.#.steps": "Add step",
     "projects.items": "Add project",
+    "participation.items": "Add participation", "videos.items": "Add video",
   };
   const fieldsOf = (box) => (box.dataset.fields || "").split("|").filter(Boolean).map((f) => {
     const [key, label, type = "text"] = f.split(":");
@@ -803,7 +806,7 @@
     credits: "music, lyrics: niki\nvocals: Namine Ritsu\nillust / video: rette\nOriginal — https://youtu.be/…",
   };
   const TEXT_TIPS = {
-    description: "Links on their own line show as a card with a thumbnail; the line above a link becomes its title.",
+    description: "Type @ to mention a character, then pick it from the list. Links on their own line show as a card with a thumbnail; the line above a link becomes its title.",
     credits: "One per line. “Role: name” lines line up as a credit list. Add a link to any line to show it as a card with a thumbnail.",
   };
   const TONES = [["", "• Plain list"], ["yes", "✔ Allowed list"], ["no", "✕ Not-allowed list"]];
@@ -866,7 +869,7 @@
         <span class="ed-btn" role="button" tabindex="0" data-act="art-move" title="Move to another folder or category">${ICON.move}</span>
         <span class="ed-btn" role="button" tabindex="0" data-act="art-hide" title="${row.show_in_gallery ? "Hide from visitors" : "Show to visitors again"}">${row.show_in_gallery ? ICON.eye : ICON.eyeOff}</span>
         <span class="ed-btn ed-x" role="button" tabindex="0" data-act="art-del" title="Delete this post">✕</span></span>
-        ${fig.classList.contains("is-off") ? `<span class="ed-ui ed-off-badge">${row.show_in_gallery ? "Hidden with its folder" : "Hidden from visitors"}</span>` : ""}`);
+        ${fig.classList.contains("is-off") ? `<span class="ed-ui ed-off-badge">${fig.hasAttribute("data-undated") ? "Hidden: only a year. Add a month to show it" : row.show_in_gallery ? "Hidden with its folder" : "Hidden from visitors"}</span>` : ""}`);
     });
     $$("#gallery .gallery").forEach((grid) => {
       if (grid._sortable) return;
@@ -1033,6 +1036,7 @@
     }
     const fresh = clone(NEW[shape(path)] || Object.fromEntries(fieldsOf(box).map((f) => [f.key, ""])));
     if (shape(path) === "projects.items") { fresh.id = uid(); fresh.posted = todayISO(); } // a new project is posted today (changeable)
+    if (shape(path) === "participation.items" || shape(path) === "videos.items") fresh.posted = todayISO();
     arr.push(fresh);
     redraw();
     const i = arr.length - 1;
@@ -1108,6 +1112,7 @@
         : f.type === "date" ? `<input data-key="${f.key}" type="date" value="${esc(/^\d{4}-\d{2}-\d{2}$/.test(values[f.key] || "") ? values[f.key] : "")}" max="${todayISO()}" />`
         : `<input data-key="${f.key}" type="${f.type === "email" ? "email" : "text"}" value="${esc(values[f.key] || "")}" ${f.type === "url" ? 'inputmode="url" placeholder="https://"' : ""} />`}</label>`).join("");
     paintAlbums();
+    if (albumField) { const about = $('textarea[data-key="description"]', d); if (about) attachMentions(about); } // a project's description can @mention characters
     $("#item-fields").onclick = (e) => {
       const b = e.target.closest("button");
       if (!b || !draft) return;
@@ -1186,6 +1191,154 @@
       };
       d.addEventListener("close", () => { if (d.returnValue !== "done") done(null); }, { once: true });
     });
+  }
+  /* ---------- @mentions of characters in a project's description, like tagging someone in a chat ----------
+     Only a name picked from the suggestions becomes a mention. A mention then acts as one piece: Backspace removes it whole,
+     the arrow keys jump over it, and changing a letter inside it turns it back into plain text. */
+  let mentionEscape = false;
+  function attachMentions(ta) {
+    const d = ta.closest("dialog");
+    if (d && !d._mentionCancel) { // Esc closes the suggestions, not the window
+      d._mentionCancel = true;
+      d.addEventListener("cancel", (e) => { if (mentionEscape) { mentionEscape = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    }
+    const wrap = Object.assign(document.createElement("span"), { className: "mention-field" });
+    const mirror = Object.assign(document.createElement("div"), { className: "mention-mirror" });
+    const list = Object.assign(document.createElement("ul"), { className: "mention-list", id: "mention-list", hidden: true });
+    mirror.setAttribute("aria-hidden", "true");
+    list.setAttribute("role", "listbox");
+    list.setAttribute("aria-label", "Characters");
+    ta.before(wrap);
+    wrap.append(mirror, ta, list);
+    ta.setAttribute("aria-autocomplete", "list");
+    ta.setAttribute("aria-controls", "mention-list");
+    let matches = [], active = 0, at = -1;
+    const tokens = () => [...ta.value.matchAll(MENTION_RE)].map((m) => ({ start: m.index, end: m.index + m[0].length, name: m[1] }));
+    // the highlight behind the text: a copy of it with the same font and size, mentions marked
+    const paint = () => {
+      mirror.innerHTML = ta.value.split(MENTION_SPLIT).map((part, k) => (k % 2 ? `<mark>${esc(mentionToken(part))}</mark>` : esc(part))).join("") + " ";
+      mirror.scrollTop = ta.scrollTop;
+    };
+    const fit = () => {
+      const cs = getComputedStyle(ta);
+      Object.assign(mirror.style, {
+        top: `${ta.offsetTop + ta.clientTop}px`, left: `${ta.offsetLeft + ta.clientLeft}px`, width: `${ta.clientWidth}px`, height: `${ta.clientHeight}px`,
+        paddingTop: cs.paddingTop, paddingRight: cs.paddingRight, paddingBottom: cs.paddingBottom, paddingLeft: cs.paddingLeft,
+        fontFamily: cs.fontFamily, fontSize: cs.fontSize, fontWeight: cs.fontWeight, fontStyle: cs.fontStyle,
+        lineHeight: cs.lineHeight, letterSpacing: cs.letterSpacing, wordSpacing: cs.wordSpacing, tabSize: cs.tabSize,
+      });
+      mirror.scrollTop = ta.scrollTop;
+    };
+    const resized = new ResizeObserver(fit);
+    resized.observe(ta);
+    d?.addEventListener("close", () => resized.disconnect(), { once: true });
+    // a mention that no longer names a character (a letter changed, or half of it deleted) becomes plain text
+    const clean = () => {
+      const names = characterNameMap(), keep = new Set(), v = ta.value;
+      tokens().forEach((t) => { if (names.has(characterFolderKey(t.name))) keep.add(t.start).add(t.end - 1); });
+      let out = "", from = ta.selectionStart, to = ta.selectionEnd;
+      const [a, b] = [from, to];
+      for (let i = 0; i < v.length; i++) {
+        if ((v[i] === MENTION_OPEN || v[i] === MENTION_CLOSE) && !keep.has(i)) { if (i < a) from--; if (i < b) to--; continue; }
+        out += v[i];
+      }
+      if (out !== v) { ta.value = out; ta.setSelectionRange(from, to); }
+    };
+    const replaceRange = (start, end, text) => {
+      ta.focus();
+      ta.setSelectionRange(start, end);
+      const ok = text ? document.execCommand("insertText", false, text) : document.execCommand("delete"); // keeps Ctrl+Z working
+      if (!ok) { ta.setRangeText(text, start, end, "end"); ta.dispatchEvent(new Event("input", { bubbles: true })); }
+    };
+    const hide = () => { list.hidden = true; matches = []; ta.removeAttribute("aria-activedescendant"); };
+    // "@" at the start of a word, and what's typed after it
+    const query = () => {
+      if (ta.selectionStart !== ta.selectionEnd) return null;
+      const c = ta.selectionStart, m = ta.value.slice(0, c).match(/(?:^|[\s([{"'“‘「（])@([^\n@\u2063\u2064]{0,30})$/u);
+      return m ? { at: c - m[1].length - 1, q: m[1].toLocaleLowerCase() } : null;
+    };
+    const place = () => { // the list opens under the "@"
+      const v = ta.value;
+      mirror.innerHTML = `${esc(v.slice(0, at))}<span data-caret>@</span>${esc(v.slice(at + 1))} `;
+      mirror.scrollTop = ta.scrollTop;
+      const r = $("[data-caret]", mirror).getBoundingClientRect(), box = wrap.getBoundingClientRect();
+      paint();
+      list.style.left = `${Math.max(0, Math.min(r.left - box.left, box.width - list.offsetWidth))}px`;
+      list.style.top = `${r.bottom - box.top + 4}px`;
+    };
+    const suggest = () => {
+      const found = query();
+      if (!found) return hide();
+      const names = [...characterNameMap().values()].sort((x, y) => x.localeCompare(y));
+      const q = found.q, low = (n) => n.toLocaleLowerCase();
+      const starts = names.filter((n) => low(n).startsWith(q));
+      const words = names.filter((n) => !starts.includes(n) && low(n).split(/\s+/).some((w) => w.startsWith(q)));
+      const inside = names.filter((n) => !starts.includes(n) && !words.includes(n) && low(n).includes(q));
+      const next = [...starts, ...words, ...inside].slice(0, 8);
+      if (!next.length) return hide();
+      if (at !== found.at || next.join("|") !== matches.join("|")) active = 0;
+      matches = next;
+      at = found.at;
+      list.innerHTML = matches.map((name, k) => {
+        const thumb = characterThumb(name);
+        const hit = q ? low(name).indexOf(q) : -1;
+        const label = hit < 0 ? esc(name) : `${esc(name.slice(0, hit))}<b>${esc(name.slice(hit, hit + q.length))}</b>${esc(name.slice(hit + q.length))}`;
+        return `<li role="option" id="mention-opt-${k}" data-mention-pick="${k}" aria-selected="${k === active}" class="${k === active ? "is-active" : ""}">
+          <span class="mention-list-avatar">${thumb.url ? `<img src="${esc(thumb.url)}" alt="" />` : esc(name.slice(0, 1).toLocaleUpperCase())}</span>
+          <span class="mention-list-name">${label}</span><small>${thumb.tagged.length ? plural(thumb.tagged.length, "artwork") : ""}</small></li>`;
+      }).join("");
+      list.hidden = false;
+      ta.setAttribute("aria-activedescendant", `mention-opt-${active}`);
+      place();
+      $(".is-active", list)?.scrollIntoView({ block: "nearest" });
+    };
+    const pick = (k) => {
+      const name = matches[k];
+      if (!name) return;
+      const c = ta.selectionStart;
+      replaceRange(at, c, mentionToken(name) + (/^[\s.,!?;:)）]/.test(ta.value.slice(c)) ? "" : " "));
+      hide();
+    };
+    // the caret never stops inside a mention
+    const snap = () => {
+      if (ta.selectionStart !== ta.selectionEnd) return;
+      const c = ta.selectionStart, t = tokens().find((x) => x.start < c && c < x.end);
+      if (t) { const to = c - t.start < t.end - c ? t.start : t.end; ta.setSelectionRange(to, to); }
+    };
+    ta.addEventListener("input", () => { clean(); paint(); suggest(); });
+    ta.addEventListener("scroll", () => { mirror.scrollTop = ta.scrollTop; if (!list.hidden) place(); });
+    ta.addEventListener("click", () => { snap(); suggest(); });
+    ta.addEventListener("keyup", (e) => { if (list.hidden && ["ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(e.key)) snap(); });
+    ta.addEventListener("blur", hide);
+    ta.addEventListener("keydown", (e) => {
+      if (!list.hidden && matches.length) {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          active = (active + (e.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length;
+          $$("[data-mention-pick]", list).forEach((li, k) => { li.classList.toggle("is-active", k === active); li.setAttribute("aria-selected", k === active); });
+          ta.setAttribute("aria-activedescendant", `mention-opt-${active}`);
+          $(".is-active", list)?.scrollIntoView({ block: "nearest" });
+          return;
+        }
+        if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey) { e.preventDefault(); return pick(active); }
+        if (e.key === "Escape") { e.preventDefault(); mentionEscape = true; setTimeout(() => (mentionEscape = false)); return hide(); }
+      }
+      if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || ta.selectionStart !== ta.selectionEnd) return;
+      const c = ta.selectionStart, all = tokens();
+      const ending = all.find((t) => t.start < c && c <= t.end), starting = all.find((t) => t.start <= c && c < t.end);
+      if (e.key === "Backspace" && ending) { e.preventDefault(); replaceRange(ending.start, ending.end, ""); }
+      else if (e.key === "Delete" && starting) { e.preventDefault(); replaceRange(starting.start, starting.end, ""); }
+      else if (e.key === "ArrowLeft" && ending) { e.preventDefault(); ta.setSelectionRange(ending.start, ending.start); }
+      else if (e.key === "ArrowRight" && starting) { e.preventDefault(); ta.setSelectionRange(starting.end, starting.end); }
+    });
+    list.addEventListener("pointerdown", (e) => { // picking keeps the typing where it was
+      e.preventDefault();
+      const li = e.target.closest("[data-mention-pick]");
+      if (li) pick(+li.dataset.mentionPick);
+    });
+    list.addEventListener("click", (e) => e.preventDefault()); // it sits inside a <label>
+    clean();
+    paint();
   }
   async function editItem(box, path, i, isNew = false) {
     const arr = listAt(path);
@@ -1494,6 +1647,9 @@
         E.site[map][newKey] = E.site[map][oldKey];
         delete E.site[map][oldKey];
       });
+      (E.site.projects?.items || []).forEach((p) => ["description", "credits"].forEach((k) => {
+        if (p[k]) p[k] = p[k].replace(MENTION_RE, (whole, tag) => (characterFolderKey(tag) === oldKey ? mentionToken(name) : whole));
+      }));
       delete registry[oldKey];
     }
     const creatorType = $("#character-edit-creator").value;
@@ -2838,6 +2994,11 @@
       p.albums = (p.albums || []).filter((a) => a?.id).map((a) => ({ id: a.id, name: (a.name || "").trim() || "Untitled album" }));
       const albumIds = new Set(p.albums.map((a) => a.id));
       p.photos = (p.photos || []).filter((photo) => photo.path).map((photo) => ({ ...photo, album: albumIds.has(photo.album) ? photo.album : "" }));
+    });
+    ["participation", "videos"].forEach((k) => {
+      if (!site[k]) return;
+      site[k].items = (site[k].items || []).filter((x) => x.title?.trim() || x.primary_url?.trim())
+        .map((x) => ({ ...x, title: (x.title || "").trim(), primary_url: (x.primary_url || "").trim(), description: (x.description || "").trim() }));
     });
     delete site.payment.steps; delete site.payment.steps_title; // replaced by the process cards
   }
