@@ -523,3 +523,16 @@ input[type="date"]:disabled { opacity: .5; }
 .date-pop-row { display: grid; grid-template-columns: 1.4fr 1fr; gap: .6rem; }
 .date-pop-hint { margin: 0; text-transform: none; letter-spacing: 0; font-weight: 500; }
 .date-pop-done { justify-self: end; }
+
+/* Month: typed as text, with the matching months suggested underneath */
+.month-combo { position: relative; display: block; }
+.month-list {
+  position: absolute; top: calc(100% + .3rem); left: 0; right: 0; z-index: 35; margin: 0; padding: .3rem; list-style: none;
+  max-height: 13.5rem; overflow-y: auto; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--ink); box-shadow: 0 14px 30px rgba(0, 0, 0, .45);
+  font: 500 .92rem/1.2 var(--body); letter-spacing: 0; text-transform: none; color: var(--bone);
+}
+.month-list[hidden] { display: none; }
+.month-list li { padding: .5rem .6rem; border-radius: 7px; cursor: pointer; }
+.month-list li:hover, .month-list li.is-active { background: rgba(200, 162, 74, .16); color: var(--gold); }
+.month-list .month-none { cursor: default; color: var(--bone-dim); background: none; }

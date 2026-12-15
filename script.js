@@ -1179,6 +1179,11 @@ const characterBelongsHere = (name, cat, galleryFolder) => {
 };
 const refine = { framing: new Set(), bg: false, details: new Map() };
 const advancedFilters = { title: "", character: "", client: "", service: "", year: "" };
+/* the order the gallery is sorted in (everyone), and artworks with details not set yet (editor only) */
+const edRefine = { missing: new Set(), sort: "" };
+const MISSING_LABEL = { framing: "No framing", folder: "No folder", month: "No month", day: "No day" };
+/** "March 5, 2026" (or "March 2026", or "2026"): a picture's date with what was filled in. */
+const picDate = (p, a) => Rette.formatArtDate(p.year || a?.year, p.month, p.day);
 const CHARACTER_STATE_KEY = "rette-characters-v2";
 const charactersShut = JSON.parse(sessionStorage.getItem(CHARACTER_STATE_KEY) || "{}");
 let searchQ = "";
@@ -1189,16 +1194,23 @@ function resetRefineState() {
   refine.details.clear();
   Object.keys(advancedFilters).forEach((key) => { advancedFilters[key] = ""; });
   $$("#refine-advanced [data-advanced-filter]").forEach((input) => { input.value = ""; });
+  edRefine.missing.clear();
+  edRefine.sort = "";
+  if ($("#refine-sort")) $("#refine-sort").value = "";
   searchQ = "";
   if ($("#art-search")) $("#art-search").value = "";
 }
 /** "Minecraft › Season 2" */
 const subName = (id) => folderPath(id).map((f) => f.name).join(" › ") || undefined;
-const refineCount = () => refine.framing.size + (refine.bg ? 1 : 0) + [...refine.details.values()].reduce((n, values) => n + values.size, 0) + Object.values(advancedFilters).filter(Boolean).length;
+const refineCount = () => refine.framing.size + (refine.bg ? 1 : 0) + (EDITING ? edRefine.missing.size : 0) + [...refine.details.values()].reduce((n, values) => n + values.size, 0) + Object.values(advancedFilters).filter(Boolean).length;
 const refineActive = () => refineCount() > 0;
 function passesRefine(p, a) {
   if (refine.framing.size && !refine.framing.has(p.framing)) return false;
   if (refine.bg && !p.has_background) return false;
+  if (EDITING && edRefine.missing.size) { // shows artworks missing any of the ticked details
+    const unset = { framing: !p.framing, folder: !p.subcategory_id, month: !p.month, day: !p.day };
+    if (![...edRefine.missing].some((key) => unset[key])) return false;
+  }
   const includes = (value, query) => !query || String(value || "").toLocaleLowerCase().includes(query.toLocaleLowerCase());
   if (!includes(p.title || a?.title, advancedFilters.title)) return false;
   const taggedCharacters = DATA.site.artwork_characters?.[a?.id] || [];
@@ -1225,9 +1237,9 @@ const filterButton = (kind, value, label, cls = "") => value == null || value ==
   `<button type="button" class="art-filter-chip ${cls}" data-art-filter="${esc(kind)}" data-filter-value="${esc(value)}" aria-label="Filter artworks by ${esc(label)}">${esc(label)}</button>`;
 
 /* search: every word must appear in the post's details or in one picture's details */
-const postText = (a) => [a.title, a.description, a.year, toneOf(a), ...(DATA.site.artwork_characters?.[a.id] || []),
+const postText = (a) => [a.title, a.description, a.year, a.pics?.[0] ? picDate(a.pics[0], a) : "", toneOf(a), ...(DATA.site.artwork_characters?.[a.id] || []),
   DATA.services.find((s) => s.id === a.service_id)?.name].filter(Boolean).join(" ").toLowerCase();
-const picText = (p) => [p.title, p.year, p.tone === "light" ? "light" : "", CAT_LABEL[p.cat], TAB_LABEL[p.cat], subName(p.subcategory_id), FRAMING_LABEL[p.framing],
+const picText = (p) => [p.title, picDate(p), p.tone === "light" ? "light" : "", CAT_LABEL[p.cat], TAB_LABEL[p.cat], subName(p.subcategory_id), FRAMING_LABEL[p.framing],
   p.has_background ? "background" : "", p.cat === "commission" && p.client_type === "named" ? p.client_name : ""].filter(Boolean).join(" ").toLowerCase();
 
 /**
@@ -1262,7 +1274,7 @@ function artFigure({ a, j, byDesc }, i, tagOf, tagKind = "cat") {
       ${multiIcon(a)}
       ${n > 1 ? `<button class="pic-nav prev" type="button" data-flip="-1" aria-label="Previous picture" ${j === 0 ? "hidden" : ""}>‹</button>
       <button class="pic-nav next" type="button" data-flip="1" aria-label="Next picture" ${j === n - 1 ? "hidden" : ""}>›</button>` : ""}
-      <figcaption><span>${filterButton("title", p.title || a.title, p.title || a.title, "art-filter-title")}${byDesc ? `<small class="hit">${esc(p.description)}</small>` : p.year || a.year ? filterButton("year", p.year || a.year, p.year || a.year, "art-filter-year") : ""}</span>${tag ? filterButton(tagKind, tagKind === "framing" ? p.framing : p.cat, tag, `tag ${p.cat}`) : ""}</figcaption>
+      <figcaption><span>${filterButton("title", p.title || a.title, p.title || a.title, "art-filter-title")}${byDesc ? `<small class="hit">${esc(p.description)}</small>` : p.year || a.year ? filterButton("year", p.year || a.year, picDate(p, a), "art-filter-year") : ""}</span>${tag ? filterButton(tagKind, tagKind === "framing" ? p.framing : p.cat, tag, `tag ${p.cat}`) : ""}</figcaption>
     </figure>`;
 }
 /** Flip through an album right on its card. */
@@ -1275,7 +1287,7 @@ function flipCard(fig, a, d) {
   img.src = a.pics[j].url;
   const title = $(".art-filter-title", fig), year = $(".art-filter-year", fig); // a picture can have its own title and year
   if (title) { title.textContent = a.pics[j].title || a.title; title.dataset.filterValue = a.pics[j].title || a.title; }
-  if (year) { year.textContent = a.pics[j].year || a.year || ""; year.dataset.filterValue = a.pics[j].year || a.year || ""; }
+  if (year) { year.textContent = picDate(a.pics[j], a); year.dataset.filterValue = a.pics[j].year || a.year || ""; }
   $(".multi i", fig).textContent = `${j + 1}/${n}`;
   $("[data-flip='-1']", fig).hidden = j === 0;
   $("[data-flip='1']", fig).hidden = j === n - 1;
@@ -1347,6 +1359,18 @@ function folderCard(f, arts, cat) {
     </a>`;
 }
 
+/** The gallery by upload time or by date (year, then month, then day); otherwise as it is. */
+function sortEntries(list) {
+  const how = edRefine.sort;
+  if (!how) return list;
+  const uploaded = (x) => String(x.a.created_at || "");
+  const dated = (x) => { const p = x.a.pics[x.j]; return (Number(p.year || x.a.year) || 0) * 10000 + (Number(p.month) || 0) * 100 + (Number(p.day) || 0); };
+  return list.map((x, i) => [x, i]).sort(([x, i], [y, k]) =>
+    (how === "uploaded" ? uploaded(y).localeCompare(uploaded(x))
+      : how === "oldest" ? dated(x) - dated(y) || uploaded(x).localeCompare(uploaded(y))
+      : dated(y) - dated(x) || uploaded(y).localeCompare(uploaded(x))) || i - k).map(([x]) => x);
+}
+
 function renderGallery() {
   const arts = shownArts();
   const cat = galleryFilter, byFolder = cat !== "all" && !routeCharacter;
@@ -1412,8 +1436,9 @@ function renderGallery() {
   // If there are none of the leading tone, everything simply shows as usual, without a tone heading.
   const first = firstTone();
   const toneShown = (x) => toneOf(x.a.pics[x.j]);
-  let top = visible.filter((x) => toneShown(x) === first);
-  let bottom = visible.filter((x) => toneShown(x) !== first);
+  const sorted = sortEntries(visible);
+  let top = sorted.filter((x) => toneShown(x) === first);
+  let bottom = sorted.filter((x) => toneShown(x) !== first);
   if (!top.length) [top, bottom] = [bottom, []];
   const groups = [{ title: null, items: top }, { title: first === "dull" ? "Light colored" : "Dull colored", key: `__${first}`, items: bottom, bottom: true }]
     .filter((g) => g.items.length);
@@ -1471,6 +1496,10 @@ function renderGallery() {
   const addActive = (list, type, key, value, label) => list.push(`<button type="button" class="refine-chip" data-remove-filter="${esc(type)}" data-filter-key="${esc(key)}" data-filter-value="${esc(value)}"><span>${esc(label)}</span><b aria-hidden="true">×</b></button>`);
   refine.framing.forEach((value) => addActive(activeFilters, "framing", "framing", value, FRAMING_LABEL[value] || value));
   if (refine.bg) addActive(activeFilters, "background", "background", "true", "With background");
+  if (EDITING) edRefine.missing.forEach((key) => addActive(activeFilters, "missing", key, key, MISSING_LABEL[key]));
+  $("#refine-ed").hidden = !EDITING;
+  $$("[data-missing]").forEach((input) => { input.checked = edRefine.missing.has(input.value); });
+  $("#refine-sort").value = edRefine.sort;
   const detailNames = { title: "Title", year: "Date", cat: "Category", character: "Character", subcategory_id: "Folder", client: "Client", service_id: "Service", source: "Commission source", tone: "Tone", description: "Description", has_background: "Background" };
   refine.details.forEach((values, kind) => values.forEach((value) => {
     let label = value;
@@ -1603,6 +1632,8 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") setPop(nul
 const readChoices = () => {
   refine.framing = new Set($$("[data-framing]:checked").map((c) => c.value));
   refine.bg = $("#refine-bg").checked;
+  edRefine.missing = new Set($$("[data-missing]:checked").map((c) => c.value));
+  edRefine.sort = $("#refine-sort").value;
   renderGallery();
 };
 $("#refine-pop").addEventListener("change", readChoices);
@@ -1636,6 +1667,7 @@ function removeFilterChip(e) {
   const { removeFilter: type, filterKey: key, filterValue: value } = button.dataset;
   if (type === "framing") refine.framing.delete(value);
   else if (type === "background") refine.bg = false;
+  else if (type === "missing") edRefine.missing.delete(key);
   else if (type === "detail") {
     const values = refine.details.get(key);
     values?.delete(value);

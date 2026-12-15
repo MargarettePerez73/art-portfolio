@@ -35,6 +35,8 @@
   const ownPicFor = (a, svcId) => (a.photos?.length > 1 ? a.photos : []).find((p) => p.own && p.service_id === svcId);
   const photosOf = (svcId) => E.arts.filter((a) => a.service_id === svcId || ownPicFor(a, svcId)).sort((x, y) => x.service_position - y.service_position);
   const src = (path) => Rette.publicUrl(path);
+  /** A post's full date for lists: "March 5, 2026", "March 2026" or "2026". */
+  const artDate = (r) => formatArtDate(r.year ?? "", E.site.artwork_dates?.[r.id]?.month, E.site.artwork_dates?.[r.id]?.day);
   const ICON = {
     pencil: `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 20l.9-4.3L16.2 4.4a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.3 19.1 4 20z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>`,
     eye: `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>`,
@@ -111,8 +113,11 @@
               <div class="date-pop" id="f-date-pop" role="dialog" aria-label="Date" hidden>
                 <label>Year<input type="number" id="f-year" inputmode="numeric" aria-required="true" /></label>
                 <div class="date-pop-row">
-                  <label>Month<select id="f-month"><option value="">Not selected</option>${MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join("")}</select></label>
-                  <label>Day<input type="text" id="f-day" inputmode="numeric" maxlength="2" placeholder="Not selected" autocomplete="off" /></label>
+                  <label>Month<span class="month-combo">
+                    <input type="text" id="f-month-text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="f-month-list" placeholder="Type a month" autocomplete="off" spellcheck="false" />
+                    <ul class="month-list" id="f-month-list" role="listbox" aria-label="Months" hidden></ul>
+                  </span><input type="hidden" id="f-month" /></label>
+                  <label>Day<input type="text" id="f-day" inputmode="numeric" maxlength="2" placeholder="1–31" autocomplete="off" /></label>
                 </div>
                 <p class="muted small date-pop-hint">Only the year is required. Month and day are optional; a day needs a month.</p>
                 <button type="button" class="btn btn-ghost gloss date-pop-done" id="f-date-done">Done</button>
@@ -845,7 +850,7 @@
       fig.dataset.dec = "1";
       const inGallery = !!fig.closest("#gallery");
       fig.insertAdjacentHTML("beforeend", `<span class="ed-ui ed-art-tools">
-        ${inGallery ? `<span class="ed-btn ed-art-grip" title="Drag to reorder (within the same year)" aria-hidden="true">⠿</span>` : ""}
+        ${inGallery && !edRefine.sort ? `<span class="ed-btn ed-art-grip" title="Drag to reorder (within the same year)" aria-hidden="true">⠿</span>` : ""}
         <span class="ed-btn" role="button" tabindex="0" data-act="art-edit" title="Edit this artwork">${ICON.pencil}</span>
         <span class="ed-btn" role="button" tabindex="0" data-act="art-move" title="Move to another folder or category">${ICON.move}</span>
         <span class="ed-btn" role="button" tabindex="0" data-act="art-hide" title="${row.show_in_gallery ? "Hide from visitors" : "Show to visitors again"}">${row.show_in_gallery ? ICON.eye : ICON.eyeOff}</span>
@@ -1499,7 +1504,7 @@
     });
     $("#character-art-grid").innerHTML = arts.length ? arts.map((art) => `
       <button type="button" class="pick-item" data-character-art="${esc(art.id)}">
-        <img src="${esc(src(art.image_path))}" alt="" loading="lazy" /><span>${esc(art.title || "Untitled artwork")}</span><small>${esc(art.year || "")}</small>
+        <img src="${esc(src(art.image_path))}" alt="" loading="lazy" /><span>${esc(art.title || "Untitled artwork")}</span><small>${esc(artDate(art))}</small>
       </button>`).join("") : `<p class="muted small">${editingThumbnailType === "folder" ? "No artwork in this folder matches that search." : "No tagged artwork matches that search."}</p>`;
   }
   let editingThumbnailType = "character", editingThumbnailKey = "", editingThumbnailName = "";
@@ -1650,7 +1655,7 @@
       <label class="pick-item">
         <input type="checkbox" value="${esc(art.id)}" ${tagged.has(art.id) ? "checked" : ""} />
         <img src="${esc(src(art.image_path))}" alt="" loading="lazy" />
-        <span>${esc(art.title)}<small>${CAT_LABEL[art.category]} · ${art.year ?? ""}</small></span>
+        <span>${esc(art.title)}<small>${CAT_LABEL[art.category]} · ${esc(artDate(art))}</small></span>
       </label>`).join("") || `<p class="muted">No existing artworks to select yet. Upload photos below.</p>`;
     $("#pick-modal").showModal();
   }
@@ -1772,6 +1777,79 @@
     e.target.value = String(e.key === "ArrowUp" ? (n >= 31 ? 1 : n + 1) : (n <= 1 ? 31 : n - 1));
     readFields();
   });
+  /* the month is typed as text: matching months are suggested right away (Enter, Tab or a click picks one) */
+  const monthText = $("#f-month-text"), monthList = $("#f-month-list");
+  let monthHits = [], monthActive = -1;
+  /** Months that fit what's typed: names starting with it first, then names that contain it. "3" or "03" means March. */
+  function monthMatches(text) {
+    const q = text.trim().toLocaleLowerCase();
+    if (!q) return MONTHS.map((_, i) => i + 1);
+    if (/^\d{1,2}$/.test(q)) return Number(q) >= 1 && Number(q) <= 12 ? [Number(q)] : [];
+    const all = MONTHS.map((name, i) => [name.toLocaleLowerCase(), i + 1]);
+    return [...all.filter(([n]) => n.startsWith(q)), ...all.filter(([n]) => !n.startsWith(q) && n.includes(q))].map(([, m]) => m);
+  }
+  function drawMonthList() {
+    monthList.innerHTML = monthHits.map((m, k) => `<li role="option" id="f-month-opt-${m}" data-month="${m}" class="${k === monthActive ? "is-active" : ""}" aria-selected="${k === monthActive}">${MONTHS[m - 1]}</li>`).join("")
+      || '<li class="month-none" aria-disabled="true">No month matches</li>';
+    monthText.setAttribute("aria-activedescendant", monthActive >= 0 ? `f-month-opt-${monthHits[monthActive]}` : "");
+    monthList.querySelector(".is-active")?.scrollIntoView({ block: "nearest" });
+  }
+  function showMonthList() {
+    const typed = monthText.value.trim();
+    const isPicked = typed && typed === MONTHS[Number($("#f-month").value) - 1]; // the full name is in: offer every month
+    monthHits = monthMatches(isPicked ? "" : typed);
+    monthActive = isPicked ? monthHits.indexOf(Number($("#f-month").value)) : typed && monthHits.length ? 0 : -1;
+    monthList.hidden = false;
+    monthText.setAttribute("aria-expanded", "true");
+    drawMonthList();
+  }
+  function hideMonthList() {
+    monthList.hidden = true;
+    monthText.setAttribute("aria-expanded", "false");
+    monthText.removeAttribute("aria-activedescendant");
+  }
+  /** Keeps a month (1-12, or "" for none) and shows its full name in the box. */
+  function setMonth(m) {
+    $("#f-month").value = m ? String(m) : "";
+    monthText.value = m ? MONTHS[m - 1] : "";
+    hideMonthList();
+    readFields();
+  }
+  /** When leaving the box: the highlighted suggestion, or the only match; empty clears it; anything else goes back. */
+  function commitMonth() {
+    const typed = monthText.value.trim();
+    if (!typed) return setMonth("");
+    const hits = monthMatches(typed);
+    const pick = !monthList.hidden && monthActive >= 0 ? monthHits[monthActive] : hits.length === 1 ? hits[0] : null;
+    setMonth(pick ?? $("#f-month").value);
+  }
+  monthText.addEventListener("focus", showMonthList);
+  monthText.addEventListener("click", () => { if (monthList.hidden) showMonthList(); });
+  monthText.addEventListener("input", showMonthList);
+  monthText.addEventListener("blur", () => { if (!monthList.hidden || monthText.value.trim() !== (MONTHS[Number($("#f-month").value) - 1] || "")) commitMonth(); });
+  monthText.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (monthList.hidden) return showMonthList();
+      if (!monthHits.length) return;
+      monthActive = (monthActive + (e.key === "ArrowDown" ? 1 : -1) + monthHits.length) % monthHits.length;
+      drawMonthList();
+    } else if (e.key === "Enter") {
+      e.preventDefault(); e.stopPropagation(); // picks the month; a second Enter closes the date pop-up
+      if (monthList.hidden) { closeDatePop(); return; }
+      commitMonth();
+    } else if (e.key === "Escape" && !monthList.hidden) {
+      e.preventDefault(); e.stopPropagation(); // only closes the suggestions
+      monthText.value = MONTHS[Number($("#f-month").value) - 1] || "";
+      hideMonthList();
+    }
+  });
+  monthList.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); // keep the focus in the box
+    const li = e.target.closest("[data-month]");
+    if (li) setMonth(Number(li.dataset.month));
+  });
+  monthList.addEventListener("click", (e) => e.preventDefault()); // the list sits in the label: don't let the click reopen it
   // click outside the pop-up (or Esc) closes it, without closing the whole artwork window
   document.addEventListener("pointerdown", (e) => { if (datePopOpen() && !e.target.closest("#f-date")) closeDatePop(false); });
   artModal.addEventListener("cancel", (e) => { if (datePopOpen()) { e.preventDefault(); e.stopImmediatePropagation(); closeDatePop(); } }, true);
@@ -1783,6 +1861,7 @@
     const v = editTarget(), p = selPic(), i = pics.indexOf(p), album = pics.length > 1, own = album && !p.o.same;
     $("#f-title").value = v.title; $("#f-year").value = v.year; $("#f-cat").value = v.cat;
     $("#f-month").value = v.month || ""; $("#f-day").value = v.day || "";
+    monthText.value = MONTHS[Number(v.month) - 1] || ""; hideMonthList();
     syncDateButton();
     fillSubOptions(v.cat, v.sub);
     syncCharacterTagSummaryFromField();
@@ -1943,7 +2022,7 @@
   });
 
   const formState = (form, skip) => JSON.stringify($$("input:not([type=file]), select, textarea", form).filter((el) => !skip || !el.closest(skip)).map((el) => (el.type === "checkbox" ? el.checked : el.value)));
-  const artState = () => formState($("#art-form"), "#art-pic-panel, #pic-target, #f-desc, #f-title, #f-year, #f-month, #f-day, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta, #f-project") + JSON.stringify([postV, postDesc, $("#f-characters").value, $("#f-oc-owner").value, $("#f-oc-credit").value, pics.map((p) => [p.path, p.description, p.o]), proofDraft]);
+  const artState = () => formState($("#art-form"), "#art-pic-panel, #pic-target, #f-desc, #f-title, #f-year, #f-month, #f-month-text, #f-day, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta, #f-project") + JSON.stringify([postV, postDesc, $("#f-characters").value, $("#f-oc-owner").value, $("#f-oc-credit").value, pics.map((p) => [p.path, p.description, p.o]), proofDraft]);
   const askDiscard = () => ask({ title: "Close without keeping these changes?", text: "What you changed in this window will be lost.", yes: "Discard", no: "Keep editing" });
   function closeArt() {
     closeDatePop(false);
@@ -1969,7 +2048,7 @@
     const yr = Number(P.year);
     if (!P.title.trim()) { toPost(); return problem("#f-title", "Please give the post a title."); }
     if (!Number.isInteger(yr) || yr < 1900 || yr > THIS_YEAR + 1) { toPost(); return problem("#f-year", `Enter a year between 1900 and ${THIS_YEAR + 1}; an exact date isn't needed.`); }
-    if (dayProblem(P)) { toPost(); return problem(P.month ? "#f-day" : "#f-month", dayProblem(P)); }
+    if (dayProblem(P)) { toPost(); return problem(P.month ? "#f-day" : "#f-month-text", dayProblem(P)); }
     const noName = isCommission && P.ct === "named" && !P.cn.trim();
     if (noName && !await ask({ title: "Keep it without a client name?", danger: false, yes: "Yes, keep it", no: "Add a name",
       text: "“Client name” is selected but empty, so no client will be shown. You can also choose Anonymous or Rather not say." })) { toPost(); return $("#f-client-name").focus(); }
@@ -1979,7 +2058,7 @@
     const badYear = pics.findIndex((p) => !p.o.same && p.o.year !== "" && !(Number(p.o.year) >= 1900 && Number(p.o.year) <= THIS_YEAR + 1));
     if (badYear >= 0) { selKey = pics[badYear].key; renderPics(); return problem("#f-year", `Picture ${badYear + 1}: enter a year between 1900 and ${THIS_YEAR + 1}; an exact date isn't needed.`); }
     const badDay = pics.findIndex((p) => !p.o.same && dayProblem(p.o));
-    if (badDay >= 0) { const o = pics[badDay].o; selKey = pics[badDay].key; renderPics(); return problem(o.month ? "#f-day" : "#f-month", `Picture ${badDay + 1}: ${dayProblem(o)}`); }
+    if (badDay >= 0) { const o = pics[badDay].o; selKey = pics[badDay].key; renderPics(); return problem(o.month ? "#f-day" : "#f-month-text", `Picture ${badDay + 1}: ${dayProblem(o)}`); }
     const row = editingArt;
     const serviceId = P.svc || null;
     if (serviceId && serviceId !== row.service_id) row.service_position = photosOf(serviceId).length + 1;
@@ -2520,7 +2599,7 @@
       const list = arts.filter((a) => !q || a.title.toLowerCase().includes(q));
       $("#qart-grid").innerHTML = list.map((a) => `
         <button type="button" class="pick-item qart-item ${a.id === x.artwork_id ? "is-on" : ""}" data-id="${a.id}">
-          <img src="${esc(src(a.image_path))}" alt="" loading="lazy" /><span>${esc(a.title)}<small>${CAT_LABEL[a.category]} · ${a.year ?? ""}</small></span></button>`).join("")
+          <img src="${esc(src(a.image_path))}" alt="" loading="lazy" /><span>${esc(a.title)}<small>${CAT_LABEL[a.category]} · ${esc(artDate(a))}</small></span></button>`).join("")
         || '<p class="muted">No artwork matches.</p>';
     };
     $("#qart-title").textContent = opts.title || `Finished artwork: ${x.service_name || "commission"}`;

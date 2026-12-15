@@ -928,6 +928,15 @@ html[data-theme="light"] .lightbox .lb-detail-value { color: #a33c36; }
 }
 .refine-opt:hover { background: rgba(255,255,255,.04); }
 .refine-opt input { width: 17px; height: 17px; accent-color: var(--red); }
+/* editor only: "not set yet" filters and the sort order */
+.refine-ed { margin-top: .9rem; padding-top: .2rem; border-top: 1px dashed var(--line); }
+.refine-ed .refine-label:first-child { margin-top: .7rem; }
+.refine-label small { margin-left: .35rem; font-size: .6rem; letter-spacing: .1em; color: var(--bone-dim); }
+.refine-sort {
+  width: 100%; padding: .55rem .65rem; border-radius: 9px; border: 1px solid var(--line); cursor: pointer;
+  background: var(--ink); color: var(--bone); font: 500 .9rem var(--body);
+}
+.refine-sort:focus-visible { outline: none; border-color: var(--gold); box-shadow: 0 0 0 2px rgba(200,162,74,.16); }
 .refine-advanced-toggle {
   width: 100%; display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-top: .8rem; padding: .65rem .55rem;
   border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,.035); color: var(--bone); cursor: pointer; font: 700 .82rem var(--body);

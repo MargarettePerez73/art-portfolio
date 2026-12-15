@@ -182,6 +182,20 @@
             <label class="refine-opt"><input type="checkbox" value="fullbody" data-framing /> Full body</label>
             <p class="refine-label">Background</p>
             <label class="refine-opt"><input type="checkbox" id="refine-bg" /> With background</label>
+            <p class="refine-label">Sort</p>
+            <select class="refine-sort" id="refine-sort" aria-label="Sort artworks">
+              <option value="">Gallery order</option>
+              <option value="uploaded">Newest uploaded</option>
+              <option value="newest">Newest date</option>
+              <option value="oldest">Oldest date</option>
+            </select>
+            <div class="refine-ed" id="refine-ed" hidden>
+              <p class="refine-label">Not set yet <small>editor only</small></p>
+              <label class="refine-opt"><input type="checkbox" value="framing" data-missing /> No framing</label>
+              <label class="refine-opt"><input type="checkbox" value="folder" data-missing /> No folder (category)</label>
+              <label class="refine-opt"><input type="checkbox" value="month" data-missing /> No month</label>
+              <label class="refine-opt"><input type="checkbox" value="day" data-missing /> No day</label>
+            </div>
             <button type="button" class="refine-advanced-toggle" id="refine-advanced-toggle" aria-haspopup="dialog" aria-expanded="false" aria-controls="refine-advanced-dialog">Advanced filters <span class="refine-count" id="refine-advanced-count" hidden></span><span class="advanced-arrow" aria-hidden="true">↗</span></button>
             <div class="refine-active" id="refine-active" hidden aria-label="Active filters"></div>
             <button type="button" class="refine-clear" id="refine-clear">Clear filters</button>
