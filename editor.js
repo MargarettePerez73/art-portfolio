@@ -1588,6 +1588,9 @@
   function syncCharacterTagSummary(names) {
     const button = $("#character-tag-toggle");
     button.textContent = names.length ? `＋ Edit characters (${names.length})` : "＋ Tag character";
+    // red while no character is tagged, so it stands out; plain once one is
+    button.classList.toggle("btn-primary", !names.length);
+    button.classList.toggle("btn-ghost", !!names.length);
   }
   function syncCharacterTagSummaryFromField() {
     const names = [...new Map($("#f-characters").value.split(",").map((name) => name.trim()).filter(Boolean).map((name) => [characterFolderKey(name), name])).values()];

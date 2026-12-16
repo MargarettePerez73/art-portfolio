@@ -1447,7 +1447,7 @@ const advancedFilters = { title: "", character: "", client: "", service: "", yea
 /* the order the gallery is sorted in (everyone), and artworks with details not set yet (editor only) */
 const DEFAULT_SORT = "newest"; // newest date first, unless another order is picked
 const edRefine = { missing: new Set(), sort: DEFAULT_SORT };
-const MISSING_LABEL = { framing: "No framing", folder: "No folder", month: "No month", day: "No day" };
+const MISSING_LABEL = { framing: "No framing", folder: "No folder", month: "No month", day: "No day", character: "No character tagged" };
 /** "March 5, 2026" (or "March 2026", or "2026"): a picture's date with what was filled in. */
 const picDate = (p, a) => Rette.formatArtDate(p.year || a?.year, p.month, p.day);
 const CHARACTER_STATE_KEY = "rette-characters-v2";
@@ -1474,7 +1474,8 @@ function passesRefine(p, a) {
   if (refine.framing.size && !refine.framing.has(p.framing)) return false;
   if (refine.bg && !p.has_background) return false;
   if (EDITING && edRefine.missing.size) { // shows artworks missing any of the ticked details
-    const unset = { framing: !p.framing, folder: !p.subcategory_id, month: !p.month, day: !p.day };
+    const unset = { framing: !p.framing, folder: !p.subcategory_id, month: !p.month, day: !p.day,
+      character: !(DATA.site.artwork_characters?.[a?.id] || []).length };
     if (![...edRefine.missing].some((key) => unset[key])) return false;
   }
   const includes = (value, query) => !query || String(value || "").toLocaleLowerCase().includes(query.toLocaleLowerCase());
@@ -1604,7 +1605,7 @@ function applyThumbnailCrop(box) {
 }
 window.addEventListener("resize", () => $$("[data-thumb-crop]").forEach(applyThumbnailCrop));
 function folderCard(f, arts, cat) {
-  const inside = entriesFor(arts, cat, true, (p) => inFolder(homeOf(p, cat), f.id)); // this folder and the folders in it
+  const inside = newestDateFirst(entriesFor(arts, cat, true, (p) => inFolder(homeOf(p, cat), f.id))); // this folder and the folders in it
   const kids = folderKids(cat, f.id).length;
   const coverSetting = DATA.site.folder_thumbnails?.[f.id];
   const cover = typeof coverSetting === "string" ? coverSetting : coverSetting?.artwork_id;
@@ -1627,8 +1628,9 @@ function folderCard(f, arts, cat) {
 }
 
 /** The gallery by upload time or by date (year, then month, then day); otherwise as it is. */
-function sortEntries(list) {
-  const how = edRefine.sort;
+/** Gallery entries newest date first (year-only ones after the dated ones), for lists that have no sort choice of their own. */
+const newestDateFirst = (list) => sortEntries(list, "newest");
+function sortEntries(list, how = edRefine.sort) {
   if (!how) return list;
   const uploaded = (x) => String(x.a.created_at || "");
   const dated = (x) => { const p = x.a.pics[x.j]; return (Number(p.year || x.a.year) || 0) * 10000 + (Number(p.month) || 0) * 100 + (Number(p.day) || 0); };
@@ -1802,7 +1804,7 @@ function renderGallery() {
 
 /* commissioned works on the Commission page */
 function renderCommissionWorks() {
-  const all = entriesFor(shownArts(), "commission", false);
+  const all = newestDateFirst(entriesFor(shownArts(), "commission", false));
   const list = toneFirst(all);
   $("#comm-works-wrap").hidden = !list.length;
   $("#comm-works").innerHTML = list.slice(0, COMM_PREVIEW).map((x, j) => artFigure(x, j, (p) => FRAMING_LABEL[p.framing], "framing")).join("");
