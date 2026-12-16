@@ -1474,7 +1474,7 @@ const advancedFilters = { title: "", character: "", client: "", service: "", yea
 /* the order the gallery is sorted in (everyone), and artworks with details not set yet (editor only) */
 const DEFAULT_SORT = "newest"; // newest date first, unless another order is picked
 const edRefine = { missing: new Set(), sort: DEFAULT_SORT };
-const MISSING_LABEL = { framing: "No framing", folder: "No folder", month: "No month", day: "No day", character: "No character tagged" };
+const MISSING_LABEL = { framing: "No framing", folder: "No folder", month: "No month", day: "No day", character: "No character tagged", client: "No client name" };
 /** "March 5, 2026" (or "March 2026", or "2026"): a picture's date with what was filled in. */
 const picDate = (p, a) => Rette.formatArtDate(p.year || a?.year, p.month, p.day);
 const CHARACTER_STATE_KEY = "rette-characters-v2";
@@ -1502,7 +1502,9 @@ function passesRefine(p, a) {
   if (refine.bg && !p.has_background) return false;
   if (EDITING && edRefine.missing.size) { // shows artworks missing any of the ticked details
     const unset = { framing: !p.framing, folder: !p.subcategory_id, month: !p.month, day: !p.day,
-      character: !(DATA.site.artwork_characters?.[a?.id] || []).length };
+      character: !(DATA.site.artwork_characters?.[a?.id] || []).length,
+      // commissions only: no client name, Anonymous and Rather not say included
+      client: p.cat === "commission" && !(p.client_type === "named" && String(p.client_name || "").trim()) };
     if (![...edRefine.missing].some((key) => unset[key])) return false;
   }
   const includes = (value, query) => !query || String(value || "").toLocaleLowerCase().includes(query.toLocaleLowerCase());
