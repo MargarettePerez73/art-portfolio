@@ -149,7 +149,9 @@
    * spots left open take the newest artworks of that tone.
    */
   function pickFeatured(list, cfg, first = "dull", n = 3) {
-    const dullFirst = (l) => [...l.filter((a) => (a.tone === "light") === (first === "light")), ...l.filter((a) => (a.tone === "light") !== (first === "light"))];
+    // this mode's tone first, then the other one, then "Other" (sketches, line art…)
+    const rank = (a) => (a.tone === "other" ? 2 : (a.tone === "light") === (first === "light") ? 0 : 1);
+    const dullFirst = (l) => l.map((a, i) => [a, i]).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map((x) => x[0]);
     let picks = [];
     if (cfg?.mode === "pick") {
       const ids = (first === "light" ? cfg.ids_light : cfg.ids) || [];

@@ -59,7 +59,8 @@ function picOf(a, p) {
       own: true, url: p.url, description: p.description || "", cat, title: p.title || a.title, year: p.year || a.year,
       month: p.month || null, day: p.day || null,
       show: p.show_in_gallery !== false, service_id: p.service_id || null, cta: p.cta_service || "auto",
-      tone: p.tone === "light" ? "light" : "dull", subcategory_id: p.subcategory_id || null, framing: p.framing || null,
+      tone: toneOf(p), tone_label: p.tone === "other" ? String(p.tone_label || "").trim() : "",
+      subcategory_id: p.subcategory_id || null, framing: p.framing || null,
       has_background: !!p.has_background, client_type: cat === "commission" ? p.client_type || null : null,
       client_name: cat === "commission" && p.client_type === "named" ? p.client_name || "" : "",
     };
@@ -67,7 +68,7 @@ function picOf(a, p) {
   const cat = p.category || a.cat; // older albums: only the details that were set differ from the post
   const same = cat === a.cat; // a picture of another type doesn't inherit the post's sub-category or client
   return {
-    url: p.url, description: p.description || "", cat, title: a.title, year: a.year, tone: a.tone,
+    url: p.url, description: p.description || "", cat, title: a.title, year: a.year, tone: a.tone, tone_label: a.tone_label || "",
     month: DATA.site.artwork_dates?.[a.id]?.month || null, day: DATA.site.artwork_dates?.[a.id]?.day || null,
     show: a.show_in_gallery, service_id: a.service_id, cta: a.cta,
     subcategory_id: p.subcategory_id !== undefined ? p.subcategory_id : same ? a.subcategory_id : null,
@@ -80,6 +81,10 @@ function picOf(a, p) {
 /** Fills a.pics, leaving out pictures that sit in a hidden sub-category (the editor keeps them). */
 function preparePics() {
   DATA.artworks.forEach((a) => {
+    // the "Other" color style (sketch, line art, unfinished…) and its words are kept beside the site text
+    const otherLabel = DATA.site.artwork_other_tones?.[a.id];
+    if (otherLabel != null) { a.tone = "other"; a.tone_label = String(otherLabel).trim(); }
+    else if (a.tone === "other") a.tone = "dull";
     const all = (a.images?.length ? a.images : [{ url: a.url }]).map((p) => picOf(a, p));
     a.offSite = all.every((p) => !p.show || hiddenSub(p.subcategory_id)); // visitors see none of its pictures
     a.pics = EDITING ? all : all.filter((p) => !hiddenSub(p.subcategory_id));
@@ -1340,9 +1345,14 @@ window.addEventListener("pageshow", () => {
 });
 
 /* ---------------- light / dark mode ---------------- */
-const toneOf = (a) => (a.tone === "light" ? "light" : "dull");
+const ART_TONES = ["dull", "light", "other"];
+const toneOf = (a) => (ART_TONES.includes(a?.tone) ? a.tone : "dull");
+/** How a color style reads: "Dull colored", "Light colored", or the words given for "Other" (sketch, line art…). */
+const toneText = (tone, label = "") => (tone === "light" ? "Light colored" : tone === "other" ? label || "Other" : "Dull colored");
 const isLight = () => document.documentElement.dataset.theme === "light";
 const firstTone = () => (isLight() ? "light" : "dull"); // which artworks lead the gallery
+/** Where a color style sorts: this mode's own first, then the other one, "Other" last. */
+const toneRank = (tone) => (tone === firstTone() ? 0 : tone === "other" ? 2 : 1);
 function syncThemeBtn() {
   const label = isLight() ? "Switch to dark mode" : "Switch to light mode";
   $("#theme-btn").setAttribute("aria-label", label);
@@ -1413,7 +1423,7 @@ function characterThumb(name, arts = shownArts()) {
   const key = characterFolderKey(name);
   const tone = firstTone(), otherTone = tone === "light" ? "dull" : "light";
   const THUMB_MAPS = { dull: DATA.site.character_thumbnails, light: DATA.site.character_thumbnails_light };
-  const toneOfArt = (art) => (art.tone === "light" ? "light" : "dull");
+  const toneOfArt = toneOf;
   const chosenFor = (t) => {
     const thumbnail = THUMB_MAPS[t]?.[key];
     const artworkId = typeof thumbnail === "string" ? thumbnail : thumbnail?.artwork_id;
@@ -1495,7 +1505,7 @@ const filterButton = (kind, value, label, cls = "") => value == null || value ==
 /* search: every word must appear in the post's details or in one picture's details */
 const postText = (a) => [a.title, a.description, a.year, a.pics?.[0] ? picDate(a.pics[0], a) : "", toneOf(a), ...(DATA.site.artwork_characters?.[a.id] || []),
   DATA.services.find((s) => s.id === a.service_id)?.name].filter(Boolean).join(" ").toLowerCase();
-const picText = (p) => [p.title, picDate(p), p.tone === "light" ? "light" : "", CAT_LABEL[p.cat], TAB_LABEL[p.cat], subName(p.subcategory_id), FRAMING_LABEL[p.framing],
+const picText = (p) => [p.title, picDate(p), p.tone === "light" ? "light" : p.tone === "other" ? `other ${p.tone_label || ""}` : "", CAT_LABEL[p.cat], TAB_LABEL[p.cat], subName(p.subcategory_id), FRAMING_LABEL[p.framing],
   p.has_background ? "background" : "", p.cat === "commission" && p.client_type === "named" ? p.client_name : ""].filter(Boolean).join(" ").toLowerCase();
 
 /**
@@ -1567,7 +1577,7 @@ function wireGallery(container, list) {
 const FOLDER = `<svg class="folder-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h4l2 2.2h7A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" fill="currentColor"/></svg>`;
 /** Which folder of a category a picture lives in (null = loose in the category itself). */
 const homeOf = (p, cat) => { const f = folderOf(p.subcategory_id); return f && f.category === cat ? f.id : null; };
-const toneFirst = (list) => [...list.filter((x) => toneOf(x.a.pics[x.j]) === firstTone()), ...list.filter((x) => toneOf(x.a.pics[x.j]) !== firstTone())];
+const toneFirst = (list) => list.map((x, i) => [x, i]).sort(([x, i], [y, j]) => toneRank(toneOf(x.a.pics[x.j])) - toneRank(toneOf(y.a.pics[y.j])) || i - j).map(([x]) => x);
 function applyThumbnailCrop(box) {
   const img = $("img", box);
   if (!img) return;
@@ -1685,15 +1695,13 @@ function renderGallery() {
       }).join("")}${canCreateCharacter && !characterNames.length ? '<p class="muted small">Create a character here, or tag its name on an artwork.</p>' : ""}</div>
     </section>` : "";
 
-  // dark mode: dull artworks first, light ones in their own section at the bottom. Light mode: the other way round.
-  // If there are none of the leading tone, everything simply shows as usual, without a tone heading.
-  const first = firstTone();
+  // dark mode: dull artworks first, then light ones, then "Other" (sketches, line art…) at the very bottom.
+  // Light mode: light first, then dull, then Other. Each is its own section that folds away (open by default).
+  const first = firstTone(), second = first === "dull" ? "light" : "dull";
   const toneShown = (x) => toneOf(x.a.pics[x.j]);
   const sorted = sortEntries(visible);
-  let top = sorted.filter((x) => toneShown(x) === first);
-  let bottom = sorted.filter((x) => toneShown(x) !== first);
-  if (!top.length) [top, bottom] = [bottom, []];
-  const groups = [{ title: null, items: top }, { title: first === "dull" ? "Light colored" : "Dull colored", key: `__${first}`, items: bottom, bottom: true }]
+  const groups = [first, second, "other"].map((tone, k) => ({ title: toneText(tone), key: `__${tone}`, tone,
+    items: sorted.filter((x) => toneShown(x) === tone), bottom: k > 0 }))
     .filter((g) => g.items.length);
   const flat = groups.flatMap((g) => g.items); // viewer follows on-screen order
   const tagOf = (p) => (byFolder ? FRAMING_LABEL[p.framing] : CAT_LABEL[p.cat]);
@@ -1717,7 +1725,7 @@ function renderGallery() {
     const key = `${cat}|${galleryFolder || ""}|${g.key || ""}`;
     const shut = g.title && collapsedGroups.has(key);
     return `
-    <section class="art-group ${shut ? "is-collapsed" : ""} ${g.bottom ? "is-light" : ""}">
+    <section class="art-group ${shut ? "is-collapsed" : ""} ${g.bottom ? "is-light" : ""} is-tone-${g.tone}">
       ${g.title ? `<h2 class="sub-heading"><button type="button" class="sub-toggle" data-group="${esc(key)}" aria-expanded="${!shut}">
         <span class="sub-name">${esc(g.title)}</span><span class="sub-line"></span><small>${g.items.length}</small>
         <span class="sub-chev" aria-hidden="true"><svg viewBox="0 0 12 8" width="12" height="8"><path d="M1 1.5l5 5 5-5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
@@ -1760,7 +1768,7 @@ function renderGallery() {
     else if (kind === "subcategory_id") label = subName(value) || value;
     else if (kind === "client") label = value.split("|")[1] || "Anonymous";
     else if (kind === "service_id") label = DATA.services.find((s) => String(s.id) === value)?.name || value;
-    else if (kind === "tone") label = value === "light" ? "Light colored" : "Dark colored";
+    else if (kind === "tone") label = toneText(value);
     else if (kind === "has_background") label = value === "true" ? "With background" : "No background";
     const list = ["title", "year", "character", "client", "service_id", "description"].includes(kind) ? advancedActiveFilters : activeFilters;
     addActive(list, "detail", kind, value, `${detailNames[kind] || kind}: ${label}`);
@@ -1795,8 +1803,7 @@ function renderGallery() {
 /* commissioned works on the Commission page */
 function renderCommissionWorks() {
   const all = entriesFor(shownArts(), "commission", false);
-  const toneShown = (x) => toneOf(x.a.pics[x.j]);
-  const list = [...all.filter((x) => toneShown(x) === firstTone()), ...all.filter((x) => toneShown(x) !== firstTone())];
+  const list = toneFirst(all);
   $("#comm-works-wrap").hidden = !list.length;
   $("#comm-works").innerHTML = list.slice(0, COMM_PREVIEW).map((x, j) => artFigure(x, j, (p) => FRAMING_LABEL[p.framing], "framing")).join("");
   wireGallery($("#comm-works"), listOf(list));
@@ -2069,7 +2076,7 @@ function openLightbox(list, i, pic = 0) {
   };
   const commissionedBy = p.client_type === "named" && p.client_name ? p.client_name : p.client_type === "anonymous" ? "Anonymous" : "Rather not say";
   const source = DATA.site.artwork_sources?.[a.id] || "vgen";
-  const tone = (p.tone || a.tone) === "light" ? "light" : "dull";
+  const toneFrom = p.tone ? p : a, tone = toneOf(toneFrom), toneLabel = toneFrom.tone_label || "";
   const desc = (p.own ? p.description : p.description || a.description) || "";
   const characters = DATA.site.artwork_characters?.[a.id] || [];
   const meta = isProjectPhoto ? [] : [
@@ -2078,7 +2085,7 @@ function openLightbox(list, i, pic = 0) {
   ].filter(Boolean);
   const extraMeta = isProjectPhoto ? [] : [
     detailRow("Framing", "framing", p.framing, FRAMING_LABEL[p.framing]),
-    detailRow("Color tone", "tone", tone, tone === "light" ? "Light colored" : "Dull colored"),
+    detailRow("Color tone", "tone", tone, toneText(tone, toneLabel)),
     p.cat === "commission" ? detailRow("Commissioned by", "client", `${p.client_type || ""}|${p.client_name || ""}`, commissionedBy) : "",
     detailRow("Folder", "subcategory_id", p.subcategory_id, subName(p.subcategory_id)),
     detailRow("Background", "has_background", String(!!p.has_background), p.has_background ? "With background" : "No background"),

@@ -95,6 +95,16 @@
 .character-edit-modal { width: min(520px, 94vw); }
 .character-edit-thumb { display: grid; justify-items: start; gap: .3rem; }
 .oc-credit-box { display: grid; gap: .7rem; }
+.tone-other-box { display: grid; gap: .6rem; }
+.tone-other-box[hidden] { display: none; }
+.tone-other-box p { margin: 0; }
+.tone-other-saved { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.tone-other-saved:empty { display: none; }
+.tone-chip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: rgba(255,255,255,.05); overflow: hidden; }
+.tone-chip.is-on { border-color: var(--gold-dim); background: rgba(200, 162, 74, .14); }
+.tone-chip button { border: 0; background: none; color: var(--bone); font: 600 .78rem var(--body); letter-spacing: 0; text-transform: none; padding: .3rem .25rem .3rem .65rem; cursor: pointer; }
+.tone-chip .tone-chip-x { padding: .3rem .55rem .3rem .3rem; color: var(--rose); font-size: .9rem; line-height: 1; }
+.tone-chip button:hover { color: var(--gold); }
 .character-art-modal { width: min(920px, 96vw); }
 .character-thumb-auto { justify-self: start; }
 .character-crop-modal { width: min(500px, 94vw); }

@@ -148,9 +148,15 @@
           </section>
           <div class="row">
             <label>Color style
-              <select id="f-tone"><option value="dull">Dull / dark</option><option value="light">Light (own section)</option></select>
+              <select id="f-tone"><option value="dull">Dull / dark</option><option value="light">Light (own section)</option><option value="other">Other (section at the very bottom)</option></select>
             </label>
             <label class="check toggle"><input type="checkbox" id="f-bg" /><span>Has a background</span></label>
+          </div>
+          <div class="client-box tone-other-box" id="tone-other-box" hidden>
+            <label>What kind of artwork is it?<input type="text" id="f-tone-other" maxlength="40" list="tone-other-options" placeholder="e.g. Sketch, Line art, Unfinished" autocomplete="off" /></label>
+            <datalist id="tone-other-options"></datalist>
+            <div class="tone-other-saved" id="tone-other-saved"></div>
+            <p class="muted small">Shown as its color style on the artwork. What you type is saved here for your next “Other” artworks.</p>
           </div>
           <div class="client-box" id="client-box" hidden>
             <div class="row">
@@ -1458,6 +1464,7 @@
     E.arts = E.arts.filter((a) => a.id !== row.id);
     if (E.site.artwork_characters) delete E.site.artwork_characters[row.id];
     if (E.site.artwork_dates) delete E.site.artwork_dates[row.id];
+    if (E.site.artwork_other_tones) delete E.site.artwork_other_tones[row.id];
     if (E.site.oc_credits) delete E.site.oc_credits[row.id];
     Object.keys(E.site.folder_thumbnails || {}).forEach((folderId) => {
       const value = E.site.folder_thumbnails[folderId];
@@ -1512,6 +1519,41 @@
   });
   let artSnap = "";
 
+  /* ---- "Other" color style: its words (sketch, line art, unfinished…), with the ones used before to pick from ---- */
+  const savedToneLabels = () => (Array.isArray(E.site.other_tone_labels) ? E.site.other_tone_labels : []);
+  /** Keeps new words for the next "Other" artworks (same words in another case aren't added twice). */
+  function rememberToneLabels(labels) {
+    const list = [...savedToneLabels()];
+    labels.map((l) => String(l || "").trim()).filter(Boolean).forEach((l) => {
+      if (!list.some((x) => x.toLocaleLowerCase() === l.toLocaleLowerCase())) list.push(l);
+    });
+    E.site.other_tone_labels = list;
+  }
+  function syncToneOther() {
+    const on = $("#f-tone").value === "other";
+    $("#tone-other-box").hidden = !on;
+    if (!on) return;
+    const labels = savedToneLabels(), now = $("#f-tone-other").value.trim().toLocaleLowerCase();
+    $("#tone-other-options").innerHTML = labels.map((l) => `<option value="${esc(l)}"></option>`).join("");
+    $("#tone-other-saved").innerHTML = labels.length ? `<span class="muted small">Saved:</span>${labels.map((l) => `
+      <span class="tone-chip ${l.toLocaleLowerCase() === now ? "is-on" : ""}"><button type="button" data-tone-label="${esc(l)}">${esc(l)}</button><button type="button" class="tone-chip-x" data-forget-tone-label="${esc(l)}" aria-label="Remove “${esc(l)}” from the saved list" title="Remove from the saved list">×</button></span>`).join("")}` : "";
+  }
+  $("#f-tone").addEventListener("change", () => { syncToneOther(); if ($("#f-tone").value === "other" && !$("#f-tone-other").value.trim()) $("#f-tone-other").focus(); });
+  $("#f-tone-other").addEventListener("input", syncToneOther);
+  $("#tone-other-saved").addEventListener("click", (e) => {
+    const use = e.target.closest("[data-tone-label]"), forget = e.target.closest("[data-forget-tone-label]");
+    if (use) {
+      $("#f-tone-other").value = use.dataset.toneLabel;
+      $("#f-tone-other").dispatchEvent(new Event("input", { bubbles: true }));
+      $("#f-tone-other").dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    if (forget) {
+      // only the suggestion goes: artworks already marked with these words keep them
+      E.site.other_tone_labels = savedToneLabels().filter((l) => l !== forget.dataset.forgetToneLabel);
+      syncToneOther();
+      touch();
+    }
+  });
   function syncClientBox() {
     $("#client-box").hidden = $("#f-cat").value !== "commission";
     const type = $("#f-client-type").value;
@@ -1908,20 +1950,23 @@
   let postDesc = ""; // the post's description: every picture that follows the post shows it
   /** A post's optional month and day (kept beside the site text, so the artworks table needs no new columns). */
   const postDay = (id) => E.site.artwork_dates?.[id] || {};
+  /** A post's color style: "Other" and its words are kept beside the site text too (the table's tone column stays dull or light). */
+  const postTone = (r) => (E.site.artwork_other_tones?.[r.id] != null ? "other" : r.tone === "light" ? "light" : "dull");
+  const postToneLabel = (r) => String(E.site.artwork_other_tones?.[r.id] ?? "");
   const toVals = (r) => ({
     title: r.title || "", year: String(r.year ?? THIS_YEAR), month: String(postDay(r.id).month || ""), day: String(postDay(r.id).day || ""), cat: r.category, sub: r.subcategory_id || "", framing: r.framing || "",
-    tone: r.tone === "light" ? "light" : "dull", bg: !!r.has_background, ct: r.client_type || "named", cn: r.client_name || "",
+    tone: postTone(r), toneLabel: postToneLabel(r), bg: !!r.has_background, ct: r.client_type || "named", cn: r.client_name || "",
     via: artSource(r.id),
     svc: r.service_id || "", show: r.show_in_gallery !== false, cta: r.cta_service || "auto",
   });
   /** What the main fields are editing right now: the selected picture's own details, or the whole post's. */
   const editTarget = () => { const p = selPic(); return pics.length > 1 && p && !p.o.same ? p.o : postV; };
-  const isDetailField = (el) => el.matches?.("#f-title, #f-year, #f-month, #f-day, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta");
+  const isDetailField = (el) => el.matches?.("#f-title, #f-year, #f-month, #f-day, #f-cat, #f-sub, #f-framing, #f-tone, #f-tone-other, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta");
   function readFields() {
     Object.assign(editTarget(), {
       title: $("#f-title").value, year: $("#f-year").value, month: $("#f-month").value, day: $("#f-day").value,
       cat: $("#f-cat").value, sub: $("#f-sub").value, framing: $("#f-framing").value,
-      tone: $("#f-tone").value, bg: $("#f-bg").checked, ct: $("#f-client-type").value, cn: $("#f-client-name").value,
+      tone: $("#f-tone").value, toneLabel: $("#f-tone-other").value, bg: $("#f-bg").checked, ct: $("#f-client-type").value, cn: $("#f-client-name").value,
       svc: $("#f-service").value, cta: $("#f-cta").value,
     });
     postV.via = $("#f-via").value;
@@ -2053,6 +2098,8 @@
     fillSubOptions(v.cat, v.sub);
     syncCharacterTagSummaryFromField();
     $("#f-framing").value = v.framing || ""; $("#f-tone").value = v.tone; $("#f-bg").checked = !!v.bg;
+    $("#f-tone-other").value = v.tone === "other" ? v.toneLabel || "" : "";
+    syncToneOther();
     $("#f-via").value = postV.via || "vgen";
     $("#f-client-type").value = v.ct || "named"; $("#f-client-name").value = v.cn || "";
     syncClientBox();
@@ -2092,7 +2139,8 @@
       month: String((p.own ? p.month : postDay(post.id).month) || ""), day: String((p.own ? p.day : postDay(post.id).day) || ""),
       cat: p.category || post.category,
       sub: p.subcategory_id !== undefined ? p.subcategory_id || "" : otherCat ? "" : post.subcategory_id || "",
-      framing: p.framing !== undefined ? p.framing || "" : post.framing || "", tone: p.tone || post.tone || "dull",
+      framing: p.framing !== undefined ? p.framing || "" : post.framing || "", tone: p.tone || postTone(post),
+      toneLabel: p.tone ? String(p.tone_label || "") : postToneLabel(post),
       bg: p.has_background ?? !!post.has_background,
       ct: p.client_type || (otherCat ? "named" : post.client_type || "named"), cn: p.client_type ? p.client_name || "" : otherCat ? "" : post.client_name || "",
       svc: p.service_id !== undefined ? p.service_id || "" : post.service_id || "", show: (p.show_in_gallery ?? post.show_in_gallery) !== false,
@@ -2118,7 +2166,8 @@
     const yr = Number(o.year);
     return {
       own: true, title: o.title.trim(), year: Number.isInteger(yr) && yr > 0 ? yr : null, ...monthDay(o), category: o.cat, subcategory_id: o.sub || null,
-      framing: o.framing || null, tone: o.tone === "light" ? "light" : "dull", has_background: !!o.bg,
+      framing: o.framing || null, tone: o.tone === "light" || o.tone === "other" ? o.tone : "dull", has_background: !!o.bg,
+      ...(o.tone === "other" ? { tone_label: String(o.toneLabel || "").trim() } : {}),
       service_id: o.svc || null, show_in_gallery: o.show !== false, cta_service: o.cta || "auto",
       ...(o.cat === "commission" ? { client_type: o.ct, client_name: o.ct === "named" ? o.cn.trim() : "" } : {}),
     };
@@ -2209,7 +2258,7 @@
   });
 
   const formState = (form, skip) => JSON.stringify($$("input:not([type=file]), select, textarea", form).filter((el) => !skip || !el.closest(skip)).map((el) => (el.type === "checkbox" ? el.checked : el.value)));
-  const artState = () => formState($("#art-form"), "#art-pic-panel, #pic-target, #f-desc, #f-title, #f-year, #f-month, #f-month-text, #f-day, #f-cat, #f-sub, #f-framing, #f-tone, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta, #f-project") + JSON.stringify([postV, postDesc, $("#f-characters").value, $("#f-oc-owner").value, $("#f-oc-credit").value, pics.map((p) => [p.path, p.description, p.o]), proofDraft]);
+  const artState = () => formState($("#art-form"), "#art-pic-panel, #pic-target, #f-desc, #f-title, #f-year, #f-month, #f-month-text, #f-day, #f-cat, #f-sub, #f-framing, #f-tone, #f-tone-other, #f-bg, #f-via, #f-client-type, #f-client-name, #f-service, #f-cta, #f-project") + JSON.stringify([postV, postDesc, $("#f-characters").value, $("#f-oc-owner").value, $("#f-oc-credit").value, pics.map((p) => [p.path, p.description, p.o]), proofDraft]);
   const askDiscard = () => ask({ title: "Close without keeping these changes?", text: "What you changed in this window will be lost.", yes: "Discard", no: "Keep editing" });
   function closeArt() {
     closeDatePop(false);
@@ -2265,7 +2314,7 @@
       subcategory_id: P.sub || null,
       framing: P.framing || null,
       has_background: !!P.bg,
-      tone: P.tone,
+      tone: P.tone === "light" ? "light" : "dull", // "Other" is kept in artwork_other_tones below
       cta_service: P.cta,
       image_path: pics[0].path,
       photos: pics.length > 1 ? pics.map((p) => ({ path: p.path, description: p.o.same ? "" : p.description.trim(), ...detailsToSave(p.o) })) : [],
@@ -2274,6 +2323,10 @@
     const md = monthDay(P);
     if (md.month) E.site.artwork_dates[row.id] = md;
     else delete E.site.artwork_dates[row.id];
+    E.site.artwork_other_tones ??= {};
+    if (P.tone === "other") E.site.artwork_other_tones[row.id] = String(P.toneLabel || "").trim();
+    else delete E.site.artwork_other_tones[row.id];
+    rememberToneLabels([P, ...pics.filter((p) => !p.o.same).map((p) => p.o)].filter((o) => o.tone === "other").map((o) => o.toneLabel));
     E.site.artwork_sources ??= {};
     if (isCommission) E.site.artwork_sources[row.id] = P.via === "other" ? "other" : "vgen";
     else delete E.site.artwork_sources[row.id];
@@ -2496,7 +2549,7 @@
   /* the pictures chosen for each tone: dull ones show in dark mode, light ones in light mode */
   let featSel = { dull: [], light: [] }, featTone = "dull";
   const visibleArts = () => galleryArts();
-  const toneOfArt = (a) => (a.tone === "light" ? "light" : "dull");
+  const toneOfArt = (a) => (a.tone === "light" || a.tone === "other" ? a.tone : "dull"); // "Other" (sketches…) is in neither tab
   function openFeatured() {
     const cfgNow = E.site.featured || { mode: "order", ids: [] };
     const keep = (ids, tone) => (ids || []).filter((id) => visibleArts().some((a) => a.id === id && toneOfArt(a) === tone)).slice(0, 3);

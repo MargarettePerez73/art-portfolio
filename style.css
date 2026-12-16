@@ -1335,6 +1335,7 @@ html[data-theme="light"] .lightbox .lb-detail-value { color: #a33c36; }
 .art-group.is-light { margin-top: 4rem; padding-top: 2.4rem; border-top: 1px dashed #3a3b42; }
 .art-group.is-light .sub-toggle::before { background: linear-gradient(180deg, #f4eee5, var(--tan)); }
 .art-group.is-light .sub-name { color: var(--bone-dim); }
+.art-group.is-tone-other .sub-toggle::before { background: repeating-linear-gradient(180deg, var(--bone-dim) 0 3px, transparent 3px 6px); }
 
 .lb-cta { flex: none; padding: .8rem 1.3rem; font-size: .98rem; }
 .lightbox img#lb-img { max-height: calc(100vh - 310px); min-height: 0; }
@@ -1534,6 +1535,7 @@ html[data-theme="light"] select option { background: var(--slate); color: var(--
 html[data-theme="light"] .edit-fab { color: #17181b; }
 html[data-theme="light"] .art-group.is-light { border-top-color: var(--line); }
 html[data-theme="light"] .art-group.is-light .sub-toggle::before { background: linear-gradient(180deg, #3a3430, var(--tan)); }
+html[data-theme="light"] .art-group.is-tone-other .sub-toggle::before { background: repeating-linear-gradient(180deg, #766b62 0 3px, transparent 3px 6px); }
 html[data-theme="light"] .price:not(.svc-preview .price) {
   background: linear-gradient(180deg, #b88b2c 10%, #946f22 60%, #7a5a1a);
   -webkit-background-clip: text; background-clip: text;
