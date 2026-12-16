@@ -15,7 +15,6 @@
   const MAX_SIDE = 2560;          // uploads are resized to this longest side
   const MAX_UPLOAD_MB = 25;
   const THIS_YEAR = new Date().getFullYear();
-  const TAB_LABEL = { commission: "Commission", fanart: "Fanart", oc: "Characters" };
   const IMG_TYPES = "image/png, image/jpeg, image/webp, image/gif";
 
   let E = null;     // the draft: { arts, services, subcats, site }, database rows as they will be saved
@@ -28,7 +27,6 @@
     : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)));
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const lines = (text) => text.split("\n").map((l) => l.trim()).filter(Boolean);
-  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const titleFromName = (name) => name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "Untitled";
   const photosIn = (a) => (a.photos?.length > 1 ? a.photos : [{ path: a.image_path, description: "" }]);
   /** A picture of an album that is an example for this service on its own (its own details). */
@@ -1574,7 +1572,6 @@
       opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("");
     $("#f-sub").value = opts.some(([v]) => v === selected) ? selected : "";
   }
-  const characterFolderKey = (name) => String(name || "").trim().toLocaleLowerCase();
   const characterTagsModal = $("#character-tags-modal");
   let characterTagDraft = new Map();
   function knownCharacterNames() {

@@ -171,7 +171,6 @@
 select:disabled { opacity: .5; cursor: not-allowed; }
 
 /* ---------- v9: posts with several pictures ---------- */
-#art-pics-hint { margin: 0; text-transform: none; }
 
 .how-modal { width: min(460px, 94vw); }
 .how-thumbs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .4rem; align-items: center; }
@@ -318,7 +317,7 @@ html[data-theme="light"] .ed-add { color: #7d5d17; border-color: rgba(148, 111, 
 .ed-bar-actions { display: flex; gap: .45rem; }
 .ed-bar .btn { padding: .6rem 1.05rem; font-size: .84rem; }
 .ed-bar .btn-ghost { background: #1c1d21; color: #d8cfc2; border-color: #3a3b42; }
-.ed-bar-links { display: flex; flex-direction: column; gap: .15rem; padding-left: .3rem; border-left: 1px solid #2c2d33; }
+.ed-bar-links { display: flex; padding-left: .3rem; border-left: 1px solid #2c2d33; }
 .ed-bar-links button { background: none; border: 0; padding: .1rem .4rem; cursor: pointer; color: #948d85; font: 600 .74rem/1.2 var(--body); text-align: left; }
 .ed-bar-links button:hover { color: #ecd9a6; text-decoration: underline; }
 .ed-toast:popover-open { inset: auto; left: 50%; bottom: calc(6rem + env(safe-area-inset-bottom)); margin: 0; translate: -50% 0; max-width: min(560px, 92vw); text-align: center; }
@@ -327,7 +326,7 @@ html[data-theme="light"] .ed-add { color: #7d5d17; border-color: rgba(148, 111, 
   .ed-bar { left: .5rem; right: .5rem; translate: none; width: auto; max-width: none; flex-wrap: wrap; gap: .5rem .6rem; padding: .6rem; bottom: calc(.5rem + env(safe-area-inset-bottom)); }
   .ed-bar-tag { display: none; }
   .ed-bar-status { flex: 1; min-width: 0; padding-left: .3rem; }
-  .ed-bar-links { flex-direction: row; border: 0; padding: 0; }
+  .ed-bar-links { border: 0; padding: 0; }
   .ed-bar-actions { order: 3; flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .is-editing body { padding-bottom: 130px; }
   .ed-toast:popover-open { bottom: calc(8.6rem + env(safe-area-inset-bottom)); }
@@ -430,7 +429,7 @@ html[data-theme='light'] #art-fields.is-pic { border-left-color: #946f22; }
 
 /* v21: which services a process card shows on */
 .flow-for { display: inline-block; margin-bottom: .7rem; padding: .3rem .6rem; border-radius: 999px; border: 1px dashed rgba(200, 162, 74, .6); color: #c8a24a; font: 700 .7rem/1 var(--body); letter-spacing: .08em; text-transform: uppercase; }
-.ed-hint { margin: .8rem 0 0; font: 500 .85rem/1.4 var(--body); color: var(--bone-dim); }
+.ed-hint { font: 500 .85rem/1.4 var(--body); color: var(--bone-dim); }
 .ed-hint a { color: #c8a24a; }
 
 /* v22: deleting asks for your password */
