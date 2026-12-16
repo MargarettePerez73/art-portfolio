@@ -292,6 +292,11 @@ html[data-theme="light"] .image-loading { background: rgba(244, 238, 230, .86); 
 .filter .count { opacity: .6; margin-left: .3rem; }
 
 .gallery { columns: 3 280px; column-gap: 1rem; }
+/* masonry in reading order (see sizeArt in script.js): up to 3 columns of at least 280px; each artwork spans its height in 4px rows */
+.gallery:not(.home-recent-grid) {
+  columns: initial; display: grid; align-items: start; column-gap: 1rem; grid-auto-rows: 4px;
+  grid-template-columns: repeat(auto-fill, minmax(max(280px, calc((100% - 2rem) / 3)), 1fr));
+}
 .art {
   break-inside: avoid; margin: 0 0 1rem; cursor: zoom-in; border-radius: var(--radius);
   border: 1px solid var(--line); background: var(--coal);
@@ -1212,6 +1217,7 @@ html[data-theme="light"] .lightbox .lb-detail-value { color: #a33c36; }
   .art-search input { padding-right: 1rem; text-overflow: ellipsis; }
   .art-search-count { position: static; width: 100%; margin-top: .5rem; text-align: center; }
   .gallery { columns: 2; column-gap: .6rem; }
+  .gallery:not(.home-recent-grid) { columns: initial; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .6rem; }
   .art { margin-bottom: .6rem; border-radius: 10px; }
   .art figcaption { padding: 1.8rem .6rem .55rem; }
   .art figcaption .art-filter-title { font-size: .95rem; }

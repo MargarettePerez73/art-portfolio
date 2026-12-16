@@ -24,6 +24,33 @@ function rendered() {
   queueMicrotask(() => { rendered.queued = false; document.dispatchEvent(new Event("rette:render")); });
 }
 
+/* ---------- masonry: artworks keep their own heights but are placed left to right, row by row ----------
+   The gallery is a grid of thin rows; each artwork spans as many rows as it is tall, so the grid puts every next
+   artwork in the first spot that frees up, reading across (CSS columns would fill each column top to bottom). */
+const MASONRY = ".gallery:not(.home-recent-grid)";
+function sizeArt(fig) {
+  const grid = fig.parentElement;
+  if (!grid?.matches(MASONRY) || !fig.offsetWidth) return;
+  const unit = parseFloat(getComputedStyle(grid).gridAutoRows) || 4;
+  const img = fig.querySelector("img");
+  const loaded = !img || img.hidden || (img.complete && img.naturalWidth > 0);
+  // not loaded yet: keep a 4:5 spot so the page doesn't jump around while pictures arrive
+  const height = loaded ? fig.offsetHeight : Math.max(fig.offsetHeight, fig.offsetWidth * 1.25);
+  const span = Math.max(1, Math.ceil((height + (parseFloat(getComputedStyle(fig).marginBottom) || 0)) / unit));
+  if (fig.style.gridRowEnd !== `span ${span}`) fig.style.gridRowEnd = `span ${span}`;
+}
+const sizeGallery = (grid) => [...grid.children].forEach((el) => el.matches(".art") && sizeArt(el));
+const masonryWatch = new ResizeObserver((entries) => entries.forEach((e) => sizeGallery(e.target))); // width changes, or a folded section opens
+function layoutMasonry() {
+  document.querySelectorAll(MASONRY).forEach((grid) => {
+    if (!grid._masonry) { grid._masonry = true; masonryWatch.observe(grid); }
+    sizeGallery(grid);
+  });
+}
+document.addEventListener("rette:render", layoutMasonry);
+document.addEventListener("load", (e) => { const fig = e.target.closest?.(".art"); if (e.target.tagName === "IMG" && fig) sizeArt(fig); }, true);
+document.addEventListener("error", (e) => { const fig = e.target.closest?.(".art"); if (e.target.tagName === "IMG" && fig) requestAnimationFrame(() => sizeArt(fig)); }, true);
+
 /* ---------------- helpers ---------------- */
 const folderOf = (id) => (id ? DATA.subcategories.find((s) => s.id === id) : null);
 /** The folders from the top of the category down to this one. */
