@@ -1184,10 +1184,10 @@ html[data-theme="light"] .lightbox .lb-detail dt { color: #766b62; }
   .art-search input { padding-right: 1rem; text-overflow: ellipsis; }
   .art-search-count { position: static; width: 100%; margin-top: .5rem; text-align: center; }
   .gallery { columns: 2; column-gap: .6rem; }
-  .gallery:not(.home-recent-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: .4rem; }
-  .gallery:not(.home-recent-grid) .art { margin-bottom: .4rem; border-radius: 8px; }
-  .gallery:not(.home-recent-grid) .art .multi { transform: scale(.8); transform-origin: top right; }
-  .gallery:not(.home-recent-grid) .art .pic-nav { width: 24px; height: 24px; font-size: .9rem; }
+  /* phones: 2 columns, just the art (titles show on hover on bigger screens) */
+  .gallery:not(.home-recent-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .6rem; }
+  .gallery:not(.home-recent-grid) .art { margin-bottom: .6rem; }
+  .gallery .art figcaption { display: none; }
   .art { margin-bottom: .6rem; border-radius: 10px; }
   .art figcaption { padding: 1.8rem .6rem .55rem; }
   .art figcaption .art-filter-title { font-size: .95rem; }

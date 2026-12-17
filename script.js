@@ -2265,15 +2265,18 @@ lb.addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight") stepLightbox(1);
   if (lbList.length > 1 && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); goArt(e.key === "ArrowUp" ? -1 : 1); }
 });
-let touchX = null; // swipe on phones
-lb.addEventListener("touchstart", (e) => { // scrolling the thumbnails or pinch-zooming is not a swipe
-  touchX = e.touches.length > 1 || e.target.closest(".lb-strip, .lb-dots") ? null : e.touches[0].clientX;
+// swipe sideways on phones for the next/previous picture. Scrolling the details, the thumbnails or
+// pinch-zooming is not a swipe: it has to go clearly sideways, and nothing may have scrolled meanwhile.
+let swipe = null;
+lb.addEventListener("touchstart", (e) => {
+  swipe = e.touches.length > 1 || e.target.closest(".lb-strip, .lb-dots") ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY };
 }, { passive: true });
+lb.addEventListener("scroll", () => { swipe = null; }, { capture: true, passive: true });
 lb.addEventListener("touchend", (e) => {
-  if (touchX == null) return;
-  const dx = e.changedTouches[0].clientX - touchX;
-  if (Math.abs(dx) > 50) stepLightbox(dx < 0 ? 1 : -1);
-  touchX = null;
+  if (!swipe) return;
+  const dx = e.changedTouches[0].clientX - swipe.x, dy = e.changedTouches[0].clientY - swipe.y;
+  swipe = null;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) stepLightbox(dx < 0 ? 1 : -1);
 });
 
 /* ---------------- footer fish: blows bubbles ---------------- */
