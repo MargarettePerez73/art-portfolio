@@ -317,6 +317,12 @@ html[data-theme="light"] .ed-add { color: #7d5d17; border-color: rgba(148, 111, 
 .ed-bar.is-selecting ~ .ed-toast:popover-open { bottom: calc(9.4rem + env(safe-area-inset-bottom)); }
 .bulk-modal label.is-mixed { color: #c8a24a; }
 .bulk-modal select.is-mixed { font-style: italic; border-style: dashed; border-color: #c8a24a; }
+.bulk-characters { gap: .4rem; margin-top: .2rem; }
+.bulk-characters p { margin: 0; }
+.bulk-characters.is-mixed p { color: #c8a24a; font-style: italic; }
+/* a character only some of the selected artworks have */
+.character-tag-option.is-some { border: 1px dashed var(--gold-dim); }
+.character-tag-option.is-some small { color: var(--gold-dim); font-style: italic; }
 @media (max-width: 640px) {
   .ed-bar.is-selecting { width: auto; }
   .ed-select-count { flex-basis: 100%; margin: 0; text-align: center; }

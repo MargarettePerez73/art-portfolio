@@ -88,7 +88,7 @@
     <span class="ed-ui ed-bar-select" id="ed-select-bar" role="group" aria-label="Selected artworks" hidden>
       <span class="ed-select-count" id="sel-count" aria-live="polite"></span>
       <button class="btn btn-primary gloss" type="button" data-act="sel-edit" id="sel-edit">Edit selected</button>
-      <button class="btn btn-ghost gloss" type="button" data-act="sel-all">Select all shown</button>
+      <button class="btn btn-ghost gloss" type="button" data-act="sel-all">Select all</button>
       <button class="btn btn-ghost gloss" type="button" data-act="sel-clear" id="sel-clear">Clear</button>
       <button class="btn btn-ghost gloss" type="button" data-act="select-mode">Done</button>
     </span>
@@ -319,6 +319,10 @@
         <label>Background<select id="b-bg"></select></label>
       </div>
       <label>Picture quality<select id="b-quality"></select></label>
+      <section class="art-character-tools bulk-characters" id="b-characters-box">
+        <button class="btn btn-ghost gloss" type="button" id="b-characters" aria-haspopup="dialog">＋ Tag characters</button>
+        <p class="muted small" id="b-characters-note"></p>
+      </section>
       <p class="muted small">A field that says “Different…” keeps each artwork's own value. Pick something there to give them all the same one.</p>
       <div class="modal-actions">
         <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
@@ -1667,6 +1671,9 @@
   }
   const characterTagsModal = $("#character-tags-modal");
   let characterTagDraft = new Map();
+  // "art": tags of the artwork being edited; "bulk": tags of the selected artworks.
+  // In bulk, characterTagSome holds names only some of them have (left as they are unless you tick or untick them).
+  let characterTagMode = "art", characterTagSome = new Map();
   function knownCharacterNames() {
     const names = new Map();
     [
@@ -1689,12 +1696,23 @@
   function renderCharacterTagChoices() {
     const query = $("#character-tag-search").value.trim().toLocaleLowerCase();
     const names = knownCharacterNames();
-    characterTagDraft.forEach((name, key) => { if (!names.has(key)) names.set(key, name); });
+    [...characterTagDraft, ...characterTagSome].forEach(([key, name]) => { if (!names.has(key)) names.set(key, name); });
     const visible = [...names.entries()].filter(([, name]) => !query || name.toLocaleLowerCase().includes(query)).sort((a, b) => a[1].localeCompare(b[1]));
-    $("#character-tag-selected-count").textContent = `${characterTagDraft.size} selected`;
-    $("#character-tag-list").innerHTML = visible.length ? visible.map(([key, name]) => `<label class="character-tag-option"><input type="checkbox" data-character-tag-key="${esc(key)}" data-character-tag-name="${esc(name)}" ${characterTagDraft.has(key) ? "checked" : ""} /><span>${esc(name)}</span></label>`).join("") : `<p class="muted small">No character names found. Add a new name above.</p>`;
+    syncCharacterTagCount();
+    $("#character-tag-list").innerHTML = visible.length ? visible.map(([key, name]) => {
+      const some = !characterTagDraft.has(key) && characterTagSome.has(key);
+      return `<label class="character-tag-option ${some ? "is-some" : ""}" ${some ? `title="On some of the selected artworks"` : ""}><input type="checkbox" data-character-tag-key="${esc(key)}" data-character-tag-name="${esc(name)}" ${characterTagDraft.has(key) ? "checked" : ""} /><span>${esc(name)}${some ? ` <small>(some)</small>` : ""}</span></label>`;
+    }).join("") : `<p class="muted small">No character names found. Add a new name above.</p>`;
+    $$("#character-tag-list .is-some input").forEach((input) => (input.indeterminate = true));
+  }
+  function syncCharacterTagCount() {
+    $("#character-tag-selected-count").textContent = characterTagMode === "bulk"
+      ? `${characterTagDraft.size} on all of them${characterTagSome.size ? ` · ${characterTagSome.size} on some (kept as they are)` : ""}`
+      : `${characterTagDraft.size} selected`;
   }
   function openCharacterTagPicker() {
+    characterTagMode = "art";
+    characterTagSome = new Map();
     characterTagDraft = new Map();
     const names = knownCharacterNames();
     $("#f-characters").value.split(",").map((name) => name.trim()).filter(Boolean).forEach((name) => {
@@ -1707,6 +1725,12 @@
     characterTagsModal.showModal();
   }
   function applyCharacterTags() {
+    if (characterTagMode === "bulk") {
+      bulkTags = { all: new Map(characterTagDraft), some: new Map(characterTagSome) };
+      syncBulkTags();
+      characterTagsModal.close();
+      return;
+    }
     const names = [...characterTagDraft.values()];
     $("#f-characters").value = names.join(", ");
     syncCharacterTagSummaryFromField();
@@ -1930,15 +1954,20 @@
   $("#character-tag-list").addEventListener("change", (e) => {
     const input = e.target.closest("[data-character-tag-key]");
     if (!input) return;
-    if (input.checked) characterTagDraft.set(input.dataset.characterTagKey, input.dataset.characterTagName);
-    else characterTagDraft.delete(input.dataset.characterTagKey);
-    $("#character-tag-selected-count").textContent = `${characterTagDraft.size} selected`;
+    const key = input.dataset.characterTagKey;
+    characterTagSome.delete(key); // you decided: now on all of them, or on none
+    input.closest(".character-tag-option").classList.remove("is-some");
+    input.closest(".character-tag-option").querySelector("small")?.remove();
+    if (input.checked) characterTagDraft.set(key, input.dataset.characterTagName);
+    else characterTagDraft.delete(key);
+    syncCharacterTagCount();
   });
   function addCharacterTagName() {
     const name = $("#character-tag-new-name").value.trim();
     if (!name) return say("Enter a character name first.", true);
     const key = characterFolderKey(name), canonical = knownCharacterNames().get(key) || name;
     characterTagDraft.set(key, canonical);
+    characterTagSome.delete(key);
     $("#character-tag-new-name").value = "";
     $("#character-tag-search").value = "";
     renderCharacterTagChoices();
@@ -1948,8 +1977,10 @@
   $("#character-tag-new-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addCharacterTagName(); } });
   $("#character-tag-clear").addEventListener("click", () => {
     characterTagDraft.clear();
+    characterTagSome.clear();
+    const bulk = characterTagMode === "bulk";
     applyCharacterTags();
-    say("Character tags cleared. Press Done, then Save page to publish it.");
+    say(bulk ? "Characters will be removed from the selected artworks when you press Apply." : "Character tags cleared. Press Done, then Save page to publish it.");
   });
   $("#character-tag-apply").addEventListener("click", applyCharacterTags);
   let characterPhotoTarget = "";
@@ -2942,6 +2973,37 @@
   }
   $("#bulk-form").addEventListener("change", syncBulkTone);
 
+  /* characters on the selected artworks: "all" are on every one, "some" only on a few (left alone unless changed) */
+  let bulkTags = { all: new Map(), some: new Map() }, bulkTagsStart = "";
+  const tagsKey = (t) => JSON.stringify([[...t.all.keys()].sort(), [...t.some.keys()].sort()]);
+  function readBulkTags(rows) {
+    const per = rows.map((r) => new Map((E.site.artwork_characters?.[r.id] || []).map((n) => [characterFolderKey(n), n])));
+    const all = new Map(), some = new Map();
+    per.forEach((m) => m.forEach((name, key) => {
+      if (all.has(key) || some.has(key)) return;
+      (per.every((o) => o.has(key)) ? all : some).set(key, name);
+    }));
+    return { all, some };
+  }
+  function syncBulkTags() {
+    const { all, some } = bulkTags, n = all.size + some.size;
+    const btn = $("#b-characters");
+    btn.textContent = n ? `＋ Edit characters (${n})` : "＋ Tag characters";
+    const list = (m) => [...m.values()].sort((a, b) => a.localeCompare(b)).join(", ");
+    $("#b-characters-note").textContent = !n ? "No characters tagged."
+      : [all.size && `On all: ${list(all)}`, some.size && `On some (each keeps its own): ${list(some)}`].filter(Boolean).join(" · ");
+    $("#b-characters-box").classList.toggle("is-mixed", some.size > 0);
+  }
+  $("#b-characters").addEventListener("click", () => {
+    characterTagMode = "bulk";
+    characterTagDraft = new Map(bulkTags.all);
+    characterTagSome = new Map(bulkTags.some);
+    $("#character-tag-search").value = "";
+    $("#character-tag-new-name").value = "";
+    renderCharacterTagChoices();
+    characterTagsModal.showModal();
+  });
+
   function openBulk() {
     bulkRows = E.arts.filter((a) => picked.has(a.id));
     if (!bulkRows.length) return say("Select some artworks first.");
@@ -2962,6 +3024,9 @@
     lab.placeholder = labels.length > 1 ? "Different kinds (each keeps its own)" : "e.g. Sketch, Line art, Unfinished";
     lab.dataset.start = lab.value;
     $("#tone-other-options").innerHTML = savedToneLabels().map((l) => `<option value="${esc(l)}"></option>`).join("");
+    bulkTags = readBulkTags(bulkRows);
+    bulkTagsStart = tagsKey(bulkTags);
+    syncBulkTags();
     syncBulkTone();
     bulkModal.showModal();
   }
@@ -2972,11 +3037,22 @@
     const framing = chosen("#b-framing"), tone = chosen("#b-tone"), svc = chosen("#b-service"), bg = chosen("#b-bg"), quality = chosen("#b-quality");
     const lab = $("#b-tone-other"), labNow = lab.value.trim();
     const label = $("#b-tone").value === "other" && (tone !== null || labNow !== lab.dataset.start.trim()) ? labNow : null;
-    if ([framing, tone, svc, bg, label, quality].every((v) => v === null)) { bulkModal.close(); return say("Nothing changed."); }
+    const tagsChanged = tagsKey(bulkTags) !== bulkTagsStart;
+    if ([framing, tone, svc, bg, label, quality].every((v) => v === null) && !tagsChanged) { bulkModal.close(); return say("Nothing changed."); }
     E.site.artwork_other_tones ??= {};
     E.site.artwork_quality ??= {};
+    E.site.artwork_characters ??= {};
+    E.site.character_registry ??= {};
+    if (tagsChanged) bulkTags.all.forEach((name, key) => { E.site.character_registry[key] ||= { name, creator_type: "unknown", creator_name: "" }; });
     bulkRows.forEach((r) => {
       if (quality !== null) { if (quality) E.site.artwork_quality[r.id] = quality; else delete E.site.artwork_quality[r.id]; }
+      if (tagsChanged) {
+        // keep the ones still ticked or still "on some", then add the ones ticked for all
+        const tags = (E.site.artwork_characters[r.id] || []).filter((n) => bulkTags.all.has(characterFolderKey(n)) || bulkTags.some.has(characterFolderKey(n)));
+        bulkTags.all.forEach((name, key) => { if (!tags.some((n) => characterFolderKey(n) === key)) tags.push(name); });
+        if (tags.length) E.site.artwork_characters[r.id] = tags;
+        else delete E.site.artwork_characters[r.id];
+      }
       const pics = albumPics(r), own = pics.filter((p) => p.own), older = pics.filter((p) => !p.own);
       if (framing !== null) {
         r.framing = framing || null;
@@ -3004,7 +3080,7 @@
       }
     });
     if (label) rememberToneLabels([label]);
-    const what = [framing !== null && "framing", (tone !== null || label !== null) && "color tone", svc !== null && "service", bg !== null && "background", quality !== null && "picture quality"].filter(Boolean);
+    const what = [framing !== null && "framing", (tone !== null || label !== null) && "color tone", svc !== null && "service", bg !== null && "background", quality !== null && "picture quality", tagsChanged && "characters"].filter(Boolean);
     bulkModal.close();
     redraw();
     if (svcModal.open) refreshSvcPhotos();
