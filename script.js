@@ -1757,7 +1757,7 @@ function renderGallery() {
     <section class="folder-block ${fShut ? "is-collapsed" : ""}">
       <h2 class="sub-heading folders-heading"><button type="button" class="sub-toggle folders-toggle" data-folders="${esc(fKey)}" aria-expanded="${!fShut}">
         ${FOLDER}<span class="sub-name">${galleryFolder ? "Folders inside" : "Folders"}</span>
-        <span class="folders-peek">${esc(kids.map((f) => f.name).join(" · "))}</span><span class="sub-line"></span><small>${kids.length}</small>
+        <span class="sub-line"></span><small>${kids.length}</small>
         <span class="sub-chev" aria-hidden="true"><svg viewBox="0 0 12 8" width="12" height="8"><path d="M1 1.5l5 5 5-5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       </button></h2>
       <div class="folders" data-parent="${galleryFolder || ""}">${kids.map((f) => folderCard(f, arts, cat)).join("")}</div>
