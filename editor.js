@@ -15,9 +15,10 @@
   const MAX_SIDE = 2560;          // uploads are resized to this longest side
   const MAX_UPLOAD_MB = 25;
   const THIS_YEAR = new Date().getFullYear();
-  // Android's photo picker renames files to numbers ("1000012345.jpg"), which loses dates written in their names.
-  // One extra type that isn't a picture makes Chrome open the ordinary file chooser instead (usableImages still refuses non-pictures).
-  const IMG_TYPES = "image/png, image/jpeg, image/webp, image/gif" + (/Android/i.test(navigator.userAgent) ? ", android/allowCamera" : "");
+  // Android's photo picker renames files to numbers ("1000012345.jpg"), which loses dates written in their names (see openRealFiles).
+  // For browsers without that, one extra type that isn't a picture at least avoids the photo picker (usableImages still refuses non-pictures).
+  const ANDROID = /Android/i.test(navigator.userAgent);
+  const IMG_TYPES = "image/png, image/jpeg, image/webp, image/gif" + (ANDROID ? ", android/allowCamera" : "");
   /** Old artworks kept only as a low-quality copy (kept in site.artwork_quality: id → "low" or "lost"). */
   const QUALITY_OPTIONS = [["", "Original quality"], ["low", "Not original quality (low-quality copy)"], ["lost", "Lost media (original file lost)"]];
 
@@ -141,11 +142,11 @@
       return textDate(latin(head)) || (file.size > HEAD ? textDate(latin(await file.slice(Math.max(HEAD, file.size - TAIL)).arrayBuffer())) : null) || exif.saved || null;
     } catch { return null; }
   }
-  /** The file's "Date modified" (the only file date a browser gets), or null if there's none or it's only a few minutes old:
-      phones often hand over a fresh copy, stamped with the moment you picked it. */
+  /** The file's "Date modified" (the only file date a browser gets), or null if there's none or it's today:
+      phones often hand over a copy stamped today, which says nothing about when it was made. */
   function modifiedDate(file) {
-    if (!file.lastModified || Math.abs(Date.now() - file.lastModified) < 3 * 60000) return null;
-    const t = new Date(file.lastModified);
+    const t = new Date(file.lastModified || NaN);
+    if (isNaN(t) || t.toDateString() === new Date().toDateString()) return null;
     return okDate(t.getFullYear(), t.getMonth() + 1, t.getDate());
   }
   /** Title and date for a new post: the date in the name, else the date inside the file, else the file's modified date, else none (today). */
@@ -697,6 +698,36 @@
     if (bad.length) say(bad.slice(0, 3).join(". ") + (bad.length > 3 ? `, and ${bad.length - 3} more.` : "."), true);
     return good;
   }
+  /* Android: the buttons that date a post from its file open the device's own file browser, which keeps the file's real name
+     and modified date. (The usual button can end up in the gallery, which renames the file and gives today's date.) */
+  const PICTURE_EXT = { "image/png": [".png"], "image/jpeg": [".jpg", ".jpeg"], "image/webp": [".webp"], "image/gif": [".gif"] };
+  let plainPicker = false; // the file browser couldn't open: use the usual button from then on
+  async function openRealFiles(input) {
+    let handles;
+    try {
+      handles = await window.showOpenFilePicker({ multiple: input.multiple, types: [{ description: "Pictures", accept: PICTURE_EXT }] });
+    } catch (err) {
+      if (err?.name === "AbortError") return; // closed without choosing
+      console.warn("File browser unavailable:", err);
+      plainPicker = true;
+      return setTimeout(() => input.click()); // once this tap is over: a click during a click is ignored
+    }
+    try {
+      const picked = new DataTransfer();
+      for (const h of handles) {
+        const f = await h.getFile();
+        const type = f.type || Object.keys(PICTURE_EXT).find((t) => PICTURE_EXT[t].some((x) => f.name.toLowerCase().endsWith(x))) || "";
+        picked.items.add(f.type ? f : new File([f], f.name, { type, lastModified: f.lastModified }));
+      }
+      input.files = picked.files;
+      input.dispatchEvent(new Event("change", { bubbles: true })); // from here it's an ordinary upload
+    } catch (err) { fail(err, "Couldn't open that picture: "); }
+  }
+  document.addEventListener("click", (e) => {
+    if (!ANDROID || plainPicker || !window.showOpenFilePicker || !e.target.matches?.("#ed-post-file, #svc-upload, #pick-character-files")) return;
+    e.preventDefault();
+    openRealFiles(e.target);
+  }, true);
   /** Keeps a picture in the browser until Save page; returns the name it goes by until then. */
   function stage(file, raw = false) {
     const key = `new/${uid()}`;
@@ -2240,7 +2271,7 @@
     resetPickModal();
   });
   $("#pick-character-files").addEventListener("change", (e) => {
-    const files = e.target.files;
+    const files = [...e.target.files]; // a copy: clearing the button below empties the original list
     const target = characterPhotoTarget;
     e.target.value = "";
     characterPhotoTarget = "";
