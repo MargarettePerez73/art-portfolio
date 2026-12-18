@@ -37,7 +37,7 @@
   const NAME_DATES = [ // tried in this order; each gives [year, month, day ("" if none)]
     [new RegExp(`(?<![a-z])${MONTH_RE}\\s?(\\d{1,2})(?:st|nd|rd|th)?\\s(\\d{4}|\\d{2})(?!\\d)`, "i"), (m) => [fullYear(m[3]), monthNo(m[1]), m[2]]], // apr 19 2022, jan 10 21
     [/(?<!\d)((?:19|20)\d{2})\s(\d{1,2})\s(\d{1,2})(?!\d)/, (m) => [Number(m[1]), Number(m[2]), m[3]]], // 2022 07 03
-    [/(?<!\d)((?:19|20)\d{2})(\d{2})(\d{2})(?!\d)/, (m) => [Number(m[1]), Number(m[2]), m[3]]], // 20220703
+    [/(?<!\d)((?:19|20)\d{2})(\d{2})(\d{2})(?:(?:[01]\d|2[0-3])[0-5]\d(?:[0-5]\d(?:\d{3})?)?)?(?!\d)/, (m) => [Number(m[1]), Number(m[2]), m[3]]], // 20220703, or with the time stuck on: 20260901105928 (ibisPaint)
     [/(?<!\d)(\d{1,2})\s(\d{1,2})\s((?:19|20)\d{2})(?!\d)/, (m) => (Number(m[1]) > 12 ? [Number(m[3]), Number(m[2]), m[1]] : [Number(m[3]), Number(m[1]), m[2]])], // 7 3 2022 (month first; 25 12 2020 → day first)
     [new RegExp(`(?<![a-z])${MONTH_RE}\\s((?:19|20)\\d{2})(?!\\d)`, "i"), (m) => [Number(m[2]), monthNo(m[1]), ""]], // apr 2022 (no day)
   ];
@@ -52,7 +52,7 @@
       const rest = (s.slice(0, m.index) + " " + s.slice(m.index + m[0].length))
         .replace(/\(\s*\d*\s*\)/g, " ").replace(/(?<!\S)\d{1,3}(?!\S)/g, " ") // "(2)" and " 2" are just copy numbers
         .replace(/(?<!\S)\d{4,}(?!\S)/g, " ").replace(/^\s*(img|image|screenshot|photo|pxl|dsc)(?!\S)/i, " ") // camera names: "IMG_20220703_101010"
-        .replace(/\s+/g, " ").trim();
+        .replace(/\s+/g, " ").trim().replace(/^untitled\s?\d*$/i, ""); // "Untitled190": the drawing app's own numbering
       return { year, month, day, rest };
     }
     return null;
