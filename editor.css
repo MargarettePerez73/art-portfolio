@@ -671,3 +671,8 @@ input[type="date"]:disabled { opacity: .5; }
 html[data-theme="light"] .mention-mirror mark { background: rgba(138, 101, 22, .16); box-shadow: 0 0 0 1px rgba(138, 101, 22, .4); }
 html[data-theme="light"] .mention-list { box-shadow: 0 18px 36px rgba(70, 50, 40, .18); }
 html[data-theme="light"] .mention-list b { color: #8a6516; }
+
+/* under a new post's Date: where the date came from, and what the device sent */
+.date-hint { margin: 0; color: var(--bone-dim); font: 500 .8rem/1.35 var(--body); letter-spacing: 0; text-transform: none; }
+.date-hint.is-missing { color: var(--gold); }
+.date-hint small { display: block; margin-top: .2rem; color: var(--bone-dim); font-size: .72rem; overflow-wrap: anywhere; }

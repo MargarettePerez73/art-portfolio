@@ -44,6 +44,12 @@
     [/(?<!\d)(\d{1,2})\s(\d{1,2})\s((?:19|20)\d{2})(?!\d)/, (m) => (Number(m[1]) > 12 ? [Number(m[3]), Number(m[2]), m[1]] : [Number(m[3]), Number(m[1]), m[2]])], // 7 3 2022 (month first; 25 12 2020 → day first)
     [new RegExp(`(?<![a-z])${MONTH_RE}\\s((?:19|20)\\d{2})(?!\\d)`, "i"), (m) => [Number(m[2]), monthNo(m[1]), ""]], // apr 2022 (no day)
   ];
+  /** Is this date (its month and day optional) after today, on this device's clock? */
+  function isFuture(year, month, day) {
+    const t = new Date(), now = [t.getFullYear(), t.getMonth() + 1, t.getDate()], d = [year, month, day].map(Number);
+    for (let k = 0; k < 3 && d[k]; k++) if (d[k] !== now[k]) return d[k] > now[k];
+    return false;
+  }
   /** The date written in a file's name, and the words left over: { year, month, day (or null), rest }, or null. */
   function dateFromName(name) {
     const s = name.replace(/\.[^.]+$/, "").replace(/[_\-.,/\\]+/g, " ").replace(/\s+/g, " ").trim();
@@ -51,7 +57,7 @@
       const m = s.match(re);
       if (!m) continue;
       const [year, month, d] = parts(m), day = d ? Number(d) : null;
-      if (!(year >= 1900 && year <= THIS_YEAR + 1 && month >= 1 && month <= 12) || (day && (day < 1 || day > daysInMonth(year, month)))) continue;
+      if (!(year >= 1900 && year <= THIS_YEAR + 1 && month >= 1 && month <= 12) || (day && (day < 1 || day > daysInMonth(year, month))) || isFuture(year, month, day)) continue;
       const rest = (s.slice(0, m.index) + " " + s.slice(m.index + m[0].length))
         .replace(/\(\s*\d*\s*\)/g, " ").replace(/(?<!\S)\d{1,3}(?!\S)/g, " ") // "(2)" and " 2" are just copy numbers
         .replace(/(?<!\S)\d{4,}(?!\S)/g, " ").replace(/^\s*(img|image|screenshot|photo|pxl|dsc)(?!\S)/i, " ") // camera names: "IMG_20220703_101010"
@@ -71,7 +77,7 @@
      so this reads what's stored in the picture: EXIF "date taken" (JPG, PNG, WebP), XMP "create date"
      (Photoshop, Clip Studio and others) and PNG "Creation Time"; then EXIF "DateTime", which some phones and apps write alone. */
   const okDate = (year, month, day) => year >= 1900 && month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month)
-    && new Date(year, month - 1, day).getTime() <= Date.now() + 864e5 ? { year, month, day } : null; // never in the future (a day's slack for time zones)
+    && !isFuture(year, month, day) ? { year, month, day } : null;
   const exifText = (s) => { const m = /^\s*(\d{4})[:-](\d{2})[:-](\d{2})/.exec(s || ""); return m ? okDate(+m[1], +m[2], +m[3]) : null; };
   /** EXIF block (TIFF layout) → made: "date taken", else "date digitized"; saved: the plain "DateTime". Each a date or null. */
   function exifDates(v, start) {
@@ -158,6 +164,19 @@
     const modified = modifiedDate(file);
     return modified ? { ...named, date: modified, dateFrom: "modified" } : named;
   }
+  /* A new post remembers where its date came from until the page is reloaded: shown under Date in its window,
+     with what the device really sent (phones may rename a file or restamp it). */
+  const dateNotes = new Map(); // post id → { from, name, modified, via, set }
+  let pickedWith = "";         // how the last picture was chosen
+  function noteDate(row, file, from) {
+    const d = file.lastModified ? new Date(file.lastModified) : null, own = E.site.artwork_dates?.[row.id] || {};
+    dateNotes.set(row.id, { from: from || "", name: file.name, via: pickedWith, set: [row.year, own.month || "", own.day || ""].join("-"),
+      modified: d ? formatArtDate(d.getFullYear(), d.getMonth() + 1, d.getDate()) : "none" });
+  }
+  const DATE_HINT = {
+    name: "Filled from the file name. Please check it.", file: "Filled from the date inside the picture. Please check it.",
+    modified: "Filled from the file date. Please check it.", "": "No earlier date came with this file, so it's set to today. Tap the date to change it.",
+  };
   const DATED_FROM = {
     name: ["from its file name", "from their file names"],
     file: ["from the date saved inside the picture", "from the dates saved inside the pictures"],
@@ -264,7 +283,7 @@
           <div class="row">
             <div class="date-field" id="f-date">
               <span class="date-field-label" id="f-date-label">Date</span>
-              <button type="button" class="date-trigger" id="f-date-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="f-date-pop" aria-describedby="f-date-label"></button>
+              <button type="button" class="date-trigger" id="f-date-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="f-date-pop" aria-describedby="f-date-label f-date-hint"></button>
               <div class="date-pop" id="f-date-pop" role="dialog" aria-label="Date" hidden>
                 <label>Year<input type="number" id="f-year" inputmode="numeric" aria-required="true" /></label>
                 <div class="date-pop-row">
@@ -282,6 +301,7 @@
               <select id="f-cat"><option value="commission">Commission</option><option value="fanart">Fanart</option><option value="oc">Character</option></select>
             </label>
           </div>
+          <p class="date-hint" id="f-date-hint" hidden></p>
           <div class="row">
             <label>Folder<select id="f-sub"></select></label>
             <label>Framing
@@ -720,11 +740,14 @@
         picked.items.add(f.type ? f : new File([f], f.name, { type, lastModified: f.lastModified }));
       }
       input.files = picked.files;
+      pickedWith = "file browser";
       input.dispatchEvent(new Event("change", { bubbles: true })); // from here it's an ordinary upload
     } catch (err) { fail(err, "Couldn't open that picture: "); }
   }
   document.addEventListener("click", (e) => {
-    if (!ANDROID || plainPicker || !window.showOpenFilePicker || !e.target.matches?.("#ed-post-file, #svc-upload, #pick-character-files")) return;
+    if (!e.target.matches?.("#ed-post-file, #svc-upload, #pick-character-files")) return;
+    pickedWith = "usual button";
+    if (!ANDROID || plainPicker || !window.showOpenFilePicker) return;
     e.preventDefault();
     openRealFiles(e.target);
   }, true);
@@ -1778,15 +1801,16 @@
       const row = newArtRow(keys[0], { ...named, category, subcategory_id, photos: keys.length > 1 ? keys.map((path) => ({ path, description: "" })) : [] });
       E.arts.push(row);
       if (forCharacter) tagCharacterOnArtwork(row, forCharacter);
+      noteDate(row, files[0], dateFrom);
       redraw();
-      openArt(row, true);
-      return say(dateFrom ? `Dated ${DATED_FROM[dateFrom][0]}: ${artDate(row)}.` : `No date was found in “${files[0].name}”, so it's dated today. You can change it here.`); // after the window opens, so it shows on top
+      return openArt(row, true); // its Date says where the date came from
     }
     const infos = await Promise.all(files.map(newPostInfo));
     files.forEach((f, k) => {
       const { dateFrom, ...named } = infos[k];
       const row = newArtRow(stage(f), { ...named, category, subcategory_id });
       E.arts.push(row);
+      noteDate(row, f, dateFrom);
       if (forCharacter) tagCharacterOnArtwork(row, forCharacter);
     });
     redraw();
@@ -2351,6 +2375,12 @@
     const btn = $("#f-date-btn");
     btn.textContent = y ? formatArtDate(y, m, m ? d : "") : "Pick a year";
     btn.classList.toggle("is-empty", !y);
+    const n = dateNotes.get(editingArt?.id), hint = $("#f-date-hint");
+    hint.hidden = !n || editTarget() !== postV || n.set !== [y, m, d].join("-"); // gone once you change the date yourself
+    if (!hint.hidden) {
+      hint.classList.toggle("is-missing", !n.from);
+      hint.innerHTML = `${esc(DATE_HINT[n.from])}<small>Received: ${esc(n.name)} · file date: ${esc(n.modified)}${n.via ? ` · ${esc(n.via)}` : ""}</small>`;
+    }
   }
   const datePopOpen = () => !$("#f-date-pop").hidden;
   function openDatePop(focus = "#f-year") {
@@ -2660,7 +2690,8 @@
     const toPost = () => { const p = pics.find((x) => x.o.same); if (p) { selKey = p.key; renderPics(); } };
     const yr = Number(P.year);
     if (!P.title.trim()) { toPost(); return problem("#f-title", "Please give the post a title."); }
-    if (!Number.isInteger(yr) || yr < 1900 || yr > THIS_YEAR + 1) { toPost(); return problem("#f-year", `Enter a year between 1900 and ${THIS_YEAR + 1}; an exact date isn't needed.`); }
+    if (!Number.isInteger(yr) || yr < 1900 || yr > THIS_YEAR) { toPost(); return problem("#f-year", `Enter a year between 1900 and ${THIS_YEAR}; an exact date isn't needed.`); }
+    if (isFuture(P.year, P.month, P.day)) { toPost(); return problem("#f-year", "That date is in the future. Pick today or earlier."); }
     if (dayProblem(P)) { toPost(); return problem(P.month ? "#f-day" : "#f-month-text", dayProblem(P)); }
     const noName = isCommission && P.ct === "named" && !P.cn.trim();
     if (noName && !await ask({ title: "Keep it without a client name?", danger: false, yes: "Yes, keep it", no: "Add a name",
@@ -2668,8 +2699,10 @@
     if (P.cat === "oc" && $("#f-oc-owner").value === "other" && !$("#f-oc-credit").value.trim()) {
       toPost(); problem("#f-oc-credit", "Add a creator name for this OC, or choose By me."); return;
     }
-    const badYear = pics.findIndex((p) => !p.o.same && p.o.year !== "" && !(Number(p.o.year) >= 1900 && Number(p.o.year) <= THIS_YEAR + 1));
-    if (badYear >= 0) { selKey = pics[badYear].key; renderPics(); return problem("#f-year", `Picture ${badYear + 1}: enter a year between 1900 and ${THIS_YEAR + 1}; an exact date isn't needed.`); }
+    const badYear = pics.findIndex((p) => !p.o.same && p.o.year !== "" && !(Number(p.o.year) >= 1900 && Number(p.o.year) <= THIS_YEAR));
+    if (badYear >= 0) { selKey = pics[badYear].key; renderPics(); return problem("#f-year", `Picture ${badYear + 1}: enter a year between 1900 and ${THIS_YEAR}; an exact date isn't needed.`); }
+    const ahead = pics.findIndex((p) => !p.o.same && isFuture(p.o.year, p.o.month, p.o.day));
+    if (ahead >= 0) { selKey = pics[ahead].key; renderPics(); return problem("#f-year", `Picture ${ahead + 1}: that date is in the future. Pick today or earlier.`); }
     const badDay = pics.findIndex((p) => !p.o.same && dayProblem(p.o));
     if (badDay >= 0) { const o = pics[badDay].o; selKey = pics[badDay].key; renderPics(); return problem(o.month ? "#f-day" : "#f-month-text", `Picture ${badDay + 1}: ${dayProblem(o)}`); }
     const row = editingArt;
@@ -2820,7 +2853,12 @@
     const svc = editingSvc;
     const infos = await Promise.all(files.map(newPostInfo));
     let pos = photosOf(svc.id).length;
-    files.forEach((f, k) => { const { dateFrom, ...named } = infos[k]; E.arts.push(newArtRow(stage(f), { ...named, category: "commission", service_id: svc.id, service_position: ++pos })); });
+    files.forEach((f, k) => {
+      const { dateFrom, ...named } = infos[k];
+      const row = newArtRow(stage(f), { ...named, category: "commission", service_id: svc.id, service_position: ++pos });
+      E.arts.push(row);
+      noteDate(row, f, dateFrom);
+    });
     refreshSvcPhotos(); redraw();
     if (files.length) say(`${plural(files.length, "photo")} added.${datedNote(infos)} They also show in your gallery as commissions; open one to change its details.`);
   });
