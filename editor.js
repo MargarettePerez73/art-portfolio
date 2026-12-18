@@ -30,6 +30,38 @@
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const lines = (text) => text.split("\n").map((l) => l.trim()).filter(Boolean);
   const titleFromName = (name) => name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "Untitled";
+  /* ---- dates in file names: "apr 19 2022 2", "nov 12, 2018", "jan 10 21 1", "7 3 2022", "2022-07-03", "IMG_20220703" ---- */
+  const MONTH_RE = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+  const monthNo = (w) => ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(w.slice(0, 3).toLowerCase()) + 1;
+  const fullYear = (y) => (y.length === 2 ? (Number(y) <= (THIS_YEAR % 100) + 1 ? 2000 : 1900) + Number(y) : Number(y)); // "21" → 2021, "98" → 1998
+  const NAME_DATES = [ // tried in this order; each gives [year, month, day ("" if none)]
+    [new RegExp(`(?<![a-z])${MONTH_RE}\\s?(\\d{1,2})(?:st|nd|rd|th)?\\s(\\d{4}|\\d{2})(?!\\d)`, "i"), (m) => [fullYear(m[3]), monthNo(m[1]), m[2]]], // apr 19 2022, jan 10 21
+    [/(?<!\d)((?:19|20)\d{2})\s(\d{1,2})\s(\d{1,2})(?!\d)/, (m) => [Number(m[1]), Number(m[2]), m[3]]], // 2022 07 03
+    [/(?<!\d)((?:19|20)\d{2})(\d{2})(\d{2})(?!\d)/, (m) => [Number(m[1]), Number(m[2]), m[3]]], // 20220703
+    [/(?<!\d)(\d{1,2})\s(\d{1,2})\s((?:19|20)\d{2})(?!\d)/, (m) => (Number(m[1]) > 12 ? [Number(m[3]), Number(m[2]), m[1]] : [Number(m[3]), Number(m[1]), m[2]])], // 7 3 2022 (month first; 25 12 2020 → day first)
+    [new RegExp(`(?<![a-z])${MONTH_RE}\\s((?:19|20)\\d{2})(?!\\d)`, "i"), (m) => [Number(m[2]), monthNo(m[1]), ""]], // apr 2022 (no day)
+  ];
+  /** The date written in a file's name, and the words left over: { year, month, day (or null), rest }, or null. */
+  function dateFromName(name) {
+    const s = name.replace(/\.[^.]+$/, "").replace(/[_\-.,/\\]+/g, " ").replace(/\s+/g, " ").trim();
+    for (const [re, parts] of NAME_DATES) {
+      const m = s.match(re);
+      if (!m) continue;
+      const [year, month, d] = parts(m), day = d ? Number(d) : null;
+      if (!(year >= 1900 && year <= THIS_YEAR + 1 && month >= 1 && month <= 12) || (day && (day < 1 || day > daysInMonth(year, month)))) continue;
+      const rest = (s.slice(0, m.index) + " " + s.slice(m.index + m[0].length))
+        .replace(/\(\s*\d*\s*\)/g, " ").replace(/(?<!\S)\d{1,3}(?!\S)/g, " ") // "(2)" and " 2" are just copy numbers
+        .replace(/(?<!\S)\d{4,}(?!\S)/g, " ").replace(/^\s*(img|image|screenshot|photo|pxl|dsc)(?!\S)/i, " ") // camera names: "IMG_20220703_101010"
+        .replace(/\s+/g, " ").trim();
+      return { year, month, day, rest };
+    }
+    return null;
+  }
+  /** A new post's title and date from its file name: "apr 7 2021, gozenzeu7" → "gozenzeu7", April 7, 2021. */
+  function fromFileName(name) {
+    const d = dateFromName(name);
+    return d ? { title: d.rest.slice(0, 120) || "Untitled", date: d } : { title: titleFromName(name) };
+  }
   const photosIn = (a) => (a.photos?.length > 1 ? a.photos : [{ path: a.image_path, description: "" }]);
   /** A picture of an album that is an example for this service on its own (its own details). */
   const ownPicFor = (a, svcId) => (a.photos?.length > 1 ? a.photos : []).find((p) => p.own && p.service_id === svcId);
@@ -1457,11 +1489,11 @@
      ARTWORKS
      ========================================================= */
   /** A new post, dated the day it's uploaded (year, month and day: all can be changed in its window). */
-  function newArtRow(path, extra = {}) {
+  function newArtRow(path, { date, ...extra } = {}) { // date: from the file's name (see fromFileName), else today
     const top = E.arts.length ? Math.min(...E.arts.map((a) => a.position)) - 1 : 0;
-    const t = today(), id = uid();
+    const t = date || today(), id = uid();
     E.site.artwork_dates ??= {};
-    E.site.artwork_dates[id] = { month: t.month, day: t.day };
+    E.site.artwork_dates[id] = { month: t.month, day: t.day || null };
     return {
       id, title: "Untitled", year: t.year, description: "", category: "oc", image_path: path, position: top,
       created_at: new Date().toISOString(), service_id: null, service_position: 0, show_in_gallery: true,
@@ -1490,19 +1522,23 @@
     if (currentRoute().route !== "artwork") location.hash = "#artwork";
     if (how === "one") {
       const keys = files.map((f) => stage(f));
-      const row = newArtRow(keys[0], { title: titleFromName(files[0].name), category, subcategory_id, photos: keys.length > 1 ? keys.map((path) => ({ path, description: "" })) : [] });
+      const row = newArtRow(keys[0], { ...fromFileName(files[0].name), category, subcategory_id, photos: keys.length > 1 ? keys.map((path) => ({ path, description: "" })) : [] });
       E.arts.push(row);
       if (forCharacter) tagCharacterOnArtwork(row, forCharacter);
       redraw();
       return openArt(row, true);
     }
+    let dated = 0;
     files.forEach((f) => {
-      const row = newArtRow(stage(f), { title: titleFromName(f.name), category, subcategory_id });
+      const named = fromFileName(f.name);
+      if (named.date) dated++;
+      const row = newArtRow(stage(f), { ...named, category, subcategory_id });
       E.arts.push(row);
       if (forCharacter) tagCharacterOnArtwork(row, forCharacter);
     });
     redraw();
-    say(`${files.length} artworks added at the top. Use ✎ on each one to add its details, then press Save page.`);
+    const dates = dated === files.length ? " Each one is dated from its file name." : dated ? ` ${dated} of them are dated from their file names, the rest today.` : "";
+    say(`${files.length} artworks added.${dates} Use ✎ on each one to add its details, then press Save page.`);
   }
 
   async function toggleHidden(row) {
@@ -2503,7 +2539,7 @@
     const files = usableImages(e.target.files);
     e.target.value = "";
     let pos = photosOf(editingSvc.id).length;
-    files.forEach((f) => E.arts.push(newArtRow(stage(f), { title: titleFromName(f.name), category: "commission", service_id: editingSvc.id, service_position: ++pos })));
+    files.forEach((f) => E.arts.push(newArtRow(stage(f), { ...fromFileName(f.name), category: "commission", service_id: editingSvc.id, service_position: ++pos })));
     refreshSvcPhotos(); redraw();
     if (files.length) say(`${plural(files.length, "photo")} added. They also show in your gallery as commissions; open one to change its details.`);
   });
