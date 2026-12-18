@@ -15,7 +15,9 @@
   const MAX_SIDE = 2560;          // uploads are resized to this longest side
   const MAX_UPLOAD_MB = 25;
   const THIS_YEAR = new Date().getFullYear();
-  const IMG_TYPES = "image/png, image/jpeg, image/webp, image/gif";
+  // Android's photo picker renames files to numbers ("1000012345.jpg"), which loses dates written in their names.
+  // One extra type that isn't a picture makes Chrome open the ordinary file chooser instead (usableImages still refuses non-pictures).
+  const IMG_TYPES = "image/png, image/jpeg, image/webp, image/gif" + (/Android/i.test(navigator.userAgent) ? ", android/allowCamera" : "");
   /** Old artworks kept only as a low-quality copy (kept in site.artwork_quality: id → "low" or "lost"). */
   const QUALITY_OPTIONS = [["", "Original quality"], ["low", "Not original quality (low-quality copy)"], ["lost", "Lost media (original file lost)"]];
 
@@ -29,7 +31,7 @@
     : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)));
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const lines = (text) => text.split("\n").map((l) => l.trim()).filter(Boolean);
-  const titleFromName = (name) => name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "Untitled";
+  const titleFromName = (name) => name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim().replace(/^\d{6,}$/, "").slice(0, 120) || "Untitled"; // only a long number: a phone's own file number
   /* ---- dates in file names: "apr 19 2022 2", "nov 12, 2018", "jan 10 21 1", "7 3 2022", "2022-07-03", "IMG_20220703" ---- */
   const MONTH_RE = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
   const monthNo = (w) => ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(w.slice(0, 3).toLowerCase()) + 1;
@@ -60,7 +62,116 @@
   /** A new post's title and date from its file name: "apr 7 2021, gozenzeu7" → "gozenzeu7", April 7, 2021. */
   function fromFileName(name) {
     const d = dateFromName(name);
-    return d ? { title: d.rest.slice(0, 120) || "Untitled", date: d } : { title: titleFromName(name) };
+    return d ? { title: d.rest.slice(0, 120) || "Untitled", date: d, dateFrom: "name" } : { title: titleFromName(name) };
+  }
+
+  /* ---- the date a picture was made, written inside the file by the camera, phone or drawing app ----
+     Browsers never get a file's "Date created" from the computer (only "Date modified", the last resort below),
+     so this reads what's stored in the picture: EXIF "date taken" (JPG, PNG, WebP), XMP "create date"
+     (Photoshop, Clip Studio and others) and PNG "Creation Time"; then EXIF "DateTime", which some phones and apps write alone. */
+  const okDate = (year, month, day) => year >= 1900 && month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month)
+    && new Date(year, month - 1, day).getTime() <= Date.now() + 864e5 ? { year, month, day } : null; // never in the future (a day's slack for time zones)
+  const exifText = (s) => { const m = /^\s*(\d{4})[:-](\d{2})[:-](\d{2})/.exec(s || ""); return m ? okDate(+m[1], +m[2], +m[3]) : null; };
+  /** EXIF block (TIFF layout) → made: "date taken", else "date digitized"; saved: the plain "DateTime". Each a date or null. */
+  function exifDates(v, start) {
+    const out = { made: null, saved: null };
+    try {
+      const le = v.getUint16(start) === 0x4949;
+      const u16 = (o) => v.getUint16(start + o, le), u32 = (o) => v.getUint32(start + o, le);
+      const tags = (ifd) => { const out = {}; const n = u16(ifd); for (let k = 0; k < n && k < 400; k++) { const e = ifd + 2 + k * 12; out[u16(e)] = e; } return out; };
+      const ascii = (e) => { const len = u32(e + 4), off = len > 4 ? u32(e + 8) : e + 8; let s = ""; for (let k = 0; k < len - 1 && k < 40; k++) s += String.fromCharCode(v.getUint8(start + off + k)); return s; };
+      const ifd0 = tags(u32(4));
+      if (ifd0[0x0132]) out.saved = exifText(ascii(ifd0[0x0132]));
+      const sub = ifd0[0x8769] ? tags(u32(ifd0[0x8769] + 8)) : {};
+      for (const t of [0x9003, 0x9004]) if (sub[t] && !out.made) out.made = exifText(ascii(sub[t]));
+    } catch { /* a broken or cut-off block: what was read so far */ }
+    return out;
+  }
+  /** Where the EXIF block starts in a JPG, PNG or WebP (as far as the bytes we read go), or -1. */
+  function exifStart(v) {
+    const n = v.byteLength, str = (o, len) => { let s = ""; for (let k = 0; k < len && o + k < n; k++) s += String.fromCharCode(v.getUint8(o + k)); return s; };
+    const tiff = (o) => (str(o, 6) === "Exif\0\0" ? o + 6 : o);
+    if (v.getUint16(0) === 0xffd8) { // JPG: markers until the picture data
+      for (let o = 2; o + 4 < n;) {
+        if (v.getUint8(o) !== 0xff) break;
+        const marker = v.getUint8(o + 1), len = v.getUint16(o + 2);
+        if (marker === 0xe1 && str(o + 4, 6) === "Exif\0\0") return o + 10;
+        if (marker === 0xda) break;
+        o += 2 + len;
+      }
+    } else if (str(0, 8) === "\x89PNG\r\n\x1a\n") { // PNG: chunks
+      for (let o = 8; o + 8 < n;) {
+        const len = v.getUint32(o), type = str(o + 4, 4);
+        if (type === "eXIf") return tiff(o + 8);
+        if (type === "IEND") break;
+        o += 12 + len;
+      }
+    } else if (str(0, 4) === "RIFF" && str(8, 4) === "WEBP") { // WebP: chunks
+      for (let o = 12; o + 8 < n;) {
+        const type = str(o, 4), len = v.getUint32(o + 4, true);
+        if (type === "EXIF") return tiff(o + 8);
+        o += 8 + len + (len & 1);
+      }
+    }
+    return -1;
+  }
+  /** XMP and PNG text: "xmp:CreateDate", "photoshop:DateCreated", "exif:DateTimeOriginal", PNG "Creation Time". */
+  function textDate(s) {
+    const xmp = /(?:xmp:CreateDate|photoshop:DateCreated|exif:DateTimeOriginal)\s*(?:=\s*["']|>)\s*(\d{4})-(\d{2})-(\d{2})/.exec(s);
+    if (xmp) { const d = okDate(+xmp[1], +xmp[2], +xmp[3]); if (d) return d; }
+    const png = /Creation Time\0([^\0]{6,60})/.exec(s);
+    if (png) {
+      const d = exifText(png[1]);
+      if (d) return d;
+      const t = new Date(png[1].trim()); // "Wed, 7 Apr 2021 10:00:00 +0800"
+      if (!isNaN(t)) return okDate(t.getFullYear(), t.getMonth() + 1, t.getDate());
+    }
+    return null;
+  }
+  /** The date a picture was made, from inside the file: { year, month, day } or null. */
+  async function dateInFile(file) {
+    try {
+      const HEAD = 768 * 1024, TAIL = 256 * 1024;
+      const head = await file.slice(0, HEAD).arrayBuffer();
+      const v = new DataView(head);
+      const at = head.byteLength > 12 ? exifStart(v) : -1;
+      const exif = at >= 0 ? exifDates(v, at) : {};
+      if (exif.made) return exif.made;
+      const latin = (buf) => new TextDecoder("latin1").decode(buf);
+      return textDate(latin(head)) || (file.size > HEAD ? textDate(latin(await file.slice(Math.max(HEAD, file.size - TAIL)).arrayBuffer())) : null) || exif.saved || null;
+    } catch { return null; }
+  }
+  /** The file's "Date modified" (the only file date a browser gets), or null if there's none or it's only a few minutes old:
+      phones often hand over a fresh copy, stamped with the moment you picked it. */
+  function modifiedDate(file) {
+    if (!file.lastModified || Math.abs(Date.now() - file.lastModified) < 3 * 60000) return null;
+    const t = new Date(file.lastModified);
+    return okDate(t.getFullYear(), t.getMonth() + 1, t.getDate());
+  }
+  /** Title and date for a new post: the date in the name, else the date inside the file, else the file's modified date, else none (today). */
+  async function newPostInfo(file) {
+    const named = fromFileName(file.name);
+    if (named.date) return named;
+    const made = await dateInFile(file);
+    if (made) return { ...named, date: made, dateFrom: "file" };
+    const modified = modifiedDate(file);
+    return modified ? { ...named, date: modified, dateFrom: "modified" } : named;
+  }
+  const DATED_FROM = {
+    name: ["from its file name", "from their file names"],
+    file: ["from the date saved inside the picture", "from the dates saved inside the pictures"],
+    modified: ["from the file's modified date", "from the files' modified dates"],
+  };
+  /** "Dated: 3 from their file names, 1 from the date saved inside the picture, 2 from the files' modified dates." */
+  function datedNote(infos) {
+    if (infos.length === 1) return infos[0].dateFrom ? ` It's dated ${DATED_FROM[infos[0].dateFrom][0]}.` : " No date was found in it, so it's dated today.";
+    const parts = Object.entries(DATED_FROM).map(([k, [one, many]]) => {
+      const n = infos.filter((i) => i.dateFrom === k).length;
+      return n && `${n === infos.length ? "all" : n} ${n === 1 ? one : many}`;
+    }).filter(Boolean);
+    if (!parts.length) return " No dates were found in them, so they're dated today.";
+    const rest = infos.filter((i) => !i.dateFrom).length;
+    return ` Dated: ${parts.join(", ")}${rest ? `; ${rest === 1 ? "1 has" : `${rest} have`} no date, so ${rest === 1 ? "it's" : "they're"} dated today` : ""}.`;
   }
   const photosIn = (a) => (a.photos?.length > 1 ? a.photos : [{ path: a.image_path, description: "" }]);
   /** A picture of an album that is an example for this service on its own (its own details). */
@@ -1630,24 +1741,25 @@
     const subcategory_id = CATEGORIES.includes(galleryFilter) ? galleryFolder : null; // …and the folder
     if (currentRoute().route !== "artwork") location.hash = "#artwork";
     if (how === "one") {
+      const info = await newPostInfo(files[0]); // the first picture dates the post
       const keys = files.map((f) => stage(f));
-      const row = newArtRow(keys[0], { ...fromFileName(files[0].name), category, subcategory_id, photos: keys.length > 1 ? keys.map((path) => ({ path, description: "" })) : [] });
+      const { dateFrom, ...named } = info;
+      const row = newArtRow(keys[0], { ...named, category, subcategory_id, photos: keys.length > 1 ? keys.map((path) => ({ path, description: "" })) : [] });
       E.arts.push(row);
       if (forCharacter) tagCharacterOnArtwork(row, forCharacter);
       redraw();
-      return openArt(row, true);
+      openArt(row, true);
+      return say(dateFrom ? `Dated ${DATED_FROM[dateFrom][0]}: ${artDate(row)}.` : `No date was found in “${files[0].name}”, so it's dated today. You can change it here.`); // after the window opens, so it shows on top
     }
-    let dated = 0;
-    files.forEach((f) => {
-      const named = fromFileName(f.name);
-      if (named.date) dated++;
+    const infos = await Promise.all(files.map(newPostInfo));
+    files.forEach((f, k) => {
+      const { dateFrom, ...named } = infos[k];
       const row = newArtRow(stage(f), { ...named, category, subcategory_id });
       E.arts.push(row);
       if (forCharacter) tagCharacterOnArtwork(row, forCharacter);
     });
     redraw();
-    const dates = dated === files.length ? " Each one is dated from its file name." : dated ? ` ${dated} of them are dated from their file names, the rest today.` : "";
-    say(`${files.length} artworks added.${dates} Use ✎ on each one to add its details, then press Save page.`);
+    say(`${files.length} artworks added.${datedNote(infos)} Use ✎ on each one to add its details, then press Save page.`);
   }
 
   async function toggleHidden(row) {
@@ -2671,13 +2783,15 @@
       refreshSvcPhotos(); redraw();
     },
   });
-  $("#svc-upload").addEventListener("change", (e) => {
+  $("#svc-upload").addEventListener("change", async (e) => {
     const files = usableImages(e.target.files);
     e.target.value = "";
-    let pos = photosOf(editingSvc.id).length;
-    files.forEach((f) => E.arts.push(newArtRow(stage(f), { ...fromFileName(f.name), category: "commission", service_id: editingSvc.id, service_position: ++pos })));
+    const svc = editingSvc;
+    const infos = await Promise.all(files.map(newPostInfo));
+    let pos = photosOf(svc.id).length;
+    files.forEach((f, k) => { const { dateFrom, ...named } = infos[k]; E.arts.push(newArtRow(stage(f), { ...named, category: "commission", service_id: svc.id, service_position: ++pos })); });
     refreshSvcPhotos(); redraw();
-    if (files.length) say(`${plural(files.length, "photo")} added. They also show in your gallery as commissions; open one to change its details.`);
+    if (files.length) say(`${plural(files.length, "photo")} added.${datedNote(infos)} They also show in your gallery as commissions; open one to change its details.`);
   });
   $("#svc-pick").addEventListener("click", () => {
     const options = Rette.byYear(E.arts).filter((a) => a.service_id !== editingSvc.id);
