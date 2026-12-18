@@ -984,6 +984,7 @@ html[data-theme="light"] .lightbox .lb-detail dt { color: #766b62; }
   position: relative; display: flex; align-items: center; max-width: 560px; margin: -1rem auto 2rem;
   color: var(--bone-dim);
 }
+.art-bar .art-search { flex: 1 0 100%; margin: .2rem auto 0; } /* its own line under the tabs */
 .art-search svg { position: absolute; left: 1rem; pointer-events: none; }
 .art-search input {
   width: 100%; padding: .85rem 7rem .85rem 2.8rem; border-radius: 999px; border: 1px solid var(--line);
@@ -1171,18 +1172,8 @@ html[data-theme="light"] .lightbox .lb-detail dt { color: #766b62; }
   .social { padding: .75rem; gap: .6rem; min-width: 0; }
   .social > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 
-  /* artwork page */
-  .art-bar { position: relative; gap: .6rem; margin: 1rem 0 1.2rem; }
-  .art-bar .filters { flex: 1 0 100%; display: grid; grid-template-columns: repeat(4, auto); gap: .35rem; justify-content: center; }
-  .art-bar .filters .filter { padding: .7rem .6rem; font-size: .86rem; letter-spacing: .04em; white-space: nowrap; }
-  .art-bar .filters .count { margin-left: .1rem; }
-  .art-bar .refine { position: static; }
-  .refine-btn { min-height: 44px; }
+  /* artwork page: see the phone block at the end of this file */
   .refine-pop { left: 0; right: 0; width: auto; max-width: 340px; margin: 0 auto; translate: none; top: calc(100% + .5rem); }
-  .art-search { margin: 0 0 1.4rem; flex-wrap: wrap; }
-  .art-search svg { top: 15px; }
-  .art-search input { padding-right: 1rem; text-overflow: ellipsis; }
-  .art-search-count { position: static; width: 100%; margin-top: .5rem; text-align: center; }
   .gallery { columns: 2; column-gap: .6rem; }
   /* phones: 2 columns, just the art (titles show on hover on bigger screens) */
   .gallery:not(.home-recent-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .6rem; }
@@ -1231,8 +1222,7 @@ html[data-theme="light"] .lightbox .lb-detail dt { color: #766b62; }
 @media (hover: none) {
   .art figcaption { opacity: 1; transform: none; }
 }
-@media (max-width: 900px) { .art-bar .filters { flex: 1 0 100%; } .art-search { margin-top: -.4rem; } }
-@media (max-width: 640px) { .art-search { margin-top: 0; } }
+@media (max-width: 900px) { .art-bar .filters { flex: 1 0 100%; } }
 
 /* ---------- v7: see-through filter buttons, payment groups, QR, proofs ---------- */
 .refine-btn {
@@ -1328,6 +1318,14 @@ html[data-theme="light"] .lightbox .lb-detail dt { color: #766b62; }
   background: rgba(11,11,12,.78); border: 1px solid rgba(255,255,255,.18); box-shadow: 0 4px 14px rgba(0,0,0,.45);
 }
 .svc-thumb .multi { top: .25rem; right: .25rem; padding: .25rem; font-size: 0; gap: 0; }
+/* old artworks kept only as a low-quality copy: broken-picture badge on the card (below the album badge if there is one) */
+.art-quality {
+  position: absolute; top: .6rem; right: .6rem; z-index: 4; display: grid; place-items: center; width: 30px; height: 30px; cursor: help;
+  border-radius: 50%; color: #e6ddd2; background: rgba(11,11,12,.78); border: 1px dashed rgba(255,255,255,.5); box-shadow: 0 4px 14px rgba(0,0,0,.45);
+  transition: color .2s, border-color .2s;
+}
+.multi ~ .art-quality { top: 2.75rem; }
+.art-quality:hover { color: #fff; border-color: var(--gold); }
 .svc-thumb .multi svg { width: 12px; height: 12px; }
 
 .lb-stage { position: relative; display: flex; justify-content: center; }
@@ -1342,6 +1340,8 @@ html[data-theme="light"] .lightbox .lb-detail dt { color: #766b62; }
 
 @media (max-width: 640px) {
   .multi { top: .4rem; right: .4rem; padding: .3rem .45rem; font-size: .7rem; }
+  .art-quality { top: .4rem; right: .4rem; width: 26px; height: 26px; }
+  .multi ~ .art-quality { top: 2.3rem; }
   .lightbox.has-multi img#lb-img { max-height: calc(100dvh - 370px); }
 }
 
@@ -1399,6 +1399,25 @@ html[data-theme="light"] .lightbox .lb-detail dt { color: #766b62; }
 .lb-project:hover, .lb-project:focus-visible { width: 150px; filter: brightness(1.08); box-shadow: 0 6px 20px rgba(200,162,74,.35); }
 .lb-project:hover .lb-project-label, .lb-project:focus-visible .lb-project-label { max-width: 100px; opacity: 1; }
 html[data-theme="light"] .lb-project { background: linear-gradient(180deg, #e5cb7d, #d2b057); color: #3f310f; border-color: #b18e37; }
+/* old artworks kept only as a low-quality copy: a "broken picture" badge that explains why */
+.lb-quality {
+  position: absolute; z-index: 5; left: .7rem; top: .7rem; display: inline-flex; align-items: center; gap: .5rem;
+  width: 40px; height: 40px; padding: 0 .6rem; overflow: hidden; white-space: nowrap; cursor: pointer;
+  border: 1px dashed rgba(255, 255, 255, .45); border-radius: 999px; background: rgba(11, 11, 12, .8); color: #e6ddd2;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .35); transition: width .28s var(--ease), border-color .2s, color .2s;
+}
+.lb-quality svg { flex: none; }
+.lb-quality-label { max-width: 0; overflow: hidden; opacity: 0; font: 800 .72rem/1 var(--body); letter-spacing: .08em; text-transform: uppercase; transition: max-width .28s var(--ease), opacity .18s; }
+.lb-quality:hover, .lb-quality:focus-visible, .lb-quality[aria-expanded="true"] { width: 210px; border-color: var(--gold); color: #fff; }
+.lb-quality:hover .lb-quality-label, .lb-quality:focus-visible .lb-quality-label, .lb-quality[aria-expanded="true"] .lb-quality-label { max-width: 170px; opacity: 1; }
+.lb-quality-info {
+  position: absolute; z-index: 6; left: .7rem; top: 3.5rem; width: min(320px, calc(100% - 1.4rem)); padding: .85rem 1rem;
+  border-radius: 14px; border: 1px solid rgba(200, 162, 74, .55); background: rgba(14, 14, 16, .95); color: #d8cfc2;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .55); text-align: left; animation: pop .25s var(--ease);
+}
+.lb-quality-info[hidden] { display: none; }
+.lb-quality-info b { display: block; margin-bottom: .35rem; color: #ecd9a6; font: 800 .78rem/1.2 var(--body); letter-spacing: .1em; text-transform: uppercase; }
+.lb-quality-info p { margin: 0; font-size: .86rem; line-height: 1.5; }
 .lb-full:hover, .lb-post .lb-download:hover, .lb-post .lb-download:focus-visible, .lightbox .lb-goto:hover, .lightbox .lb-goto:focus-visible { background: #17181b; border-color: var(--gold); color: #fff; }
 
 .zoom { width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #060607; overflow: hidden; }
@@ -2156,3 +2175,35 @@ html[data-theme="light"] .work-modal-text .desc-link { color: #8a6516; }
 
 /* a short video or reel as a project's main video */
 .project-media.is-player.is-vertical { aspect-ratio: 9 / 16; width: min(100%, calc(78vh * 9 / 16)); margin-inline: auto; }
+
+/* ---------- phones: compact artwork page (last, so it wins over the rules above) ---------- */
+@media (max-width: 640px) {
+  /* tabs in one row that scrolls sideways when they don't fit (centered when they do); search and Filter share the next row */
+  .art-bar { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .55rem; margin: .8rem 0 1.3rem; }
+  .art-bar .filters {
+    grid-column: 1 / -1; display: flex; flex-wrap: nowrap; gap: .4rem; overflow-x: auto; scrollbar-width: none;
+    margin: 0 calc(-1 * clamp(1rem, 4vw, 3rem)) .15rem; padding: .2rem clamp(1rem, 4vw, 3rem);
+  }
+  .art-bar .filters::-webkit-scrollbar { display: none; }
+  .art-bar .filters .filter { flex: none; padding: .6rem .9rem; font-size: .84rem; letter-spacing: .06em; white-space: nowrap; }
+  .art-bar .filters .filter:first-child { margin-left: auto; }
+  .art-bar .filters .filter:last-child { margin-right: auto; }
+  .art-bar .filters .count { margin-left: .2rem; }
+  .art-bar .refine { position: static; grid-row: 2; grid-column: 2; }
+  .refine-btn { height: 100%; min-height: 46px; padding: 0 1rem; }
+  .art-bar .art-search { grid-row: 2; grid-column: 1; max-width: none; margin: 0; flex-wrap: wrap; }
+  .art-search svg { top: 15px; }
+  .art-search input { padding: .8rem 1rem .8rem 2.6rem; text-overflow: ellipsis; }
+  .art-search-count { position: static; width: 100%; margin-top: .45rem; text-align: center; }
+
+  /* one character's gallery: a slim bar instead of a big box */
+  .character-route-heading { gap: .8rem; margin: 0 0 1.2rem; padding: .7rem .85rem; }
+  .character-route-heading .btn { flex: none; padding: .55rem .8rem; font-size: .82rem; letter-spacing: .08em; white-space: nowrap; }
+  .character-route-heading .eyebrow { margin-bottom: .25rem; font-size: .62rem; letter-spacing: .18em; }
+  .character-route-heading h2 { font-size: 1.45rem; line-height: 1.1; }
+
+  /* section headings (Dull colored, Light colored, Other, folders, characters) and the space between them */
+  .sub-heading { margin-bottom: .8rem; font-size: 1.45rem; }
+  .art-group + .art-group { margin-top: 1.8rem; }
+  .art-group.is-light { margin-top: 2rem; padding-top: 1.4rem; }
+}

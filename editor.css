@@ -258,7 +258,14 @@ html[data-theme="light"] .ed-add { color: #7d5d17; border-color: rgba(148, 111, 
 .stats + .ed-add, .socials + .ed-add, .platforms + .ed-add, .flows + .ed-add, .terms-grid + .ed-add, .flow-steps + .ed-add { margin-top: 1rem; }
 .ed-prop { margin: 0; align-self: flex-start; }
 .ed-svc-more { margin: 0 0 .9rem; }
-.lb-edit { margin: .6rem auto 0; display: flex; }
+/* viewer: pencil badge on the picture (artwork posts only, not proofs or project photos) */
+.lightbox .lb-edit {
+  position: absolute; top: .7rem; right: .7rem; z-index: 6; display: inline-flex; align-items: center; gap: .4rem;
+  height: 40px; padding: 0 .85rem; border-radius: 999px; font-size: .78rem; letter-spacing: .04em;
+}
+.lightbox .lb-edit svg { width: 15px; height: 15px; }
+.lightbox:not(.is-artwork) .lb-edit { display: none; }
+.is-editing .lightbox.is-artwork .lb-count { right: 6.2rem; top: .95rem; } /* album counter moves aside for it */
 
 /* big "+" tiles inside grids */
 .ed-new-tile {
@@ -284,6 +291,38 @@ html[data-theme="light"] .ed-add { color: #7d5d17; border-color: rgba(148, 111, 
   background: rgba(17, 17, 19, .9); color: #d8cfc2; border: 1px dashed rgba(200, 162, 74, .6);
 }
 .art.is-ghost, .service.is-ghost { opacity: .35; outline: 2px dashed #c8a24a; }
+
+/* selecting several artworks */
+.ed-pick-mark { display: none; }
+.ed-selecting #gallery .art[data-id] { position: relative; cursor: pointer; }
+.ed-selecting #gallery .art .ed-art-tools, .ed-selecting #gallery .art .ed-off-badge { display: none; }
+.ed-selecting #gallery .art .ed-pick-mark {
+  position: absolute; top: .6rem; left: .6rem; z-index: 7; display: grid; place-items: center; width: 28px; height: 28px;
+  border-radius: 50%; border: 2px solid rgba(255, 255, 255, .85); background: rgba(17, 17, 19, .55);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .45); pointer-events: none; transition: background .15s, transform .15s;
+}
+.ed-selecting #gallery .art.is-picked { border-color: #c8a24a; box-shadow: 0 0 0 3px #c8a24a, 0 18px 40px rgba(0, 0, 0, .5); }
+.ed-selecting #gallery .art.is-picked img { opacity: .82; }
+.ed-selecting #gallery .art.is-picked .ed-pick-mark { background: linear-gradient(180deg, #ddb85f, #a8832f); border-color: #ecd9a6; transform: scale(1.06); }
+.ed-selecting #gallery .art.is-picked .ed-pick-mark::before { content: "✓"; color: #17181b; font: 900 .95rem/1 var(--body); }
+/* selecting: its own row at the top of the editor bar */
+.ed-bar.is-selecting { flex-wrap: wrap; justify-content: center; width: min(780px, calc(100vw - 1.2rem)); border-color: #c8a24a; }
+.ed-bar-select {
+  order: -1; flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .45rem;
+  padding-bottom: .55rem; border-bottom: 1px solid #2c2d33;
+}
+.ed-bar-select[hidden] { display: none; }
+.ed-select-count { margin-right: auto; color: #ecd9a6; font: 700 .88rem/1.2 var(--body); }
+.ed-bar-select .btn:disabled { opacity: .45; cursor: not-allowed; }
+.ed-bar.is-selecting ~ .ed-toast:popover-open { bottom: calc(9.4rem + env(safe-area-inset-bottom)); }
+.bulk-modal label.is-mixed { color: #c8a24a; }
+.bulk-modal select.is-mixed { font-style: italic; border-style: dashed; border-color: #c8a24a; }
+@media (max-width: 640px) {
+  .ed-bar.is-selecting { width: auto; }
+  .ed-select-count { flex-basis: 100%; margin: 0; text-align: center; }
+  .ed-bar-select .btn { flex: 1 1 auto; }
+  .ed-bar.is-selecting ~ .ed-toast:popover-open { bottom: calc(15rem + env(safe-area-inset-bottom)); }
+}
 .ed-drop-over body::after {
   content: "Drop to add"; position: fixed; inset: .8rem; z-index: 300; display: grid; place-items: center; pointer-events: none;
   border: 3px dashed #c8a24a; border-radius: 22px; background: rgba(12, 12, 14, .55);

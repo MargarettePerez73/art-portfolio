@@ -16,6 +16,8 @@
   const MAX_UPLOAD_MB = 25;
   const THIS_YEAR = new Date().getFullYear();
   const IMG_TYPES = "image/png, image/jpeg, image/webp, image/gif";
+  /** Old artworks kept only as a low-quality copy (kept in site.artwork_quality: id → "low" or "lost"). */
+  const QUALITY_OPTIONS = [["", "Original quality"], ["low", "Not original quality (low-quality copy)"], ["lost", "Lost media (original file lost)"]];
 
   let E = null;     // the draft: { arts, services, subcats, site }, database rows as they will be saved
   let ORIG = null;  // the last saved state, to compare with and to go back to
@@ -51,11 +53,19 @@
   <div class="ed-bar" id="ed-bar" role="region" aria-label="Editor" hidden>
     <span class="ed-bar-tag">${ICON.pencil}Editing</span>
     <span class="ed-bar-status" id="ed-status" aria-live="polite"></span>
+    <span class="ed-ui ed-bar-select" id="ed-select-bar" role="group" aria-label="Selected artworks" hidden>
+      <span class="ed-select-count" id="sel-count" aria-live="polite"></span>
+      <button class="btn btn-primary gloss" type="button" data-act="sel-edit" id="sel-edit">Edit selected</button>
+      <button class="btn btn-ghost gloss" type="button" data-act="sel-all">Select all shown</button>
+      <button class="btn btn-ghost gloss" type="button" data-act="sel-clear" id="sel-clear">Clear</button>
+      <button class="btn btn-ghost gloss" type="button" data-act="select-mode">Done</button>
+    </span>
     <span class="ed-bar-actions">
       <button class="btn btn-ghost gloss" type="button" id="ed-cancel" disabled>Cancel</button>
       <button class="btn btn-primary gloss" type="button" id="ed-save" disabled>Save page</button>
     </span>
     <span class="ed-bar-links">
+      <button type="button" class="ed-ui" id="ed-select-btn" data-act="select-mode" title="Select several artworks to change their framing, color tone, service, background or quality at once">Select artworks</button>
       <button type="button" id="ed-usage" title="How much of your free Supabase space is used">Space used</button>
       <button type="button" id="ed-exit" title="Close the editor (you stay signed in)">Exit</button>
       <button type="button" id="ed-signout" title="Close the editor and sign out">Sign out</button>
@@ -156,6 +166,10 @@
             <div class="tone-other-saved" id="tone-other-saved"></div>
             <p class="muted small">Shown as its color style on the artwork. What you type is saved here for your next “Other” artworks.</p>
           </div>
+          <label>Picture quality
+            <select id="f-quality">${QUALITY_OPTIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select>
+            <small class="muted">Low-quality copies get a broken-picture badge in the viewer that explains why.</small>
+          </label>
           <div class="client-box" id="client-box" hidden>
             <div class="row">
               <label>Commission source
@@ -254,6 +268,32 @@
       <button class="btn btn-ghost gloss" type="button" data-how="separate">Separate posts</button>
       <p class="muted small">In one post, the first picture is the cover. You can change the order and cover afterwards.</p>
     </div>
+  </dialog>
+
+  <dialog class="modal ed-modal bulk-modal" id="bulk-modal" aria-labelledby="bulk-title">
+    <form class="inq-form ed-form" id="bulk-form">
+      <div class="modal-head"><h2 id="bulk-title">Edit selected artworks</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
+      <div class="how-thumbs" id="bulk-thumbs"></div>
+      <p class="muted small" id="bulk-note" hidden></p>
+      <div class="row">
+        <label>Framing<select id="b-framing"></select></label>
+        <label>Color tone<select id="b-tone"></select></label>
+      </div>
+      <div class="client-box" id="b-tone-other-box" hidden>
+        <label>What kind of artwork is it?<input type="text" id="b-tone-other" maxlength="40" list="tone-other-options" autocomplete="off" /></label>
+      </div>
+      <div class="row">
+        <label>Service example for<select id="b-service"></select></label>
+        <label>Background<select id="b-bg"></select></label>
+      </div>
+      <label>Picture quality<select id="b-quality"></select></label>
+      <p class="muted small">A field that says “Different…” keeps each artwork's own value. Pick something there to give them all the same one.</p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
+        <span class="spacer"></span>
+        <button class="btn btn-primary gloss" type="submit">Apply</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog class="modal ed-modal" id="feat-modal" aria-labelledby="feat-title">
@@ -683,6 +723,7 @@
     decorateCharacters();
     decorateQueue();
     decorateExtras();
+    syncSelect();
   }
 
   function editable(el, path) {
@@ -708,6 +749,11 @@
     if (!E) return;
     const el = e.target.closest?.(".ed-text");
     if (el && (e.key === "Enter" || e.key === "Escape")) { e.preventDefault(); el.blur(); }
+    if (selecting) {
+      const f = e.target.closest?.("#gallery .art[data-id]");
+      if (f && e.target === f && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); pickFig(f, e.shiftKey); return; }
+      if (e.key === "Escape" && !el && !document.querySelector("dialog[open]")) { e.preventDefault(); setSelecting(false); return; }
+    }
     const b = e.target.closest?.("[data-act]");
     if (b && b.getAttribute("role") === "button" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); act(b); }
   }, true);
@@ -722,6 +768,10 @@
   /* clicks on editor buttons, and on text you're editing, don't open links or pop-ups */
   document.addEventListener("click", (e) => {
     if (!E) return;
+    if (selecting && !e.target.closest(".ed-art-tools, [data-flip]")) { // selecting: a click ticks the artwork instead of opening it
+      const f = e.target.closest("#gallery .art[data-id]");
+      if (f) { e.preventDefault(); e.stopPropagation(); pickFig(f, e.shiftKey); return; }
+    }
     const b = e.target.closest("[data-act]");
     if (b && b.closest(".ed-ui, .ed-gallery-tools")) { e.preventDefault(); e.stopPropagation(); act(b); return; }
     if (e.target.closest(".ed-ui") && !e.target.closest("label, input")) { e.preventDefault(); e.stopPropagation(); return; }
@@ -873,6 +923,7 @@
         <span class="ed-btn" role="button" tabindex="0" data-act="art-move" title="Move to another folder or category">${ICON.move}</span>
         <span class="ed-btn" role="button" tabindex="0" data-act="art-hide" title="${row.show_in_gallery ? "Hide from visitors" : "Show to visitors again"}">${row.show_in_gallery ? ICON.eye : ICON.eyeOff}</span>
         <span class="ed-btn ed-x" role="button" tabindex="0" data-act="art-del" title="Delete this post">✕</span></span>
+        ${inGallery ? `<span class="ed-pick-mark" aria-hidden="true"></span>` : ""}
         ${fig.classList.contains("is-off") ? `<span class="ed-ui ed-off-badge">${fig.hasAttribute("data-undated") ? "Hidden: only a year. Add a month to show it" : row.show_in_gallery ? "Hidden with its folder" : "Hidden from visitors"}</span>` : ""}`);
     });
     $$("#gallery .gallery").forEach((grid) => {
@@ -936,7 +987,7 @@
   const FEAT_NAME = { order: "first 3 on the Artwork page", pick: "chosen by you", recent: "most recent", daily: "random every day" };
   function decorateExtras() {
     if (!$("#ed-gallery-tools")) {
-      $(".art-search").insertAdjacentHTML("afterend", `
+      $(".art-bar").insertAdjacentHTML("afterend", `
         <div class="ed-ui ed-gallery-tools" id="ed-gallery-tools">
           <label class="btn btn-primary gloss">＋ Post new artwork<input type="file" id="ed-post-file" accept="${IMG_TYPES}" multiple hidden /></label>
           <button class="btn btn-ghost gloss" type="button" data-act="folder-new">＋ New folder</button>
@@ -945,7 +996,8 @@
     }
     if (!$("#ed-feat")) $(".hero").insertAdjacentHTML("beforeend", `<button type="button" class="ed-ui ed-add ed-feat" id="ed-feat" data-act="feat"></button>`);
     $("#ed-feat").innerHTML = `★ Home pictures: ${FEAT_NAME[E.site.featured?.mode || "order"]} · change`;
-    if (!$("#lb-edit")) $("#lb-cta").insertAdjacentHTML("afterend", `<button type="button" class="ed-ui ed-add lb-edit" id="lb-edit" data-act="lb-edit">${ICON.pencil} Edit this artwork</button>`);
+    if (!$("#lb-edit")) $("#lightbox .lb-stage").insertAdjacentHTML("beforeend", // a pencil on the picture in the viewer: edit this artwork
+      `<button type="button" class="ed-ui ed-btn lb-edit" id="lb-edit" data-act="lb-edit" title="Edit this artwork" aria-label="Edit this artwork">${ICON.pencil}<span>Edit</span></button>`);
   }
 
   /* =========================================================
@@ -999,6 +1051,10 @@
       case "svc-new": return openService(null);
       case "feat": return openFeatured();
       case "art-move": return moveArt(artOf(b));
+      case "select-mode": return setSelecting(b.id === "ed-select-btn"); // "Select artworks" starts (or goes back to it), "Done" ends
+      case "sel-all": shownFigs().forEach((f) => picked.add(f.dataset.id)); return syncSelect();
+      case "sel-clear": picked.clear(); lastPicked = null; return syncSelect();
+      case "sel-edit": return openBulk();
       case "folder-new": return newFolder();
       case "q-add": return openQueueEntry(null, "other");
       case "q-add-vgen": return openQueueEntry(null, "vgen");
@@ -1463,6 +1519,7 @@
     if (E.site.artwork_characters) delete E.site.artwork_characters[row.id];
     if (E.site.artwork_dates) delete E.site.artwork_dates[row.id];
     if (E.site.artwork_other_tones) delete E.site.artwork_other_tones[row.id];
+    if (E.site.artwork_quality) delete E.site.artwork_quality[row.id];
     if (E.site.oc_credits) delete E.site.oc_credits[row.id];
     Object.keys(E.site.folder_thumbnails || {}).forEach((folderId) => {
       const value = E.site.folder_thumbnails[folderId];
@@ -1937,6 +1994,7 @@
     const projects = E.site.projects?.items || [];
     $("#f-project").innerHTML = `<option value="">None</option>` + projects.map((p) => `<option value="${esc(p.id)}">${esc(p.title || "Untitled project")}</option>`).join("");
     $("#f-project").value = E.site.artwork_projects?.[item.id] || "";
+    $("#f-quality").value = E.site.artwork_quality?.[item.id] || "";
     $("#art-error").hidden = true;
     renderPics(); // fills the main fields with the post's details
     artModal.showModal();
@@ -2333,6 +2391,9 @@
     E.site.artwork_projects ??= {};
     if ((E.site.projects?.items || []).some((p) => p.id === $("#f-project").value)) E.site.artwork_projects[row.id] = $("#f-project").value;
     else delete E.site.artwork_projects[row.id];
+    E.site.artwork_quality ??= {};
+    if ($("#f-quality").value) E.site.artwork_quality[row.id] = $("#f-quality").value;
+    else delete E.site.artwork_quality[row.id];
     E.site.proofs ??= {};
     E.site.proofs.items = [...(E.site.proofs.items || []).filter((p) => p.artwork_id !== row.id), ...proofDraft];
     E.site.artwork_characters ??= {};
@@ -2775,6 +2836,144 @@
     redraw();
     say(`Moved to ${placeName(to.cat, to.id)}.`);
   }
+
+  /* =========================================================
+     SELECTING SEVERAL ARTWORKS: give them all the same framing,
+     color tone, service or background at once
+     ========================================================= */
+  let selecting = false, lastPicked = null;
+  const picked = new Set(); // ids of the selected posts
+  const shownFigs = () => $$("#gallery .art[data-id]");
+  function syncSelect() {
+    if (!E) return;
+    picked.forEach((id) => { if (!E.arts.some((a) => a.id === id)) picked.delete(id); }); // deleted since
+    document.documentElement.classList.toggle("ed-selecting", selecting);
+    shownFigs().forEach((f) => f.classList.toggle("is-picked", selecting && picked.has(f.dataset.id)));
+    const shown = selecting && currentRoute().route === "artwork"; // the artworks are only on the Artwork page
+    $("#ed-select-bar").hidden = !shown;
+    $("#ed-select-btn").hidden = shown; // its "Done" button ends it
+    $("#ed-bar").classList.toggle("is-selecting", shown);
+    $("#sel-count").textContent = picked.size ? `${plural(picked.size, "artwork")} selected` : "Click artworks to select them";
+    $("#sel-edit").disabled = $("#sel-clear").disabled = !picked.size;
+  }
+  window.addEventListener("hashchange", () => setTimeout(syncSelect)); // leaving the Artwork page hides the selection row
+  function setSelecting(on) {
+    selecting = on;
+    if (!on) { picked.clear(); lastPicked = null; }
+    if (on && currentRoute().route !== "artwork") location.hash = "#artwork"; // pressed on another page: go to the artworks
+    syncSelect();
+    if (on) say("Click artworks to select them (Shift-click selects a range), then press Edit selected.");
+  }
+  /** Ticks or unticks one artwork; with Shift, everything between it and the last one clicked. */
+  function pickFig(f, range) {
+    const id = f.dataset.id, figs = shownFigs();
+    const from = range && lastPicked ? figs.findIndex((x) => x.dataset.id === lastPicked) : -1;
+    if (from >= 0) {
+      const to = figs.indexOf(f);
+      figs.slice(Math.min(from, to), Math.max(from, to) + 1).forEach((x) => picked.add(x.dataset.id));
+    } else if (picked.has(id)) picked.delete(id);
+    else picked.add(id);
+    lastPicked = id;
+    syncSelect();
+  }
+
+  const bulkModal = $("#bulk-modal");
+  const KEEP = "__keep"; // "Different …": each artwork keeps its own
+  let bulkRows = [];
+  const albumPics = (r) => (r.photos?.length > 1 ? r.photos : []);
+  /** What each selected post has, and each album picture with its own details (those change too). */
+  function bulkUnits(rows) {
+    const one = (o, tone, label) => ({ framing: o.framing || "", tone, label: String(label || "").trim(), bg: o.has_background ? "yes" : "no", svc: o.service_id || "" });
+    return rows.flatMap((r) => [
+      one(r, postTone(r), postToneLabel(r)),
+      ...albumPics(r).filter((p) => p.own).map((p) => one(p, p.tone === "light" || p.tone === "other" ? p.tone : "dull", p.tone_label)),
+    ]);
+  }
+  /** One field's choices. If the artworks don't all have the same value, it starts on "Different …". */
+  function fillBulkSelect(sel, values, options, mixedLabel) {
+    const same = new Set(values).size === 1;
+    sel.innerHTML = (same ? "" : `<option value="${KEEP}">${esc(mixedLabel)}</option>`) +
+      options.map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join("");
+    sel.value = same ? values[0] : KEEP;
+    if (sel.selectedIndex < 0) sel.selectedIndex = 0; // e.g. a service that was deleted
+    sel.dataset.start = sel.value;
+    sel.closest("label").classList.toggle("is-mixed", !same);
+    sel.classList.toggle("is-mixed", sel.value === KEEP);
+  }
+  function syncBulkTone() {
+    $("#b-tone-other-box").hidden = $("#b-tone").value !== "other";
+    $$("#bulk-form select").forEach((s) => s.classList.toggle("is-mixed", s.value === KEEP));
+  }
+  $("#bulk-form").addEventListener("change", syncBulkTone);
+
+  function openBulk() {
+    bulkRows = E.arts.filter((a) => picked.has(a.id));
+    if (!bulkRows.length) return say("Select some artworks first.");
+    const units = bulkUnits(bulkRows), ownPics = units.length - bulkRows.length;
+    $("#bulk-title").textContent = `Edit ${plural(bulkRows.length, "artwork")}`;
+    $("#bulk-thumbs").innerHTML = bulkRows.slice(0, 6).map((r) => `<img src="${esc(src(r.image_path))}" alt="" title="${esc(r.title)}" />`).join("") +
+      (bulkRows.length > 6 ? `<b>+${bulkRows.length - 6} more</b>` : "");
+    $("#bulk-note").textContent = ownPics ? `${plural(ownPics, "album picture")} with ${ownPics === 1 ? "its" : "their"} own details change${ownPics === 1 ? "s" : ""} too.` : "";
+    $("#bulk-note").hidden = !ownPics;
+    fillBulkSelect($("#b-framing"), units.map((u) => u.framing), [["", "— Not set —"], ...Object.entries(FRAMING_LABEL)], "Different framing");
+    fillBulkSelect($("#b-tone"), units.map((u) => u.tone), [["dull", "Dull / dark"], ["light", "Light (own section)"], ["other", "Other (section at the very bottom)"]], "Different tone");
+    fillBulkSelect($("#b-service"), units.map((u) => u.svc), [["", "— Not a service example —"], ...E.services.map((s) => [s.id, s.name])], "Different service");
+    fillBulkSelect($("#b-bg"), units.map((u) => u.bg), [["yes", "Has a background"], ["no", "No background"]], "Different background");
+    fillBulkSelect($("#b-quality"), bulkRows.map((r) => E.site.artwork_quality?.[r.id] || ""), QUALITY_OPTIONS, "Different quality"); // the whole post, albums included
+    const labels = [...new Set(units.filter((u) => u.tone === "other").map((u) => u.label))];
+    const lab = $("#b-tone-other");
+    lab.value = labels.length === 1 ? labels[0] : "";
+    lab.placeholder = labels.length > 1 ? "Different kinds (each keeps its own)" : "e.g. Sketch, Line art, Unfinished";
+    lab.dataset.start = lab.value;
+    $("#tone-other-options").innerHTML = savedToneLabels().map((l) => `<option value="${esc(l)}"></option>`).join("");
+    syncBulkTone();
+    bulkModal.showModal();
+  }
+
+  $("#bulk-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const chosen = (sel) => { const v = $(sel).value; return v === KEEP || v === $(sel).dataset.start ? null : v; }; // null: leave as is
+    const framing = chosen("#b-framing"), tone = chosen("#b-tone"), svc = chosen("#b-service"), bg = chosen("#b-bg"), quality = chosen("#b-quality");
+    const lab = $("#b-tone-other"), labNow = lab.value.trim();
+    const label = $("#b-tone").value === "other" && (tone !== null || labNow !== lab.dataset.start.trim()) ? labNow : null;
+    if ([framing, tone, svc, bg, label, quality].every((v) => v === null)) { bulkModal.close(); return say("Nothing changed."); }
+    E.site.artwork_other_tones ??= {};
+    E.site.artwork_quality ??= {};
+    bulkRows.forEach((r) => {
+      if (quality !== null) { if (quality) E.site.artwork_quality[r.id] = quality; else delete E.site.artwork_quality[r.id]; }
+      const pics = albumPics(r), own = pics.filter((p) => p.own), older = pics.filter((p) => !p.own);
+      if (framing !== null) {
+        r.framing = framing || null;
+        own.forEach((p) => (p.framing = framing || null));
+        older.forEach((p) => delete p.framing); // older albums: these follow the post again
+      }
+      if (bg !== null) {
+        r.has_background = bg === "yes";
+        own.forEach((p) => (p.has_background = bg === "yes"));
+        older.forEach((p) => delete p.has_background);
+      }
+      if (svc !== null) {
+        if (svc && svc !== r.service_id) r.service_position = photosOf(svc).length + 1; // joins the end of that service's examples
+        r.service_id = svc || null;
+        own.forEach((p) => (p.service_id = svc || null));
+      }
+      if (tone !== null) {
+        r.tone = tone === "light" ? "light" : "dull"; // "Other" is kept in artwork_other_tones
+        if (tone === "other") E.site.artwork_other_tones[r.id] = label ?? "";
+        else delete E.site.artwork_other_tones[r.id];
+        own.forEach((p) => { p.tone = tone; if (tone === "other") p.tone_label = label ?? ""; else delete p.tone_label; });
+      } else if (label !== null) { // all were "Other": only their words change
+        if (postTone(r) === "other") E.site.artwork_other_tones[r.id] = label;
+        own.forEach((p) => { if (p.tone === "other") p.tone_label = label; });
+      }
+    });
+    if (label) rememberToneLabels([label]);
+    const what = [framing !== null && "framing", (tone !== null || label !== null) && "color tone", svc !== null && "service", bg !== null && "background", quality !== null && "picture quality"].filter(Boolean);
+    bulkModal.close();
+    redraw();
+    if (svcModal.open) refreshSvcPhotos();
+    say(`Changed the ${what.join(", ").replace(/, ([^,]*)$/, " and $1")} of ${plural(bulkRows.length, "artwork")}. Visitors see it after you press Save page.`);
+  });
 
   /* =========================================================
      COMMISSION QUEUE: you add each request yourself and move it along
@@ -3245,7 +3444,7 @@
   $("#ed-usage").addEventListener("click", openUsage);
 
   /* ---------------- closing the editor's windows ---------------- */
-  [artModal, svcModal, $("#art-proof-modal"), $("#how-modal"), $("#feat-modal"), $("#folder-modal"), $("#queue-modal"), $("#qart-modal"), $("#item-modal"), $("#pick-modal"), $("#character-art-modal"), $("#character-crop-modal"), characterEditModal, characterTagsModal, $("#usage-modal")].forEach((d) => {
+  [artModal, svcModal, $("#art-proof-modal"), $("#how-modal"), $("#feat-modal"), $("#folder-modal"), $("#queue-modal"), $("#qart-modal"), $("#item-modal"), $("#pick-modal"), $("#character-art-modal"), $("#character-crop-modal"), characterEditModal, characterTagsModal, $("#usage-modal"), bulkModal].forEach((d) => {
     const close = () => (d === artModal ? tryCloseArt() : d === svcModal ? tryCloseService() : d.close());
     $$("[data-close]", d).forEach((b) => (b.onclick = close));
     d.addEventListener("click", (e) => { if (e.target === d) close(); });
