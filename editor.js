@@ -84,7 +84,7 @@
   document.body.insertAdjacentHTML("beforeend", `
   <div class="ed-bar" id="ed-bar" role="region" aria-label="Editor" hidden>
     <span class="ed-bar-tag">${ICON.pencil}Editing</span>
-    <span class="ed-bar-status" id="ed-status" aria-live="polite"></span>
+    <button type="button" class="ed-bar-status" id="ed-status" aria-live="polite" aria-haspopup="dialog" aria-expanded="false" aria-controls="ed-changes" disabled></button>
     <span class="ed-ui ed-bar-select" id="ed-select-bar" role="group" aria-label="Selected artworks" hidden>
       <span class="ed-select-count" id="sel-count" aria-live="polite"></span>
       <button class="btn btn-primary gloss" type="button" data-act="sel-edit" id="sel-edit">Edit selected</button>
@@ -631,26 +631,131 @@
 
   /* ---------------- unsaved changes ---------------- */
   function snapshot() { ORIG = clone(E); }
-  function changeCount() {
-    if (!E) return 0;
-    let n = 0;
-    for (const key of ["arts", "services", "subcats", "queue", "notes"]) {
-      const before = new Map(ORIG[key].map((r) => [r.id, JSON.stringify(r)]));
-      const now = new Set();
-      E[key].forEach((r) => { now.add(r.id); if (before.get(r.id) !== JSON.stringify(r)) n++; });
-      before.forEach((_, id) => { if (!now.has(id)) n++; });
+
+  /* what changed since the last save, in words (the list behind "3 unsaved changes") */
+  const ROW_KIND = { arts: "Artwork", services: "Service", subcats: "Folder", queue: "Queue request", notes: "Private note" };
+  const ROW_FIELD = {
+    title: "title", description: "description", year: "year", category: "category", subcategory_id: "folder", framing: "framing",
+    tone: "color tone", has_background: "background", service_id: "service", service_position: "order in its service", position: "order",
+    image_path: "picture", photos: "pictures", show_in_gallery: "shown in the gallery", client_type: "client", client_name: "client",
+    cta_service: "button", created_at: "upload date", name: "name", parent_id: "place (moved)", hidden: "hidden from visitors",
+    price: "price", price_prefix: "price", currency: "price", includes: "what's included", notes: "notes", status: "status", group_label: "group",
+    note: "note", proofs: "proofs", artwork_id: "linked artwork", started_at: "start date", completed_at: "finish date", code: "number", via: "where it came from",
+  };
+  /** site settings kept per artwork id: shown on that artwork's line */
+  const SITE_PER_ART = { artwork_dates: "date", artwork_other_tones: "color tone", artwork_sources: "commission source", artwork_projects: "project",
+    artwork_characters: "characters", artwork_quality: "picture quality", oc_credits: "OC credit" };
+  const SITE_LABEL = { texts: "Page wording", featured: "Featured on Home", projects: "Projects", proofs: "Progress proofs", payment: "Payment details",
+    contact: "Contact details", profile: "Profile", rules: "Guidelines", character_registry: "Characters", character_folders: "Where characters are placed",
+    character_thumbnails: "Character pictures (dark mode)", character_thumbnails_light: "Character pictures (light mode)", folder_thumbnails: "Folder thumbnails",
+    other_tone_labels: "Saved “Other” kinds", ...Object.fromEntries(Object.entries(SITE_PER_ART).map(([k, v]) => [k, `Artwork ${v}s`])) };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  /** null for nothing, an empty list or an empty box (made in passing, not a real change) */
+  const norm = (v) => (v == null || (typeof v === "object" && !Object.keys(v).length) ? null : v);
+  const keysOf = (a, b) => [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])];
+  const human = (k) => k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  function changeList() {
+    if (!E || !ORIG) return [];
+    const out = [], byKey = new Map();
+    const add = (c) => { out.push(c); byKey.set(`${c.key}:${c.id}`, c); return c; };
+    const rowName = {
+      arts: (r) => r.title || "Untitled", services: (r) => r.name || "Untitled service", subcats: (r) => r.name || "Untitled folder",
+      queue: (r) => `#${r.code || "?"}${r.service_name ? ` · ${r.service_name}` : ""}`,
+      notes: (r) => { const q = E.queue.find((x) => x.id === r.id) || ORIG.queue.find((x) => x.id === r.id); return q ? `on request #${q.code}` : "on a request"; },
+    };
+    for (const key of Object.keys(ROW_KIND)) {
+      const before = new Map(ORIG[key].map((r) => [r.id, r])), now = new Set();
+      E[key].forEach((r) => {
+        now.add(r.id);
+        const o = before.get(r.id);
+        if (!o) return add({ key, id: r.id, kind: ROW_KIND[key], name: rowName[key](r), status: "added", fields: new Set() });
+        const fields = keysOf(o, r).filter((k) => !same(norm(o[k]), norm(r[k])));
+        if (fields.length) add({ key, id: r.id, kind: ROW_KIND[key], name: rowName[key](r), status: "edited", fields: new Set(fields.map((k) => ROW_FIELD[k] || human(k).toLowerCase())) });
+      });
+      before.forEach((r, id) => { if (!now.has(id)) add({ key, id, kind: ROW_KIND[key], name: rowName[key](r), status: "removed", fields: new Set() }); });
     }
-    for (const k of new Set([...Object.keys(ORIG.site), ...Object.keys(E.site)])) {
-      if (JSON.stringify(ORIG.site[k] ?? null) !== JSON.stringify(E.site[k] ?? null)) n++;
+    for (const k of keysOf(ORIG.site, E.site)) {
+      const was = norm(ORIG.site[k]), is = norm(E.site[k]);
+      if (same(was, is)) continue;
+      if (SITE_PER_ART[k]) { // put it on the artwork's own line
+        const loose = keysOf(was, is).filter((id) => !same(was?.[id] ?? null, is?.[id] ?? null)).filter((id) => {
+          const art = E.arts.find((a) => a.id === id);
+          if (!art) return !byKey.has(`arts:${id}`); // a deleted artwork already has its own line
+          const line = byKey.get(`arts:${id}`) || add({ key: "arts", id, kind: "Artwork", name: art.title || "Untitled", status: "edited", fields: new Set() });
+          if (line.status === "edited") line.fields.add(SITE_PER_ART[k]);
+          return false;
+        });
+        if (!loose.length) continue; // otherwise it belongs to no artwork: listed on its own below
+      }
+      if (k === "texts") {
+        const n = keysOf(was, is).filter((t) => !same(was?.[t] ?? null, is?.[t] ?? null)).length;
+        add({ key: "site", id: k, kind: "Page", name: SITE_LABEL[k], status: "edited", fields: new Set([plural(n, "place")]) });
+      } else if (k === "character_registry") {
+        keysOf(was, is).filter((c) => !same(was?.[c] ?? null, is?.[c] ?? null)).forEach((c) => add({
+          key: "character", id: c, kind: "Character", name: is?.[c]?.name || was?.[c]?.name || c,
+          status: !was?.[c] ? "added" : !is?.[c] ? "removed" : "edited", fields: new Set() }));
+      } else add({ key: "site", id: k, kind: "Page", name: SITE_LABEL[k] || human(k), status: "edited", fields: new Set() });
     }
-    return n;
+    return out;
   }
+  const changeCount = () => changeList().length;
+
+  /* the list itself: click "N unsaved changes" in the bar */
+  document.body.insertAdjacentHTML("beforeend", `<section class="ed-changes" id="ed-changes" role="dialog" aria-label="Unsaved changes" hidden>
+    <header><b id="ed-changes-title">Unsaved changes</b><button type="button" class="lb-btn" id="ed-changes-close" aria-label="Close">✕</button></header>
+    <ul id="ed-changes-list"></ul>
+    <p class="muted small">Visitors see these after you press <b>Save page</b>. <b>Cancel</b> undoes all of them.</p>
+  </section>`);
+  const STATUS_WORD = { added: "Added", removed: "Deleted", edited: "Changed" };
+  function renderChanges() {
+    const list = changeList();
+    $("#ed-changes-title").textContent = plural(list.length, "unsaved change");
+    const order = { Page: 0, Artwork: 1, Folder: 2, Character: 3, Service: 4, "Queue request": 5, "Private note": 6 };
+    $("#ed-changes-list").innerHTML = list.sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9)).map((c) => {
+      const art = c.key === "arts" && c.status !== "removed" && E.arts.find((a) => a.id === c.id);
+      const pic = art ? `<img src="${esc(src(art.image_path))}" alt="" loading="lazy" />` : `<span class="ed-change-ico" aria-hidden="true">${c.kind === "Folder" ? ICON.folder : c.status === "removed" ? "✕" : "•"}</span>`;
+      const go = c.status === "removed" ? "" : ["arts", "services", "subcats", "queue"].includes(c.key)
+        ? `<button type="button" class="ed-change-go" data-change-go="${esc(c.key)}" data-id="${esc(c.id)}">${c.key === "subcats" ? "Go to" : "Open"}</button>` : "";
+      const what = c.status === "edited" && c.fields.size ? `: ${[...c.fields].join(", ")}` : "";
+      return `<li class="is-${c.status}">${pic}<span class="ed-change-text"><small>${esc(c.kind)} · ${STATUS_WORD[c.status]}${esc(what)}</small><b>${esc(c.name)}</b></span>${go}</li>`;
+    }).join("") || `<li class="ed-change-none">Nothing to save.</li>`;
+  }
+  function placeChanges() {
+    const bar = $("#ed-bar").getBoundingClientRect();
+    $("#ed-changes").style.bottom = `${Math.max(8, innerHeight - bar.top + 10)}px`;
+  }
+  function toggleChanges(open = $("#ed-changes").hidden) {
+    if (open && !changeCount()) return;
+    $("#ed-changes").hidden = !open;
+    $("#ed-status").setAttribute("aria-expanded", open);
+    if (open) { renderChanges(); placeChanges(); }
+  }
+  $("#ed-status").addEventListener("click", () => toggleChanges());
+  $("#ed-changes-close").addEventListener("click", () => toggleChanges(false));
+  document.addEventListener("click", (e) => { if (!$("#ed-changes").hidden && !e.target.closest("#ed-changes, #ed-status")) toggleChanges(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#ed-changes").hidden && !$("dialog[open]")) toggleChanges(false); });
+  addEventListener("resize", () => { if (!$("#ed-changes").hidden) placeChanges(); });
+  $("#ed-changes-list").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-change-go]");
+    if (!b) return;
+    const { changeGo: key, id } = b.dataset;
+    toggleChanges(false);
+    if (key === "arts") { const r = E.arts.find((a) => a.id === id); if (r) openArt(r); }
+    else if (key === "services") { const s = E.services.find((x) => x.id === id); if (s) openService(s); }
+    else if (key === "subcats") { const f = E.subcats.find((x) => x.id === id); if (f) location.hash = `#artwork/${f.category}/${f.id}`; }
+    else if (key === "queue") { const q = E.queue.find((x) => x.id === id); if (q) openQueueEntry(q); }
+  });
+
   function updateBar() {
     if (!E) return;
     const n = changeCount();
     $("#ed-status").textContent = saving || (n ? `${plural(n, "unsaved change")}` : "Everything is saved");
+    $("#ed-status").disabled = !n || !!saving;
+    $("#ed-status").title = n && !saving ? "See what you changed" : "";
     $("#ed-save").disabled = $("#ed-cancel").disabled = !n || !!saving;
     $("#ed-bar").classList.toggle("is-dirty", n > 0 && !saving);
+    if (!n || saving) toggleChanges(false);
+    else if (!$("#ed-changes").hidden) { renderChanges(); placeChanges(); } // keeps up while it's open
   }
   let barTimer;
   function touch() { clearTimeout(barTimer); barTimer = setTimeout(updateBar, 150); }

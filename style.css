@@ -1773,15 +1773,125 @@ html[data-theme="light"] .cta-banner p { color: #7a5f5a; }
 /* =========================================================
    v20: folders (Commission, Fanart and OCs; folders inside folders)
    ========================================================= */
+/* where you are (folders and characters): its own bar, with a back button.
+   It sticks just under the header while you scroll, so getting out is always one tap away. */
 .crumbs {
-  display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin: 0 0 1.2rem;
-  font: 700 1.05rem/1.2 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--bone-dim);
+  position: sticky; top: calc(var(--nav-h, 72px) + .5rem); z-index: 45; isolation: isolate;
+  display: flex; align-items: center; gap: .6rem; margin: 0 0 1.5rem; padding: .45rem .8rem .45rem .45rem;
+  border: 1px solid rgba(255, 255, 255, .16); border-top-color: rgba(255, 255, 255, .3); border-radius: 999px; overflow: hidden;
+  /* tinted glass: the page shows through, blurred and toned down enough that the words always read */
+  background: linear-gradient(180deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .02) 55%, rgba(255, 255, 255, .05)), rgba(14, 14, 16, .58);
+  -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -1px 0 rgba(255, 255, 255, .06), inset 0 0 18px rgba(255, 255, 255, .04), 0 10px 30px rgba(0, 0, 0, .3);
+  font: 700 1.02rem/1.2 var(--display); letter-spacing: .08em; text-transform: uppercase; color: #cfc7bc;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .5);
 }
-.crumbs .folder-ico { color: var(--gold); margin-right: .25rem; }
-.crumbs a { color: var(--bone-dim); text-decoration: none; padding: .3rem .55rem; border-radius: 8px; transition: color .2s, background .2s; }
-.crumbs a:hover { color: var(--bone); background: var(--slate); }
-.crumbs b { color: var(--bone); padding: .3rem .55rem; }
-.crumb-sep { opacity: .45; }
+.crumbs::before { /* the shine: a bright band across the top half */
+  content: ""; position: absolute; inset: 0 0 52% 0; z-index: -1; pointer-events: none; border-radius: 999px 999px 40% 40% / 999px 999px 100% 100%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .03));
+}
+.crumb-back {
+  flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, .12); color: var(--bone); text-decoration: none; font: 700 1.1rem/1 var(--body);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .03));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 2px 8px rgba(0, 0, 0, .25);
+  transition: border-color .2s, color .2s, background .2s, transform .2s var(--ease);
+}
+.crumb-back:hover { border-color: rgba(200, 162, 74, .7); color: var(--gold); background: linear-gradient(180deg, rgba(200, 162, 74, .2), rgba(200, 162, 74, .05)); transform: translateX(-2px); }
+.crumb-trail { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .25rem; min-width: 0; }
+.crumbs a:not(.crumb-back) { color: inherit; text-decoration: none; padding: .38rem .6rem; border-radius: 999px; transition: color .2s, background .2s; overflow-wrap: anywhere; }
+.crumbs a:not(.crumb-back):hover { color: var(--bone); background: rgba(255, 255, 255, .08); }
+.crumbs b { /* where you are: a glossy gold pill */
+  padding: .38rem .8rem; border-radius: 999px; border: 1px solid rgba(200, 162, 74, .55); color: #f1e6c8; overflow-wrap: anywhere;
+  background: linear-gradient(180deg, rgba(200, 162, 74, .32), rgba(200, 162, 74, .1));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 2px 10px rgba(200, 162, 74, .18);
+}
+.crumb-sep { color: inherit; opacity: .5; }
+.crumbs a:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+html[data-theme="light"] .crumbs {
+  border-color: rgba(255, 255, 255, .75); text-shadow: none; color: #4a413b;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .45), rgba(255, 255, 255, .1) 55%, rgba(255, 255, 255, .25)), rgba(246, 241, 234, .7);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 0 rgba(255, 255, 255, .4), 0 2px 6px rgba(70, 50, 40, .06), 0 12px 28px rgba(70, 50, 40, .1);
+}
+html[data-theme="light"] .crumbs::before { background: linear-gradient(180deg, rgba(255, 255, 255, .7), rgba(255, 255, 255, .05)); }
+html[data-theme="light"] .crumb-back { border-color: rgba(43, 37, 34, .14); background: linear-gradient(180deg, #fff, rgba(244, 238, 230, .8)); box-shadow: inset 0 1px 0 #fff, 0 2px 6px rgba(70, 50, 40, .12); }
+html[data-theme="light"] .crumb-back:hover { border-color: var(--gold); color: var(--gold); }
+html[data-theme="light"] .crumbs a:not(.crumb-back):hover { background: rgba(43, 37, 34, .07); }
+html[data-theme="light"] .crumbs b {
+  border-color: rgba(148, 111, 34, .45); color: #5a4214;
+  background: linear-gradient(180deg, rgba(225, 196, 120, .5), rgba(200, 162, 74, .2));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 2px 8px rgba(148, 111, 34, .15);
+}
+/* phones and tablets: when you're inside a folder or a character, the bar becomes the header.
+   The usual header scrolls away with the page; this one stays at the very top, edge to edge. */
+@media (max-width: 900px) {
+  html:has(.page:not([hidden]) .crumbs) .nav { position: relative; }
+  .crumbs {
+    top: 0; margin: 0 calc(-1 * clamp(1rem, 4vw, 3rem)) 1.2rem; padding: .5rem clamp(1rem, 4vw, 3rem) .5rem calc(clamp(1rem, 4vw, 3rem) - .25rem);
+    border-width: 0 0 1px; border-radius: 0;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .02) 55%, rgba(255, 255, 255, .04)), rgba(11, 11, 12, .6);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 8px 22px rgba(0, 0, 0, .3);
+  }
+  .crumbs::before { border-radius: 0; }
+  .crumb-trail { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+  .crumb-trail::-webkit-scrollbar { display: none; }
+  .crumbs a:not(.crumb-back), .crumbs b { flex: none; overflow-wrap: normal; }
+  html[data-theme="light"] .crumbs { border-color: rgba(43, 37, 34, .1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 6px 16px rgba(70, 50, 40, .12); }
+}
+
+/* a folder's ⋯ menu (hide its artworks / its characters) */
+.folder-more {
+  position: absolute; top: .95rem; right: .95rem; z-index: 3; display: grid; place-items: center; width: 34px; height: 34px;
+  border-radius: 50%; border: 1px solid rgba(255, 255, 255, .14); background: rgba(12, 12, 14, .72); color: #e9e2d8; cursor: pointer;
+  backdrop-filter: blur(4px); transition: border-color .2s, color .2s, background .2s;
+}
+.folder-more:hover, .folder-more:focus-visible, .folder-more[aria-expanded="true"] { border-color: var(--gold); color: var(--gold); outline: none; }
+.folder-hidden-tag {
+  position: absolute; left: .45rem; bottom: .45rem; z-index: 2; display: inline-flex; align-items: center; gap: .35rem; max-width: calc(100% - 1.9rem);
+  padding: .3rem .55rem; border-radius: 999px; background: rgba(12, 12, 14, .8); color: #ecd9a6; font: 700 .68rem/1.1 var(--body); letter-spacing: .04em;
+}
+.folder.is-muted .folder-pics img { filter: grayscale(.85) brightness(.55); }
+.folder-menu {
+  position: fixed; z-index: 120; display: grid; gap: .15rem; width: max-content; max-width: min(300px, calc(100vw - 16px)); padding: .4rem;
+  border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(180deg, var(--slate-2), var(--coal));
+  box-shadow: 0 22px 50px rgba(0, 0, 0, .55); animation: pop .2s var(--ease);
+}
+.folder-menu[hidden] { display: none; }
+.folder-menu-title { margin: .2rem .55rem .35rem; overflow: hidden; color: var(--bone-dim); font: 700 .66rem/1.2 var(--body); letter-spacing: .16em; text-transform: uppercase; text-overflow: ellipsis; white-space: nowrap; }
+.folder-menu button {
+  display: flex; align-items: center; gap: .6rem; width: 100%; padding: .6rem .65rem; border: 0; border-radius: 9px;
+  background: transparent; color: var(--bone); cursor: pointer; font: 600 .88rem/1.2 var(--body); text-align: left;
+}
+.folder-menu button:hover, .folder-menu button:focus-visible { background: rgba(200, 162, 74, .12); color: var(--bone); outline: none; }
+.folder-menu button[aria-checked="true"] { color: var(--gold); }
+.folder-menu button svg { flex: none; }
+.folder-menu-box { flex: none; width: 14px; height: 14px; border: 2px solid var(--bone-dim); border-radius: 4px; }
+html[data-theme="light"] .folder-menu { box-shadow: 0 6px 14px rgba(70, 50, 40, .12), 0 20px 44px rgba(70, 50, 40, .18); }
+@media (max-width: 900px) {
+  .folder-more { top: .7rem; right: .7rem; width: 30px; height: 30px; }
+  .folder-hidden-tag { left: .35rem; bottom: .35rem; max-width: calc(100% - .7rem); font-size: .62rem; }
+}
+
+/* Advanced filters › Hide by folder */
+.refine-folders { display: grid; gap: .35rem; }
+.refine-folders .refine-label { margin: 0; }
+.refine-folders-note { margin: 0 0 .2rem; color: var(--bone-dim); font-size: .76rem; }
+.refine-folder-list { display: grid; gap: .2rem; max-height: 15rem; overflow-y: auto; padding-right: .2rem; }
+.refine-folder-cat { margin: .45rem 0 .1rem; color: var(--bone-dim); font: 700 .66rem/1 var(--body); letter-spacing: .14em; text-transform: uppercase; }
+.refine-folder-row {
+  display: flex; align-items: center; gap: .5rem; padding: .35rem .5rem .35rem calc(.5rem + var(--depth, 0) * 1rem);
+  border-radius: 9px; background: rgba(255, 255, 255, .03);
+}
+.refine-folder-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: .4rem; font-size: .86rem; }
+.refine-folder-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.refine-folder-name .folder-ico { width: 15px; height: 15px; }
+.refine-folder-opt { flex: none; display: inline-flex; align-items: center; gap: .3rem; color: var(--bone-dim); font-size: .74rem; cursor: pointer; }
+.refine-folder-opt:has(input:checked) { color: var(--gold); }
+.refine-folder-opt input { width: 15px; height: 15px; accent-color: var(--red); }
+@media (max-width: 520px) {
+  .refine-folder-row { flex-wrap: wrap; row-gap: .25rem; }
+  .refine-folder-name { flex-basis: 100%; }
+}
 .folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1.5rem 1rem; margin: .2rem 0 2.2rem; }
 .folder {
   position: relative; display: flex; flex-direction: column; margin-top: 12px; color: var(--bone); text-decoration: none;
@@ -1813,9 +1923,6 @@ html[data-theme="light"] .cta-banner p { color: #7a5f5a; }
 .character-main:hover .character-avatar, .character-main:focus-visible .character-avatar, .character-card.is-active .character-avatar { border-color: var(--rose); box-shadow: 0 0 0 3px rgba(140,91,91,.2); }
 .character-name { max-width: 100%; overflow: hidden; color: var(--bone); font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
 .character-card small { color: var(--bone-dim); font-size: .72rem; }
-.character-route-heading { display: flex; align-items: center; gap: 1.2rem; margin: .4rem 0 1.5rem; padding: 1rem 1.2rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--panel); }
-.character-route-heading .eyebrow { margin: 0 0 .15rem; }
-.character-route-heading h2 { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .character-list { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: .5rem; } .character-avatar { width: 68px; height: 68px; } }
 .folder-info { display: flex; align-items: center; gap: .65rem; padding: .75rem .9rem .9rem; }
 .folder-ico { flex: none; color: var(--gold); }
@@ -2196,11 +2303,10 @@ html[data-theme="light"] .work-modal-text .desc-link { color: #8a6516; }
   .art-search input { padding: .8rem 1rem .8rem 2.6rem; text-overflow: ellipsis; }
   .art-search-count { position: static; width: 100%; margin-top: .45rem; text-align: center; }
 
-  /* one character's gallery: a slim bar instead of a big box */
-  .character-route-heading { gap: .8rem; margin: 0 0 1.2rem; padding: .7rem .85rem; }
-  .character-route-heading .btn { flex: none; padding: .55rem .8rem; font-size: .82rem; letter-spacing: .08em; white-space: nowrap; }
-  .character-route-heading .eyebrow { margin-bottom: .25rem; font-size: .62rem; letter-spacing: .18em; }
-  .character-route-heading h2 { font-size: 1.45rem; line-height: 1.1; }
+  /* where-you-are bar: slimmer */
+  .crumbs { gap: .5rem; font-size: .9rem; }
+  .crumb-back { width: 34px; height: 34px; }
+  .crumbs a:not(.crumb-back), .crumbs b { padding: .3rem .45rem; }
 
   /* section headings (Dull colored, Light colored, Other, folders, characters) and the space between them */
   .sub-heading { margin-bottom: .8rem; font-size: 1.45rem; }
