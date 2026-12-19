@@ -894,7 +894,7 @@ html[data-theme="light"] .lightbox .lb-detail dt { color: #766b62; }
   background: var(--gold); color: var(--ink); font: 800 .72rem/1 var(--body); letter-spacing: 0;
 }
 .refine-pop {
-  position: absolute; right: 0; top: calc(100% + .5rem); z-index: 40; width: min(290px, calc(100vw - 2rem)); max-height: min(72vh, 620px); overflow-y: auto; padding: .9rem;
+  position: absolute; right: 0; top: calc(100% + .5rem); z-index: 48; width: min(290px, calc(100vw - 2rem)); max-height: min(72vh, 620px); overflow-y: auto; padding: .9rem;
   border-radius: 14px; border: 1px solid var(--line);
   background: linear-gradient(180deg, var(--slate-2), var(--coal)); box-shadow: 0 24px 60px rgba(0,0,0,.65);
   animation: pop .25s var(--ease); transform-origin: top right;
