@@ -264,7 +264,16 @@ html[data-theme="light"] .ed-add { color: #7d5d17; border-color: rgba(148, 111, 
   height: 40px; padding: 0 .85rem; border-radius: 999px; font-size: .78rem; letter-spacing: .04em;
 }
 .lightbox .lb-edit svg { width: 15px; height: 15px; }
-.lightbox:not(.is-artwork) .lb-edit { display: none; }
+.lightbox:not(.is-artwork) :is(.lb-edit, .ed-low), .zoom:not(.is-artwork) .ed-low { display: none; }
+/* viewer and full quality view: switches the low-quality mark on and off (filled gold = marked) */
+.ed-low {
+  position: absolute; z-index: 5; display: inline-flex; align-items: center; gap: .4rem; height: 40px; padding: 0 .85rem;
+  border-radius: 999px; font-size: .78rem; letter-spacing: .04em; white-space: nowrap;
+}
+.ed-low[aria-pressed="true"] { background: linear-gradient(180deg, #ddb85f, #a8832f); color: #17181b; }
+.ed-low[aria-pressed="true"] span::after { content: " ✓"; }
+.lightbox .ed-low { top: 3.5rem; right: .7rem; }
+.zoom .ed-low { top: calc(1rem + env(safe-area-inset-top)); right: 1rem; height: 44px; }
 .is-editing .lightbox.is-artwork .lb-count { right: 6.2rem; top: .95rem; } /* album counter moves aside for it */
 
 /* big "+" tiles inside grids */
@@ -609,6 +618,8 @@ input[type="date"]:disabled { opacity: .5; }
 .date-pop-row { display: grid; grid-template-columns: 1.4fr 1fr; gap: .6rem; }
 .date-pop-hint { margin: 0; text-transform: none; letter-spacing: 0; font-weight: 500; }
 .date-pop-done { justify-self: end; }
+.date-pop-error { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.date-trigger.is-bad { border-color: #d6786e; }
 
 /* Month: typed as text, with the matching months suggested underneath */
 .month-combo { position: relative; display: block; }

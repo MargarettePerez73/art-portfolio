@@ -19,8 +19,14 @@
   // For browsers without that, one extra type that isn't a picture at least avoids the photo picker (usableImages still refuses non-pictures).
   const ANDROID = /Android/i.test(navigator.userAgent);
   const IMG_TYPES = "image/png, image/jpeg, image/webp, image/gif" + (ANDROID ? ", android/allowCamera" : "");
-  /** Old artworks kept only as a low-quality copy (kept in site.artwork_quality: id → "low" or "lost"). */
-  const QUALITY_OPTIONS = [["", "Original quality"], ["low", "Not original quality (low-quality copy)"], ["lost", "Lost media (original file lost)"]];
+  /** Old artworks kept only as a low-quality copy (kept in site.artwork_quality: id → "low"; "lost" on older ones means the same). */
+  const QUALITY_OPTIONS = [["", "Original quality"], ["low", "Low quality (the original file is lost)"]];
+  const qualityOf = (id) => (E.site.artwork_quality?.[id] ? "low" : "");
+  function setQuality(id, low) {
+    E.site.artwork_quality ??= {};
+    if (!low) delete E.site.artwork_quality[id];
+    else E.site.artwork_quality[id] ||= "low";
+  }
 
   let E = null;     // the draft: { arts, services, subcats, site }, database rows as they will be saved
   let ORIG = null;  // the last saved state, to compare with and to go back to
@@ -285,10 +291,11 @@
               <span class="date-field-label" id="f-date-label">Date</span>
               <button type="button" class="date-trigger" id="f-date-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="f-date-pop" aria-describedby="f-date-label f-date-hint"></button>
               <div class="date-pop" id="f-date-pop" role="dialog" aria-label="Date" hidden>
-                <label>Year<input type="number" id="f-year" inputmode="numeric" aria-required="true" /></label>
+                <p class="form-error date-pop-error" id="f-date-error" role="alert" hidden></p>
+                <label>Year<input type="text" id="f-year" inputmode="numeric" maxlength="4" autocomplete="off" aria-required="true" aria-describedby="f-date-error" /></label>
                 <div class="date-pop-row">
                   <label>Month<span class="month-combo">
-                    <input type="text" id="f-month-text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="f-month-list" placeholder="Type a month" autocomplete="off" spellcheck="false" />
+                    <input type="text" id="f-month-text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="f-month-list" aria-describedby="f-date-error" placeholder="Type a month" autocomplete="off" spellcheck="false" />
                     <ul class="month-list" id="f-month-list" role="listbox" aria-label="Months" hidden></ul>
                   </span><input type="hidden" id="f-month" /></label>
                   <label>Day<input type="text" id="f-day" inputmode="numeric" maxlength="2" placeholder="1–31" autocomplete="off" /></label>
@@ -451,6 +458,14 @@
         <label>Background<select id="b-bg"></select></label>
       </div>
       <label>Picture quality<select id="b-quality"></select></label>
+      <div class="client-box" id="b-client-box" hidden>
+        <div class="row">
+          <label>Commissioned by<select id="b-client-type"></select></label>
+          <label id="b-client-name-wrap">Client name<input type="text" id="b-client-name" maxlength="80" list="b-client-names" autocomplete="off" aria-describedby="b-client-error" /></label>
+        </div>
+        <datalist id="b-client-names"></datalist>
+        <p class="form-error" id="b-client-error" role="alert" hidden></p>
+      </div>
       <section class="art-character-tools bulk-characters" id="b-characters-box">
         <button class="btn btn-ghost gloss" type="button" id="b-characters" aria-haspopup="dialog">＋ Tag characters</button>
         <p class="muted small" id="b-characters-note"></p>
@@ -1304,6 +1319,12 @@
     $("#ed-feat").innerHTML = `★ Home pictures: ${FEAT_NAME[E.site.featured?.mode || "order"]} · change`;
     if (!$("#lb-edit")) $("#lightbox .lb-stage").insertAdjacentHTML("beforeend", // a pencil on the picture in the viewer: edit this artwork
       `<button type="button" class="ed-ui ed-btn lb-edit" id="lb-edit" data-act="lb-edit" title="Edit this artwork" aria-label="Edit this artwork">${ICON.pencil}<span>Edit</span></button>`);
+    if (!$("#lb-low")) { // one tap marks it as low quality, in the viewer and in the full quality view
+      const low = (id) => `<button type="button" class="ed-ui ed-btn ed-low" id="${id}" data-act="low-quality" aria-pressed="false" title="Mark as low quality, or take the mark off">${BROKEN_PIC}<span>Low quality</span></button>`;
+      $("#lightbox .lb-stage").insertAdjacentHTML("beforeend", low("lb-low"));
+      $("#zoom").insertAdjacentHTML("beforeend", low("zoom-low"));
+      syncLbQuality();
+    }
   }
 
   /* =========================================================
@@ -1380,6 +1401,15 @@
         if (!row) return say("This picture isn't an artwork post. Client proofs are edited on their own page.");
         $("#lightbox").close();
         return openArt(row);
+      }
+      case "low-quality": {
+        const row = E.arts.find((a) => a.id === lbList[lbIndex]?.id);
+        if (!row) return;
+        const low = !qualityOf(row.id);
+        setQuality(row.id, low);
+        redraw();
+        syncLbQuality();
+        return say(`${low ? "Marked as low quality" : "No longer marked as low quality"}. Press Save page to keep it.`);
       }
     }
   }
@@ -2333,7 +2363,7 @@
     const projects = E.site.projects?.items || [];
     $("#f-project").innerHTML = `<option value="">None</option>` + projects.map((p) => `<option value="${esc(p.id)}">${esc(p.title || "Untitled project")}</option>`).join("");
     $("#f-project").value = E.site.artwork_projects?.[item.id] || "";
-    $("#f-quality").value = E.site.artwork_quality?.[item.id] || "";
+    $("#f-quality").value = qualityOf(item.id);
     $("#art-error").hidden = true;
     renderPics(); // fills the main fields with the post's details
     artModal.showModal();
@@ -2375,6 +2405,10 @@
     const btn = $("#f-date-btn");
     btn.textContent = y ? formatArtDate(y, m, m ? d : "") : "Pick a year";
     btn.classList.toggle("is-empty", !y);
+    const bad = dateError();
+    btn.classList.toggle("is-bad", !!bad);
+    const typingYear = y.length < 4 && document.activeElement === $("#f-year"); // not finished: nothing to complain about yet
+    showDateError(dateRefused || (bad && !typingYear ? bad[1] : ""));
     const n = dateNotes.get(editingArt?.id), hint = $("#f-date-hint");
     hint.hidden = !n || editTarget() !== postV || n.set !== [y, m, d].join("-"); // gone once you change the date yourself
     if (!hint.hidden) {
@@ -2382,8 +2416,46 @@
       hint.innerHTML = `${esc(DATE_HINT[n.from])}<small>Received: ${esc(n.name)} · file date: ${esc(n.modified)}${n.via ? ` · ${esc(n.via)}` : ""}</small>`;
     }
   }
+  /** What's wrong with the date in the pop-up: [the box to fix, why], or null. (An empty year is checked when the artwork is saved.) */
+  function dateError() {
+    const o = { year: $("#f-year").value.trim(), month: $("#f-month").value, day: $("#f-day").value }, y = Number(o.year);
+    if (o.year && !(y >= 1900 && y <= THIS_YEAR)) return ["#f-year", `Enter a year between 1900 and ${THIS_YEAR}.`];
+    if (o.year && isFuture(o.year, o.month, o.day)) return [isFuture(o.year, o.month) ? "#f-month-text" : "#f-day", "That date hasn't happened yet. Pick today or earlier."];
+    const why = dayProblem(o);
+    return why ? [o.month ? "#f-day" : "#f-month-text", why] : null;
+  }
+  let dateRefused = ""; // why the last thing typed wasn't let in
+  function showDateError(msg) {
+    const el = $("#f-date-error");
+    if (el.textContent !== msg) el.textContent = msg;
+    el.hidden = !msg;
+  }
+  /** A box that refuses wrong typing: `why(text)` says what's wrong, and then the box goes back to what it had. */
+  function refuses(el, why) {
+    let before = el.value, from = 0, to = 0;
+    el.addEventListener("beforeinput", () => { before = el.value; from = el.selectionStart; to = el.selectionEnd; });
+    el.addEventListener("input", () => {
+      dateRefused = why(el.value);
+      if (dateRefused) {
+        el.value = before;
+        el.setSelectionRange(from, to);
+        el.classList.remove("shake"); el.offsetWidth; el.classList.add("shake");
+      }
+      syncDateButton();
+    });
+  }
   const datePopOpen = () => !$("#f-date-pop").hidden;
+  /** Done, Enter or the date button: only closes on a date that can be right. */
+  function finishDate() {
+    const bad = dateError();
+    if (!bad) return closeDatePop();
+    dateRefused = "";
+    showDateError(bad[1]);
+    $(bad[0]).focus();
+  }
   function openDatePop(focus = "#f-year") {
+    dateRefused = "";
+    syncDateButton();
     $("#f-date-pop").hidden = false;
     $("#f-date-btn").setAttribute("aria-expanded", "true");
     $(focus)?.focus();
@@ -2394,8 +2466,18 @@
     $("#f-date-btn").setAttribute("aria-expanded", "false");
     if (refocus) $("#f-date-btn").focus();
   }
-  $("#f-date-btn").addEventListener("click", () => (datePopOpen() ? closeDatePop() : openDatePop()));
-  $("#f-date-done").addEventListener("click", () => closeDatePop());
+  $("#f-date-btn").addEventListener("click", () => (datePopOpen() ? finishDate() : openDatePop()));
+  $("#f-date-done").addEventListener("click", finishDate);
+  // the year: numbers only, and never after this one
+  refuses($("#f-year"), (v) => (/\D/.test(v) ? "The year can only have numbers." : Number(v) > THIS_YEAR ? `${v} hasn't happened yet. The latest year is ${THIS_YEAR}.` : ""));
+  $("#f-year").addEventListener("keydown", (e) => { // arrow keys step through the years
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    const n = Number(e.target.value) || THIS_YEAR;
+    e.target.value = String(Math.max(1900, Math.min(THIS_YEAR, n + (e.key === "ArrowUp" ? 1 : -1))));
+    dateRefused = "";
+    readFields();
+  });
   // the day can only be typed as a number from 1 to 31
   $("#f-day").addEventListener("input", (e) => {
     const el = e.target;
@@ -2403,6 +2485,7 @@
     if (Number(v) > 31) v = v.slice(0, 1); // "45" → "4"
     if (v === "00") v = "0";
     if (el.value !== v) el.value = v;
+    dateRefused = "";
   });
   $("#f-day").addEventListener("change", (e) => { if (!Number(e.target.value)) e.target.value = ""; else e.target.value = String(Number(e.target.value)); readFields(); });
   $("#f-day").addEventListener("keydown", (e) => { // arrow keys step through 1-31
@@ -2415,13 +2498,12 @@
   /* the month is typed as text: matching months are suggested right away (Enter, Tab or a click picks one) */
   const monthText = $("#f-month-text"), monthList = $("#f-month-list");
   let monthHits = [], monthActive = -1;
-  /** Months that fit what's typed: names starting with it first, then names that contain it. "3" or "03" means March. */
+  /** Months that start with what's typed. "3" or "03" means March. */
   function monthMatches(text) {
     const q = text.trim().toLocaleLowerCase();
     if (!q) return MONTHS.map((_, i) => i + 1);
     if (/^\d{1,2}$/.test(q)) return Number(q) >= 1 && Number(q) <= 12 ? [Number(q)] : [];
-    const all = MONTHS.map((name, i) => [name.toLocaleLowerCase(), i + 1]);
-    return [...all.filter(([n]) => n.startsWith(q)), ...all.filter(([n]) => !n.startsWith(q) && n.includes(q))].map(([, m]) => m);
+    return MONTHS.map((_, i) => i + 1).filter((m) => MONTHS[m - 1].toLocaleLowerCase().startsWith(q));
   }
   function drawMonthList() {
     monthList.innerHTML = monthHits.map((m, k) => `<li role="option" id="f-month-opt-${m}" data-month="${m}" class="${k === monthActive ? "is-active" : ""}" aria-selected="${k === monthActive}">${MONTHS[m - 1]}</li>`).join("")
@@ -2447,6 +2529,7 @@
   function setMonth(m) {
     $("#f-month").value = m ? String(m) : "";
     monthText.value = m ? MONTHS[m - 1] : "";
+    dateRefused = "";
     hideMonthList();
     readFields();
   }
@@ -2458,8 +2541,10 @@
     const pick = !monthList.hidden && monthActive >= 0 ? monthHits[monthActive] : hits.length === 1 ? hits[0] : null;
     setMonth(pick ?? $("#f-month").value);
   }
-  monthText.addEventListener("focus", showMonthList);
-  monthText.addEventListener("click", () => { if (monthList.hidden) showMonthList(); });
+  // letters that no month starts with aren't let in ("0" is, on the way to "03")
+  refuses(monthText, (v) => (!v.trim() || v.trim() === "0" || monthMatches(v).length ? "" : `No month starts with “${v.trim()}”. Type one like March, or 3.`));
+  monthText.addEventListener("focus", () => { showMonthList(); monthText.select(); });
+  monthText.addEventListener("click", () => { if (monthList.hidden) showMonthList(); monthText.select(); }); // selected: typing replaces the month that's in
   monthText.addEventListener("input", showMonthList);
   monthText.addEventListener("blur", () => { if (!monthList.hidden || monthText.value.trim() !== (MONTHS[Number($("#f-month").value) - 1] || "")) commitMonth(); });
   monthText.addEventListener("keydown", (e) => {
@@ -2471,7 +2556,7 @@
       drawMonthList();
     } else if (e.key === "Enter") {
       e.preventDefault(); e.stopPropagation(); // picks the month; a second Enter closes the date pop-up
-      if (monthList.hidden) { closeDatePop(); return; }
+      if (monthList.hidden) { finishDate(); return; }
       commitMonth();
     } else if (e.key === "Escape" && !monthList.hidden) {
       e.preventDefault(); e.stopPropagation(); // only closes the suggestions
@@ -2490,13 +2575,13 @@
   artModal.addEventListener("cancel", (e) => { if (datePopOpen()) { e.preventDefault(); e.stopImmediatePropagation(); closeDatePop(); } }, true);
   $("#f-date-pop").addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeDatePop(); }
-    if (e.key === "Enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); closeDatePop(); } // don't submit the whole form
+    if (e.key === "Enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); finishDate(); } // don't submit the whole form
   });
   function loadFields() {
     const v = editTarget(), p = selPic(), i = pics.indexOf(p), album = pics.length > 1, own = album && !p.o.same;
     $("#f-title").value = v.title; $("#f-year").value = v.year; $("#f-cat").value = v.cat;
     $("#f-month").value = v.month || ""; $("#f-day").value = v.day || "";
-    monthText.value = MONTHS[Number(v.month) - 1] || ""; hideMonthList();
+    monthText.value = MONTHS[Number(v.month) - 1] || ""; hideMonthList(); dateRefused = "";
     syncDateButton();
     fillSubOptions(v.cat, v.sub);
     syncCharacterTagSummaryFromField();
@@ -2739,9 +2824,7 @@
     E.site.artwork_projects ??= {};
     if ((E.site.projects?.items || []).some((p) => p.id === $("#f-project").value)) E.site.artwork_projects[row.id] = $("#f-project").value;
     else delete E.site.artwork_projects[row.id];
-    E.site.artwork_quality ??= {};
-    if ($("#f-quality").value) E.site.artwork_quality[row.id] = $("#f-quality").value;
-    else delete E.site.artwork_quality[row.id];
+    setQuality(row.id, $("#f-quality").value);
     E.site.proofs ??= {};
     E.site.proofs.items = [...(E.site.proofs.items || []).filter((p) => p.artwork_id !== row.id), ...proofDraft];
     E.site.artwork_characters ??= {};
@@ -3238,7 +3321,8 @@
   const albumPics = (r) => (r.photos?.length > 1 ? r.photos : []);
   /** What each selected post has, and each album picture with its own details (those change too). */
   function bulkUnits(rows) {
-    const one = (o, tone, label) => ({ framing: o.framing || "", tone, label: String(label || "").trim(), bg: o.has_background ? "yes" : "no", svc: o.service_id || "" });
+    const one = (o, tone, label) => ({ framing: o.framing || "", tone, label: String(label || "").trim(), bg: o.has_background ? "yes" : "no", svc: o.service_id || "",
+      commission: o.category === "commission", ct: o.client_type || "named", cn: (o.client_type || "named") === "named" ? String(o.client_name || "").trim() : "" });
     return rows.flatMap((r) => [
       one(r, postTone(r), postToneLabel(r)),
       ...albumPics(r).filter((p) => p.own).map((p) => one(p, p.tone === "light" || p.tone === "other" ? p.tone : "dull", p.tone_label)),
@@ -3257,9 +3341,14 @@
   }
   function syncBulkTone() {
     $("#b-tone-other-box").hidden = $("#b-tone").value !== "other";
+    $("#b-client-name-wrap").hidden = $("#b-client-type").value !== "named";
+    $("#b-client-error").hidden = true;
     $$("#bulk-form select").forEach((s) => s.classList.toggle("is-mixed", s.value === KEEP));
   }
   $("#bulk-form").addEventListener("change", syncBulkTone);
+  $("#b-client-name").addEventListener("input", () => { $("#b-client-error").hidden = true; });
+  /** Every client name used so far, to pick from while typing. */
+  const clientNames = () => [...new Set(bulkUnits(E.arts).filter((u) => u.commission && u.cn).map((u) => u.cn))].sort((a, b) => a.localeCompare(b));
 
   /* characters on the selected artworks: "all" are on every one, "some" only on a few (left alone unless changed) */
   let bulkTags = { all: new Map(), some: new Map() }, bulkTagsStart = "";
@@ -3305,7 +3394,16 @@
     fillBulkSelect($("#b-tone"), units.map((u) => u.tone), [["dull", "Dull / dark"], ["light", "Light (own section)"], ["other", "Other (section at the very bottom)"]], "Different tone");
     fillBulkSelect($("#b-service"), units.map((u) => u.svc), [["", "— Not a service example —"], ...E.services.map((s) => [s.id, s.name])], "Different service");
     fillBulkSelect($("#b-bg"), units.map((u) => u.bg), [["yes", "Has a background"], ["no", "No background"]], "Different background");
-    fillBulkSelect($("#b-quality"), bulkRows.map((r) => E.site.artwork_quality?.[r.id] || ""), QUALITY_OPTIONS, "Different quality"); // the whole post, albums included
+    fillBulkSelect($("#b-quality"), bulkRows.map((r) => qualityOf(r.id)), QUALITY_OPTIONS, "Different quality"); // the whole post, albums included
+    // who commissioned them: only when every selected artwork is a commission
+    $("#b-client-box").hidden = !bulkRows.every((r) => r.category === "commission");
+    const comms = units.filter((u) => u.commission);
+    fillBulkSelect($("#b-client-type"), comms.map((u) => u.ct), [["named", "Client name"], ["anonymous", "Anonymous"], ["private", "Rather not say"]], "Different clients");
+    const names = [...new Set(comms.filter((u) => u.ct === "named").map((u) => u.cn))], nameBox = $("#b-client-name");
+    nameBox.value = names.length === 1 ? names[0] : "";
+    nameBox.placeholder = names.length > 1 ? "Different names (each keeps its own)" : "e.g. @username";
+    nameBox.dataset.start = nameBox.value;
+    $("#b-client-names").innerHTML = clientNames().map((n) => `<option value="${esc(n)}"></option>`).join("");
     const labels = [...new Set(units.filter((u) => u.tone === "other").map((u) => u.label))];
     const lab = $("#b-tone-other");
     lab.value = labels.length === 1 ? labels[0] : "";
@@ -3326,14 +3424,21 @@
     const lab = $("#b-tone-other"), labNow = lab.value.trim();
     const label = $("#b-tone").value === "other" && (tone !== null || labNow !== lab.dataset.start.trim()) ? labNow : null;
     const tagsChanged = tagsKey(bulkTags) !== bulkTagsStart;
-    if ([framing, tone, svc, bg, label, quality].every((v) => v === null) && !tagsChanged) { bulkModal.close(); return say("Nothing changed."); }
+    const nameBox = $("#b-client-name"), nameNow = nameBox.value.trim(), forClients = !$("#b-client-box").hidden, ct = $("#b-client-type").value;
+    const client = forClients && (chosen("#b-client-type") !== null || (ct === "named" && nameNow !== nameBox.dataset.start))
+      ? { client_type: ct, client_name: ct === "named" ? nameNow : "" } : null;
+    if (client?.client_type === "named" && !nameNow) { // would wipe the names they have
+      $("#b-client-error").textContent = "Type the client's name, or pick Anonymous or Rather not say.";
+      $("#b-client-error").hidden = false;
+      return nameBox.focus();
+    }
+    if ([framing, tone, svc, bg, label, quality, client].every((v) => v === null) && !tagsChanged) { bulkModal.close(); return say("Nothing changed."); }
     E.site.artwork_other_tones ??= {};
-    E.site.artwork_quality ??= {};
     E.site.artwork_characters ??= {};
     E.site.character_registry ??= {};
     if (tagsChanged) bulkTags.all.forEach((name, key) => { E.site.character_registry[key] ||= { name, creator_type: "unknown", creator_name: "" }; });
     bulkRows.forEach((r) => {
-      if (quality !== null) { if (quality) E.site.artwork_quality[r.id] = quality; else delete E.site.artwork_quality[r.id]; }
+      if (quality !== null) setQuality(r.id, quality);
       if (tagsChanged) {
         // keep the ones still ticked or still "on some", then add the ones ticked for all
         const tags = (E.site.artwork_characters[r.id] || []).filter((n) => bulkTags.all.has(characterFolderKey(n)) || bulkTags.some.has(characterFolderKey(n)));
@@ -3352,6 +3457,11 @@
         own.forEach((p) => (p.has_background = bg === "yes"));
         older.forEach((p) => delete p.has_background);
       }
+      if (client) {
+        Object.assign(r, client);
+        own.forEach((p) => { if (p.category === "commission") Object.assign(p, client); });
+        older.forEach((p) => { delete p.client_type; delete p.client_name; });
+      }
       if (svc !== null) {
         if (svc && svc !== r.service_id) r.service_position = photosOf(svc).length + 1; // joins the end of that service's examples
         r.service_id = svc || null;
@@ -3368,7 +3478,7 @@
       }
     });
     if (label) rememberToneLabels([label]);
-    const what = [framing !== null && "framing", (tone !== null || label !== null) && "color tone", svc !== null && "service", bg !== null && "background", quality !== null && "picture quality", tagsChanged && "characters"].filter(Boolean);
+    const what = [framing !== null && "framing", (tone !== null || label !== null) && "color tone", svc !== null && "service", bg !== null && "background", client && "client", quality !== null && "picture quality", tagsChanged && "characters"].filter(Boolean);
     bulkModal.close();
     redraw();
     if (svcModal.open) refreshSvcPhotos();

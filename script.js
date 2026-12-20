@@ -1584,13 +1584,12 @@ const STACK = `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true
 const multiIcon = (a) => imagesOf(a).length < 2 ? "" : `<span class="multi" title="${imagesOf(a).length} pictures in this post">${STACK}<i>${imagesOf(a).length}</i></span>`;
 
 /** Artworks kept only as a low-quality copy: what their broken-picture badge says (gallery card and viewer). */
-const QUALITY_INFO = {
-  low: { title: "Not original quality", text: "The original file of this artwork is gone, so this is the best copy that's left. It may look blurry, small or compressed. I keep it here as a record of my work." },
-  lost: { title: "Lost media", text: "This artwork is lost media: the original file no longer exists. Only this low-quality copy survived, from an old upload or screenshot. I keep it here as a record of my work." },
-};
+const QUALITY_INFO = { title: "Low quality", text: "The original file of this artwork is lost, so this is the best copy that's left, from an old upload or screenshot. It may look blurry, small or compressed. I keep it here as a record of my work." };
+/** Is it marked as low quality? (Saved as "low"; older ones may say "lost", which means the same.) */
+const isLowQuality = (id) => !!DATA.site.artwork_quality?.[id];
 const BROKEN_PIC = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M11.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5.5l1-3.5-2-3 2.2-3-2.7-3.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14.5 3H19a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5.5l1-3.5-2-3 2.2-3-2.7-3.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="7" cy="8" r="1.4" fill="currentColor"/></svg>`;
 /** Broken-picture badge for artworks kept only as a low-quality copy (clicking it opens the viewer with the explanation). */
-const qualityBadge = (a) => { const q = QUALITY_INFO[DATA.site.artwork_quality?.[a.id]]; return q ? `<span class="art-quality" title="${esc(q.title)}: click to read why" aria-label="${esc(q.title)}">${BROKEN_PIC}</span>` : ""; };
+const qualityBadge = (a) => isLowQuality(a.id) ? `<span class="art-quality" title="${esc(QUALITY_INFO.title)}: click to read why" aria-label="${esc(QUALITY_INFO.title)}">${BROKEN_PIC}</span>` : "";
 function artFigure({ a, j, byDesc }, i, tagOf, tagKind = "cat") {
   const p = a.pics[j], n = a.pics.length, tag = tagOf(p);
   const undated = EDITING && !a.offSite && !a.pics.some(hasMonth); // visitors don't see it in the gallery until it has a month
@@ -2222,6 +2221,25 @@ lb.addEventListener("click", (e) => { // a click anywhere else closes the note
     $("#lb-quality").setAttribute("aria-expanded", "false");
   }
 });
+/** The low-quality badge of the artwork in the viewer (and the editor's buttons that switch it on and off). */
+function syncLbQuality() {
+  const a = lbList[lbIndex], isArt = !!a?.cat && !a.projectPhoto, low = isArt && isLowQuality(a.id);
+  $("#zoom").classList.toggle("is-artwork", isArt);
+  $("#lb-quality").hidden = !low;
+  $("#lb-quality-info").hidden = true;
+  $("#lb-quality").setAttribute("aria-expanded", "false");
+  $("#lb-quality .lb-quality-label").textContent = $("#lb-quality").title = $("#lb-quality-title").textContent = QUALITY_INFO.title;
+  $("#lb-quality").setAttribute("aria-label", `${QUALITY_INFO.title}: why this picture looks this way`);
+  $("#lb-quality-text").textContent = QUALITY_INFO.text;
+  $$('[data-act="low-quality"]').forEach((b) => b.setAttribute("aria-pressed", String(low)));
+}
+/** "Dimensions" in the details: the picture's real size, known once it has loaded. */
+function syncLbSize() {
+  const el = $("#lb-size"), img = $("#lb-img");
+  if (el) el.textContent = img.complete && img.naturalWidth ? `${img.naturalWidth} × ${img.naturalHeight} px` : "…";
+}
+$("#lb-img").addEventListener("load", syncLbSize);
+$("#lb-img").addEventListener("error", () => { if ($("#lb-size")) $("#lb-size").textContent = "Unknown"; });
 function openLightbox(list, i, pic = 0) {
   if (!list.length) return;
   if (list !== lbList) {
@@ -2285,6 +2303,7 @@ function openLightbox(list, i, pic = 0) {
     detailRow("Posted", "year", p.year || a.year, Rette.formatArtDate(p.year || a.year, p.month, p.day)),
   ].filter(Boolean);
   const extraMeta = isProjectPhoto ? [] : [
+    '<div class="lb-detail"><dt>Dimensions</dt><dd><span class="lb-detail-plain" id="lb-size"></span></dd></div>',
     detailRow("Framing", "framing", p.framing, FRAMING_LABEL[p.framing]),
     detailRow("Color tone", "tone", tone, toneText(tone, toneLabel)),
     p.cat === "commission" ? detailRow("Commissioned by", "client", `${p.client_type || ""}|${p.client_name || ""}`, commissionedBy) : "",
@@ -2296,6 +2315,7 @@ function openLightbox(list, i, pic = 0) {
   ].filter(Boolean);
   $("#lb-meta").innerHTML = meta.join("");
   $("#lb-extra").innerHTML = extraMeta.join("");
+  syncLbSize();
   if (isProjectPhoto) $("#lb-desc").textContent = desc; // project albums keep their own way of showing links
   else $("#lb-desc").innerHTML = linkifyArtText(desc);
   $("#lb-description-card").hidden = !desc;
@@ -2309,17 +2329,7 @@ function openLightbox(list, i, pic = 0) {
   $("#lb-goto").onclick = () => (goArt ? openLightbox([goArt], 0) : openLightbox(goProofs, 0));
   const linkedProjectId = DATA.site.artwork_projects?.[a.id];
   const linkedProject = (DATA.site.projects?.items || []).find((project) => project.id === linkedProjectId);
-  const quality = !isProjectPhoto && a.cat ? QUALITY_INFO[DATA.site.artwork_quality?.[a.id]] : null; // old, low-quality copies
-  $("#lb-quality").hidden = !quality;
-  $("#lb-quality-info").hidden = true;
-  $("#lb-quality").setAttribute("aria-expanded", "false");
-  if (quality) {
-    $("#lb-quality .lb-quality-label").textContent = quality.title;
-    $("#lb-quality").setAttribute("aria-label", `${quality.title}: why this picture looks low quality`);
-    $("#lb-quality").title = quality.title;
-    $("#lb-quality-title").textContent = quality.title;
-    $("#lb-quality-text").textContent = quality.text;
-  }
+  syncLbQuality();
   $("#lb-project").hidden = !linkedProject;
   $("#lb-project").onclick = () => { if (linkedProject) { lb.close(); location.hash = `#projects/${encodeURIComponent(linkedProject.id)}`; } };
   $("#lb-actions").hidden = $("#lb-cta").hidden;

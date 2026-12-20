@@ -1412,7 +1412,7 @@ html[data-theme="light"] .lb-project { background: linear-gradient(180deg, #e5cb
 }
 .lb-quality svg { flex: none; }
 .lb-quality-label { max-width: 0; overflow: hidden; opacity: 0; font: 800 .72rem/1 var(--body); letter-spacing: .08em; text-transform: uppercase; transition: max-width .28s var(--ease), opacity .18s; }
-.lb-quality:hover, .lb-quality:focus-visible, .lb-quality[aria-expanded="true"] { width: 210px; border-color: var(--gold); color: #fff; }
+.lb-quality:hover, .lb-quality:focus-visible, .lb-quality[aria-expanded="true"] { width: 160px; border-color: var(--gold); color: #fff; }
 .lb-quality:hover .lb-quality-label, .lb-quality:focus-visible .lb-quality-label, .lb-quality[aria-expanded="true"] .lb-quality-label { max-width: 170px; opacity: 1; }
 .lb-quality-info {
   position: absolute; z-index: 6; left: .7rem; top: 3.5rem; width: min(320px, calc(100% - 1.4rem)); padding: .85rem 1rem;
