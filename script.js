@@ -1477,7 +1477,15 @@ function characterThumb(name, arts = shownArts()) {
   return { url: pick ? pick.art.pics[0].url : "", crop, tagged };
 }
 const refine = { framing: new Set(), bg: false, details: new Map() };
-const advancedFilters = { title: "", character: "", client: "", service: "", year: "" };
+const advancedFilters = { title: "", character: "", client: "", service: "", year: "", month: "", day: "" };
+/** Month, day and year are one filter (any part can be left out): "March 5, 2026", "March 2026", "March" or "2026". */
+const DATE_KEYS = ["month", "day", "year"];
+function dateFilterText() {
+  const { year, month, day } = advancedFilters;
+  if (!month) return year;
+  return `${Rette.MONTHS[month - 1]}${day ? ` ${day}` : ""}${year ? `${day ? "," : ""} ${year}` : ""}`;
+}
+const advancedCount = () => Object.entries(advancedFilters).filter(([key, value]) => value && !DATE_KEYS.includes(key)).length + (dateFilterText() ? 1 : 0);
 /* the order the gallery is sorted in (everyone), and artworks with details not set yet (editor only) */
 const DEFAULT_SORT = "newest"; // newest date first, unless another order is picked
 const edRefine = { missing: new Set(), sort: DEFAULT_SORT };
@@ -1492,7 +1500,16 @@ const folderHide = (() => {
   return { content: new Set(saved.content || []), characters: new Set(saved.characters || []) };
 })();
 const saveFolderHide = () => sessionStorage.setItem(FOLDER_HIDE_KEY, JSON.stringify({ content: [...folderHide.content], characters: [...folderHide.characters] }));
-const folderHideCount = () => folderHide.content.size + folderHide.characters.size;
+/** Every folder that can be hidden, in the order they're listed: { f, cat, depth }. */
+function hideableFolders() {
+  const out = [];
+  const walk = (cat, parent, depth) => folderKids(cat, parent).forEach((f) => { out.push({ f, cat, depth }); walk(cat, f.id, depth + 1); });
+  CATEGORIES.forEach((cat) => walk(cat, null, 0));
+  return out;
+}
+const allFoldersHidden = (kind) => { const all = hideableFolders(); return all.length > 0 && all.every(({ f }) => folderHide[kind].has(f.id)); };
+/** A whole column counts as one filter. */
+const folderHideCount = () => ["content", "characters"].reduce((n, kind) => n + (allFoldersHidden(kind) ? 1 : folderHide[kind].size), 0);
 /** Is folder `id` (or a folder it's inside) in this hidden set, seen from `place` (the folder you're in)? */
 const hiddenBy = (set, id, place = galleryFolder) => !!id && [...set].some((h) => folderOf(h) && inFolder(id, h) && !(place && inFolder(place, h)));
 function clearFolderHide() { folderHide.content.clear(); folderHide.characters.clear(); saveFolderHide(); }
@@ -1514,7 +1531,7 @@ function resetRefineState() {
 }
 /** "Minecraft › Season 2" */
 const subName = (id) => folderPath(id).map((f) => f.name).join(" › ") || undefined;
-const refineCount = () => refine.framing.size + (refine.bg ? 1 : 0) + (EDITING ? edRefine.missing.size : 0) + [...refine.details.values()].reduce((n, values) => n + values.size, 0) + Object.values(advancedFilters).filter(Boolean).length + folderHideCount();
+const refineCount = () => refine.framing.size + (refine.bg ? 1 : 0) + (EDITING ? edRefine.missing.size : 0) + [...refine.details.values()].reduce((n, values) => n + values.size, 0) + advancedCount() + folderHideCount();
 const refineActive = () => refineCount() > 0;
 /** place: the folder the list is seen from (a folder's own card counts what's inside it, even if hidden). */
 function passesRefine(p, a, place = galleryFolder) {
@@ -1536,6 +1553,8 @@ function passesRefine(p, a, place = galleryFolder) {
   if (!includes(p.client_name || (p.client_type === "anonymous" ? "Anonymous" : ""), advancedFilters.client)) return false;
   if (!includes(DATA.services.find((s) => s.id === p.service_id)?.name, advancedFilters.service)) return false;
   if (advancedFilters.year && String(p.year || a?.year || "") !== advancedFilters.year) return false;
+  if (advancedFilters.month && String(p.month || "") !== advancedFilters.month) return false;
+  if (advancedFilters.day && String(p.day || "") !== advancedFilters.day) return false;
   for (const [kind, values] of refine.details) {
     if (!values.size) continue;
     if (kind === "character") {
@@ -1636,6 +1655,7 @@ function wireGallery(container, list) {
 }
 
 const FOLDER = `<svg class="folder-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h4l2 2.2h7A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" fill="currentColor"/></svg>`;
+const PICTURE = `<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m2.5 12 3.6-4 2.6 2.7 2-1.9 3 3.2z" fill="currentColor"/></svg>`;
 const DOTS = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>`;
 const EYE_OFF = `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`;
 /** Which folder of a category a picture lives in (null = loose in the category itself). */
@@ -1666,7 +1686,60 @@ function applyThumbnailCrop(box) {
   if (img.complete) position();
 }
 window.addEventListener("resize", () => $$("[data-thumb-crop]").forEach(applyThumbnailCrop));
-function folderCard(f, arts, cat) {
+/* the folder row: one line that scrolls sideways, with a search by folder name */
+const FOLDER_SEARCH_MIN = 5; // fewer folders than this don't need a search box
+let folderQ = "", folderQKey = ""; // what's typed, and the place it was typed in
+const folderScroll = {}; // how far each place's row was scrolled
+/** Every folder under a place, the ones inside folders too. */
+const foldersUnder = (cat, parent) => folderKids(cat, parent).flatMap((f) => [f, ...foldersUnder(cat, f.id)]);
+/** The cards in the row: the folders here or, while searching, every folder under here with that name. */
+function folderRow(arts, cat) {
+  if (!folderQ) return folderKids(cat, galleryFolder).map((f) => folderCard(f, arts, cat)).join("");
+  const found = foldersUnder(cat, galleryFolder).filter((f) => f.name.toLocaleLowerCase().includes(folderQ.toLocaleLowerCase()));
+  return found.map((f) => folderCard(f, arts, cat, (f.parent_id || null) === (galleryFolder || null) ? "" : folderOf(f.parent_id)?.name)).join("")
+    || `<p class="folder-none">No folder has “${esc(folderQ)}” in its name.</p>`;
+}
+/** The row's arrows and faded edges: only toward a side with more folders. */
+function syncFolderArrows() {
+  const row = $("#gallery .folders");
+  if (!row) return;
+  const before = row.scrollLeft > 12, after = row.scrollLeft + row.clientWidth < row.scrollWidth - 12;
+  $('[data-folder-step="-1"]').hidden = !before;
+  $('[data-folder-step="1"]').hidden = !after;
+  row.classList.toggle("has-before", before);
+  row.classList.toggle("has-after", after);
+}
+/** Back to where the row was scrolled. */
+function restoreFolderScroll() {
+  const row = $("#gallery .folders");
+  if (row) row.scrollLeft = folderScroll[row.dataset.key] || 0;
+  syncFolderArrows();
+}
+$("#gallery").addEventListener("scroll", (e) => {
+  if (!e.target.matches?.(".folders")) return;
+  folderScroll[e.target.dataset.key] = e.target.scrollLeft;
+  syncFolderArrows();
+}, { capture: true, passive: true });
+addEventListener("resize", syncFolderArrows);
+document.addEventListener("rette:render", () => requestAnimationFrame(syncFolderArrows)); // the editor adds a tile at the end
+$("#gallery").addEventListener("click", (e) => {
+  const step = e.target.closest("[data-folder-step]");
+  if (!step) return;
+  const row = $("#gallery .folders");
+  row.scrollBy({ left: Number(step.dataset.folderStep) * row.clientWidth * 0.85, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+});
+$("#gallery").addEventListener("input", (e) => {
+  if (!e.target.matches("#folder-search")) return;
+  folderQ = e.target.value.trim();
+  const row = $("#gallery .folders"); // only the cards are redrawn: you keep typing in the same box
+  row.innerHTML = folderRow(EDITING ? shownArts() : datedOnly(shownArts()), galleryFilter);
+  row.classList.toggle("is-searching", !!folderQ);
+  row.scrollLeft = 0;
+  $$("[data-thumb-crop]", row).forEach(applyThumbnailCrop);
+  $("#folder-search-count").textContent = folderQ ? `${$$(".folder", row).length} found` : "";
+  rendered();
+});
+function folderCard(f, arts, cat, where = "") {
   const inside = newestDateFirst(entriesFor(arts, cat, true, (p) => inFolder(homeOf(p, cat), f.id), f.id)); // this folder and the folders in it
   const kids = folderKids(cat, f.id).length;
   const coverSetting = DATA.site.folder_thumbnails?.[f.id];
@@ -1687,16 +1760,15 @@ function folderCard(f, arts, cat) {
     <a class="folder ${f.hidden ? "is-off" : ""} ${hidContent ? "is-muted" : ""}" href="#artwork/${cat}/${f.id}" data-folder="${f.id}">
       <span class="folder-tab" aria-hidden="true"></span>
       <span class="folder-pics n${pics.length}">${picMarkup || `<span class="folder-empty">${cover === "none" ? "Thumbnail hidden" : "Empty folder"}</span>`}${hidNote ? `<span class="folder-hidden-tag">${EYE_OFF}${hidNote}</span>` : ""}</span>
-      <span class="folder-more" role="button" tabindex="0" data-folder-menu="${f.id}" aria-haspopup="menu" aria-label="Options for ${esc(f.name)}" title="Folder options">${DOTS}</span>
-      <span class="folder-info">${FOLDER}<span><b>${esc(f.name)}</b><small>${inside.length} artwork${inside.length === 1 ? "" : "s"}${kids ? ` · ${kids} folder${kids === 1 ? "" : "s"}` : ""}${f.hidden ? " · hidden from visitors" : ""}</small></span></span>
+      <span class="folder-info"><b title="${esc(f.name)}">${esc(f.name)}</b><small>${PICTURE}<span>${inside.length} artwork${inside.length === 1 ? "" : "s"}${kids ? ` · ${kids} folder${kids === 1 ? "" : "s"}` : ""}${where ? ` · in ${esc(where)}` : ""}${f.hidden ? " · hidden from visitors" : ""}</span></small>
+        <span class="folder-more" role="button" tabindex="0" data-folder-menu="${f.id}" aria-haspopup="menu" aria-label="Options for ${esc(f.name)}" title="Folder options">${DOTS}</span></span>
     </a>`;
 }
 
-/** The gallery by upload time or by date (year, then month, then day); otherwise as it is. */
+/** The gallery by date (year, then month, then day), or by upload time (a choice only the editor has). */
 /** Gallery entries newest date first (year-only ones after the dated ones), for lists that have no sort choice of their own. */
 const newestDateFirst = (list) => sortEntries(list, "newest");
 function sortEntries(list, how = edRefine.sort) {
-  if (!how) return list;
   const uploaded = (x) => String(x.a.created_at || "");
   const dated = (x) => { const p = x.a.pics[x.j]; return (Number(p.year || x.a.year) || 0) * 10000 + (Number(p.month) || 0) * 100 + (Number(p.day) || 0); };
   // like Home's "Recent art": artworks with only a year aren't ranked among dated ones; they come after them (by year)
@@ -1788,17 +1860,28 @@ function renderGallery() {
     : byFolder && trail.length
       ? crumbBar("Folders",trail.length > 1 ? `#artwork/${cat}/${trail.at(-2).id}` : tabLink[0], [tabLink, ...folderLinks(trail.slice(0, -1))], trail.at(-1).name)
       : "";
-  // the folders fold away behind one heading (closed by default) so they don't push the artworks down
+  // the folders start open; their heading folds them away (remembered while you browse)
   const fKey = `${cat}|${galleryFolder || ""}`;
-  const fShut = fKey in foldersShut ? foldersShut[fKey] : !EDITING; // in the editor they start open, to drop artworks on
+  const fShut = fKey in foldersShut ? foldersShut[fKey] : false;
+  if (folderQKey !== fKey) { folderQ = ""; folderQKey = fKey; } // another place: a new search
   const folderGrid = !routeCharacter && byFolder && (kids.length || EDITING) ? `
     <section class="folder-block ${fShut ? "is-collapsed" : ""}">
-      <h2 class="sub-heading folders-heading"><button type="button" class="sub-toggle folders-toggle" data-folders="${esc(fKey)}" aria-expanded="${!fShut}">
+      <div class="folders-top"><h2 class="sub-heading folders-heading"><button type="button" class="sub-toggle folders-toggle" data-folders="${esc(fKey)}" aria-expanded="${!fShut}">
         ${FOLDER}<span class="sub-name">${galleryFolder ? "Folders inside" : "Folders"}</span>
         <span class="sub-line"></span><small>${kids.length}</small>
         <span class="sub-chev" aria-hidden="true"><svg viewBox="0 0 12 8" width="12" height="8"><path d="M1 1.5l5 5 5-5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       </button></h2>
-      <div class="folders" data-parent="${galleryFolder || ""}">${kids.map((f) => folderCard(f, arts, cat)).join("")}</div>
+        ${foldersUnder(cat, galleryFolder).length >= FOLDER_SEARCH_MIN ? `<div class="folder-search">
+          <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6" stroke="currentColor" stroke-width="2" fill="none"/><path d="M13 13l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input type="search" id="folder-search" value="${esc(folderQ)}" placeholder="Search folders" aria-label="Search folders by name" autocomplete="off" />
+          <small id="folder-search-count" aria-live="polite"></small>
+        </div>` : ""}
+      </div>
+      <div class="folders-body">
+        <div class="folders ${folderQ ? "is-searching" : ""}" data-parent="${galleryFolder || ""}" data-key="${esc(fKey)}">${folderRow(arts, cat)}</div>
+        <button type="button" class="folder-step is-prev" data-folder-step="-1" aria-label="Earlier folders" hidden><svg viewBox="0 0 12 22" width="15" height="28" aria-hidden="true"><path d="M10.5 1.5 1.5 11l9 9.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="folder-step is-next" data-folder-step="1" aria-label="More folders" hidden><svg viewBox="0 0 12 22" width="15" height="28" aria-hidden="true"><path d="m1.5 1.5 9 9.5-9 9.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
     </section>` : "";
   let i = 0;
   const content = flat.length ? groups.map((g) => {
@@ -1822,6 +1905,8 @@ function renderGallery() {
   $("#gallery").innerHTML = crumbs + folderGrid + characterBrowse + content;
   const trailEl = $("#gallery .crumb-trail");
   if (trailEl) trailEl.scrollLeft = trailEl.scrollWidth; // phones: a long trail scrolls sideways; show where you are
+  restoreFolderScroll();
+  if (folderQ && $("#folder-search-count")) $("#folder-search-count").textContent = `${$$("#gallery .folder").length} found`;
   $$("#gallery [data-thumb-crop]").forEach(applyThumbnailCrop);
   wireGallery($("#gallery"), listOf(flat));
 
@@ -1841,6 +1926,7 @@ function renderGallery() {
   if (EDITING) edRefine.missing.forEach((key) => addActive(activeFilters, "missing", key, key, MISSING_LABEL[key]));
   $("#refine-ed").hidden = !EDITING;
   $$("[data-missing]").forEach((input) => { input.checked = edRefine.missing.has(input.value); });
+  if (EDITING && !$('#refine-sort [value="uploaded"]')) $("#refine-sort").insertAdjacentHTML("beforeend", '<option value="uploaded">Newest uploaded (editor only)</option>');
   $("#refine-sort").value = edRefine.sort;
   const detailNames = { title: "Title", year: "Date", cat: "Category", character: "Character", subcategory_id: "Folder", client: "Client", service_id: "Service", source: "Commission source", tone: "Tone", description: "Description", has_background: "Background" };
   refine.details.forEach((values, kind) => values.forEach((value) => {
@@ -1854,10 +1940,12 @@ function renderGallery() {
     const list = ["title", "year", "character", "client", "service_id", "description"].includes(kind) ? advancedActiveFilters : activeFilters;
     addActive(list, "detail", kind, value, `${detailNames[kind] || kind}: ${label}`);
   }));
-  Object.entries(advancedFilters).forEach(([key, value]) => { if (value) addActive(advancedActiveFilters, "advanced", key, value, `${({ title: "Title", character: "Character", client: "Client", service: "Service", year: "Year" })[key]}: ${value}`); });
-  [["content", "Hidden artworks"], ["characters", "Hidden characters"]].forEach(([kind, what]) => folderHide[kind].forEach((id) => {
-    if (folderOf(id)) addActive(advancedActiveFilters, "folderhide", kind, id, `${what}: ${subName(id)}`);
-  }));
+  Object.entries(advancedFilters).forEach(([key, value]) => { if (value && !DATE_KEYS.includes(key)) addActive(advancedActiveFilters, "advanced", key, value, `${({ title: "Title", character: "Character", client: "Client", service: "Service" })[key]}: ${value}`); });
+  if (dateFilterText()) addActive(advancedActiveFilters, "advanced", "date", dateFilterText(), `Date: ${dateFilterText()}`);
+  [["content", "Hidden artworks"], ["characters", "Hidden characters"]].forEach(([kind, what]) => {
+    if (allFoldersHidden(kind)) addActive(advancedActiveFilters, "folderhide", kind, "*", `${what}: all folders`);
+    else folderHide[kind].forEach((id) => { if (folderOf(id)) addActive(advancedActiveFilters, "folderhide", kind, id, `${what}: ${subName(id)}`); });
+  });
   renderFolderHideList();
   $("#refine-active").innerHTML = activeFilters.join("");
   $("#refine-active").hidden = !activeFilters.length;
@@ -1871,7 +1959,7 @@ function renderGallery() {
   $("#refine-client-options").innerHTML = options(allPics.filter(({ p }) => p.client_type === "named").map(({ p }) => p.client_name)).map((name) => `<option value="${esc(name)}"></option>`).join("");
   $("#refine-character-options").innerHTML = options(Object.values(DATA.site.artwork_characters || {}).flat()).map((name) => `<option value="${esc(name)}"></option>`).join("");
   $("#refine-service-options").innerHTML = options(DATA.services.map((s) => s.name)).map((name) => `<option value="${esc(name)}"></option>`).join("");
-  $("#refine-year-options").innerHTML = options(allPics.map(({ p, a }) => p.year || a.year).filter(Boolean).map(String)).map((year) => `<option value="${esc(year)}"></option>`).join("");
+  renderDateFilter(options(allPics.map(({ p, a }) => p.year || a.year).filter(Boolean).map(String)).reverse());
   $$("#refine-advanced [data-advanced-filter]").forEach((input) => { if (input !== document.activeElement) input.value = advancedFilters[input.dataset.advancedFilter] || ""; });
   $("#art-search-count").hidden = !searchQ;
   $("#art-search-count").textContent = `${flat.length} result${flat.length === 1 ? "" : "s"}`;
@@ -2024,7 +2112,7 @@ $("#gallery").addEventListener("click", (e) => {
   const block = t.closest(".folder-block");
   const shut = !block.classList.contains("is-collapsed");
   block.classList.toggle("is-collapsed", shut);
-  if (!shut) block.querySelectorAll("[data-thumb-crop]").forEach(applyThumbnailCrop);
+  if (!shut) { block.querySelectorAll("[data-thumb-crop]").forEach(applyThumbnailCrop); restoreFolderScroll(); }
   t.setAttribute("aria-expanded", !shut);
   foldersShut[t.dataset.folders] = shut;
   sessionStorage.setItem("rette-folders", JSON.stringify(foldersShut));
@@ -2077,6 +2165,8 @@ $("#refine-advanced").addEventListener("input", (e) => {
   const field = e.target.dataset.advancedFilter;
   if (!field || !(field in advancedFilters)) return;
   advancedFilters[field] = e.target.value.trim();
+  const { year, month, day } = advancedFilters; // a day needs a month that has it
+  if (day && (!month || Number(day) > Rette.daysInMonth(year, month))) advancedFilters.day = "";
   renderGallery();
 });
 $("#refine-advanced-clear").addEventListener("click", () => {
@@ -2085,21 +2175,63 @@ $("#refine-advanced-clear").addEventListener("click", () => {
   clearFolderHide();
   renderGallery();
 });
-/** Advanced filters › Hide by folder: every folder visitors can see, by tab, with its two switches. */
+/** Advanced filters › Date: the choices in Month, Day and Year (the years there are artworks from, newest first). */
+function renderDateFilter(years) {
+  const { year, month, day } = advancedFilters;
+  if (year && !years.includes(year)) years.unshift(year);
+  const fill = (key, any, list, value) => {
+    const sel = $(`[data-advanced-filter="${key}"]`);
+    const html = [["", any], ...list].map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join("");
+    if (sel._html !== html) sel.innerHTML = sel._html = html; // only when they change: it may be open
+    sel.value = value;
+    sel.classList.toggle("is-set", !!value);
+  };
+  fill("month", "Month", Rette.MONTHS.map((name, i) => [String(i + 1), name]), month);
+  fill("day", "Day", Array.from({ length: month ? Rette.daysInMonth(year, month) : 31 }, (_, i) => [String(i + 1), String(i + 1)]), day);
+  fill("year", "Year", years.map((y) => [y, y]), year);
+  const days = $('[data-advanced-filter="day"]');
+  days.disabled = !month;
+  days.title = month ? "" : "Pick a month first";
+}
+/** Advanced filters › Hide by folder: every folder visitors can see, by tab, with its two switches; "All folders" ticks a whole column. */
 function renderFolderHideList() {
   const list = $("#refine-folder-list");
   if (!list) return;
-  const rows = [];
-  const walk = (cat, parent, depth) => folderKids(cat, parent).forEach((f) => {
-    const box = (kind, label) => `<label class="refine-folder-opt"><input type="checkbox" data-folder-hide="${kind}" value="${esc(f.id)}" ${folderHide[kind].has(f.id) ? "checked" : ""} /> ${label}</label>`;
-    rows.push(`<div class="refine-folder-row" style="--depth:${depth}"><span class="refine-folder-name">${FOLDER}<span>${esc(f.name)}</span></span>${box("content", "Artworks")}${box("characters", "Characters")}</div>`);
-    walk(cat, f.id, depth + 1);
+  const all = hideableFolders();
+  const row = (cls, depth, name, boxes) => `<div class="refine-folder-row ${cls}" style="--depth:${depth}"><span class="refine-folder-name">${name}</span>${boxes}</div>`;
+  const kinds = [["content", "artworks"], ["characters", "characters"]];
+  const boxes = (attr, value, checked, where) => kinds.map(([kind, what]) =>
+    `<label class="refine-folder-opt" title="Hide ${what} ${esc(where)}"><input type="checkbox" ${attr}="${kind}" value="${esc(value)}" aria-label="Hide ${what} ${esc(where)}" ${checked(kind) ? "checked" : ""} /></label>`).join("");
+  let cat = "";
+  $("#refine-folders").hidden = !all.length;
+  list.innerHTML = `<div class="refine-folder-head">
+      <div class="refine-folder-cols" aria-hidden="true"><span>Artworks</span><span>Characters</span></div>
+      ${row("is-all", 0, "<span>All folders</span>", boxes("data-folder-all", "", allFoldersHidden, "in all folders"))}
+    </div>` + all.map(({ f, cat: c, depth }) => {
+    const head = c === cat ? "" : `<p class="refine-folder-cat">${esc(TAB_LABEL[c])}</p>`;
+    cat = c;
+    return head + row("", depth, `${FOLDER}<span>${esc(f.name)}</span>`, boxes("data-folder-hide", f.id, (kind) => folderHide[kind].has(f.id), `in ${f.name}`));
+  }).join("");
+  $$("[data-folder-all]", list).forEach((b) => { // some but not all: a dash
+    b.indeterminate = !b.checked && all.some(({ f }) => folderHide[b.dataset.folderAll].has(f.id));
   });
-  const groups = CATEGORIES.map((cat) => { rows.length = 0; walk(cat, null, 0); return rows.length ? `<p class="refine-folder-cat">${esc(TAB_LABEL[cat])}</p>${rows.join("")}` : ""; }).filter(Boolean);
-  $("#refine-folders").hidden = !groups.length;
-  list.innerHTML = groups.join("");
 }
+$("#refine-folders-toggle").addEventListener("click", (e) => {
+  const body = $("#refine-folders-body");
+  body.hidden = !body.hidden;
+  e.currentTarget.setAttribute("aria-expanded", String(!body.hidden));
+});
 $("#refine-folder-list").addEventListener("change", (e) => {
+  const every = e.target.closest("[data-folder-all]");
+  if (every) {
+    const kind = every.dataset.folderAll;
+    if (every.checked) hideableFolders().forEach(({ f }) => folderHide[kind].add(f.id));
+    else folderHide[kind].clear();
+    saveFolderHide();
+    renderGallery();
+    $(`#refine-folder-list [data-folder-all="${kind}"]`)?.focus();
+    return;
+  }
   const box = e.target.closest("[data-folder-hide]");
   if (!box) return;
   const kind = box.dataset.folderHide, id = box.value;
@@ -2118,11 +2250,13 @@ function removeFilterChip(e) {
     values?.delete(value);
     if (!values?.size) refine.details.delete(key);
   } else if (type === "advanced") {
-    advancedFilters[key] = "";
-    const input = $(`[data-advanced-filter="${key}"]`);
-    if (input) input.value = "";
+    (key === "date" ? DATE_KEYS : [key]).forEach((k) => {
+      advancedFilters[k] = "";
+      const input = $(`[data-advanced-filter="${k}"]`);
+      if (input) input.value = "";
+    });
   } else if (type === "folderhide") {
-    folderHide[key]?.delete(value);
+    value === "*" ? folderHide[key]?.clear() : folderHide[key]?.delete(value);
     saveFolderHide();
   }
   $$('[data-framing]').forEach((input) => { input.checked = refine.framing.has(input.value); });

@@ -196,8 +196,6 @@
             <select class="refine-sort" id="refine-sort" aria-label="Sort artworks">
               <option value="newest" selected>Newest date</option>
               <option value="oldest">Oldest date</option>
-              <option value="uploaded">Newest uploaded</option>
-              <option value="">Custom order</option>
             </select>
             <div class="refine-ed" id="refine-ed" hidden>
               <p class="refine-label">Not set yet <small>editor only</small></p>
@@ -250,15 +248,24 @@
           <input type="search" data-advanced-filter="service" list="refine-service-options" placeholder="Search services" autocomplete="off" />
           <datalist id="refine-service-options"></datalist>
         </label>
-        <label class="refine-field">Year
-          <input type="number" data-advanced-filter="year" list="refine-year-options" placeholder="e.g. 2025" min="1900" max="2100" />
-          <datalist id="refine-year-options"></datalist>
-        </label>
+        <div class="refine-field refine-date" role="group" aria-labelledby="refine-date-label">
+          <span id="refine-date-label">Date</span>
+          <div class="refine-date-row">
+            <select data-advanced-filter="month" aria-label="Month"></select>
+            <select data-advanced-filter="day" aria-label="Day" title="Pick a month first" disabled></select>
+            <select data-advanced-filter="year" aria-label="Year"></select>
+          </div>
+        </div>
       </div>
       <section class="refine-folders" id="refine-folders" hidden>
-        <p class="refine-label">Hide by folder</p>
-        <p class="refine-folders-note">Hide the artworks in a folder, or the characters that belong to it. You still see them when you open that folder.</p>
-        <div class="refine-folder-list" id="refine-folder-list"></div>
+        <button type="button" class="refine-folders-toggle" id="refine-folders-toggle" aria-expanded="true" aria-controls="refine-folders-body">
+          <span class="refine-label">Hide by folder</span>
+          <svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="refine-folders-body" id="refine-folders-body">
+          <p class="refine-folders-note">Tick to hide a folder's artworks or its characters. You still see them inside that folder.</p>
+          <div class="refine-folder-list" id="refine-folder-list"></div>
+        </div>
       </section>
       <div class="refine-active" id="refine-advanced-active" hidden aria-label="Active advanced filters"></div>
       <footer class="advanced-filter-actions">

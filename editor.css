@@ -180,6 +180,12 @@ select:disabled { opacity: .5; cursor: not-allowed; }
 
 /* ---------- v10: each picture's own details ---------- */
 @media (min-width: 861px) { #art-modal { width: min(980px, 96vw); } #art-modal .ed-form-body { grid-template-columns: 390px 1fr; } }
+/* two columns: the less-used settings fill the space under the picture (on phones they come last) */
+@media (min-width: 701px) {
+  #art-modal .ed-form-body { grid-template-rows: auto 1fr; }
+  #art-fields { grid-column: 2; grid-row: 1 / span 2; }
+  .art-more { grid-column: 1; grid-row: 2; }
+}
 
 /* ---------- v11: featured panel + confirmations ---------- */
 .feat-thumbs { display: flex; gap: .45rem; }
@@ -238,7 +244,7 @@ html[data-theme="light"] .ed-text:hover, html[data-theme="light"] .ed-text:focus
 .ed-btn:focus-visible { outline: 2px solid #c8a24a; outline-offset: 2px; }
 .ed-btn.is-on { background: linear-gradient(180deg, #ddb85f, #a8832f); color: #17181b; }
 .ed-btn.ed-wide { padding: 0 .6rem; font-size: .72rem; white-space: nowrap; }
-.ed-grip, .ed-art-grip, .ed-svc-grip { cursor: grab; }
+.ed-grip, .ed-svc-grip { cursor: grab; }
 .ed-x { color: #f2a59c; border-color: rgba(214, 120, 110, .65); }
 .ed-x:hover { background: #3a1d1b; }
 
@@ -489,13 +495,14 @@ html[data-theme="light"] .btn-danger:hover { background: #fbe9e6; border-color: 
 .inq-form .pic-target .check { align-items: flex-start; gap: .6rem; text-transform: none; letter-spacing: 0; cursor: pointer; }
 .pic-target b { display: block; font: 700 .9rem/1.3 var(--body); color: var(--bone); }
 .pic-target small { display: block; margin-top: .15rem; font: 500 .8rem/1.35 var(--body); color: var(--bone-dim); }
-#art-fields.is-pic { position: relative; padding-left: .9rem; border-left: 3px solid #c8a24a; }
+:is(#art-fields, #art-more-own).is-pic { position: relative; padding-left: .9rem; border-left: 3px solid #c8a24a; }
 #art-fields.is-pic .pic-target { border-color: #c8a24a; background: rgba(200, 162, 74, .14); }
-html[data-theme='light'] #art-fields.is-pic { border-left-color: #946f22; }
+html[data-theme='light'] :is(#art-fields, #art-more-own).is-pic { border-left-color: #946f22; }
 
 /* ---------- v20: folders ---------- */
 .ed-folder-tools { left: .95rem; top: .95rem; }
-.folder-new-tile { margin-top: 12px; min-height: 0; display: flex; gap: .5rem; }
+.ed-art-tools.ed-folder-tools { max-width: calc(100% - 1.9rem); }
+.folder-new-tile { flex: 0 0 180px; margin-top: 12px; min-height: 0; display: flex; gap: .5rem; scroll-snap-align: start; }
 .folder-modal { width: min(520px, 94vw); }
 .folder-tree { display: grid; gap: .2rem; max-height: 60vh; overflow: auto; }
 .folder-row {
@@ -511,7 +518,7 @@ html[data-theme='light'] #art-fields.is-pic { border-left-color: #946f22; }
 .folder-row small { color: var(--bone-dim); font-weight: 500; }
 .ed-art-tools { flex-wrap: wrap; max-width: calc(100% - 1rem); }
 @media (max-width: 640px) { .ed-art-tools .ed-btn, .ed-art-tools .ed-grip { min-width: 26px; height: 26px; padding: 0 .25rem; border-radius: 8px; } .ed-art-tools { gap: .25rem; } }
-@media (max-width: 900px) { .folder-new-tile { flex: 0 0 150px; scroll-snap-align: start; font-size: .95rem; padding: 1rem; } }
+@media (max-width: 900px) { .folder-new-tile { flex-basis: 150px; font-size: .95rem; padding: 1rem; } }
 
 /* v21: which services a process card shows on */
 .flow-for { display: inline-block; margin-bottom: .7rem; padding: .3rem .6rem; border-radius: 999px; border: 1px dashed rgba(200, 162, 74, .6); color: #c8a24a; font: 700 .7rem/1 var(--body); letter-spacing: .08em; text-transform: uppercase; }

@@ -357,9 +357,13 @@
             <p class="muted small" id="client-hint"></p>
           </div>
           <label><span id="f-desc-label">Description</span><textarea id="f-desc" rows="5" maxlength="2000" placeholder="Story, character, tools…"></textarea></label>
-          <label>Service example for<select id="f-service"></select></label>
+        </div>
+        <div class="ed-fields art-more">
+          <div class="ed-fields" id="art-more-own">
+            <label>Service example for<select id="f-service"></select></label>
+            <label>“Commission something like this” button goes to<select id="f-cta"></select></label>
+          </div>
           <label>Linked project<select id="f-project"><option value="">None</option></select></label>
-          <label>“Commission something like this” button goes to<select id="f-cta"></select></label>
         </div>
       </div>
       <p class="form-error" id="art-error" role="alert" hidden></p>
@@ -1239,7 +1243,6 @@
       fig.dataset.dec = "1";
       const inGallery = !!fig.closest("#gallery");
       fig.insertAdjacentHTML("beforeend", `<span class="ed-ui ed-art-tools">
-        ${inGallery && !edRefine.sort ? `<span class="ed-btn ed-art-grip" title="Drag to reorder (within the same year)" aria-hidden="true">⠿</span>` : ""}
         <span class="ed-btn" role="button" tabindex="0" data-act="art-edit" title="Edit this artwork">${ICON.pencil}</span>
         <span class="ed-btn" role="button" tabindex="0" data-act="art-move" title="Move to another folder or category">${ICON.move}</span>
         <span class="ed-btn" role="button" tabindex="0" data-act="art-hide" title="${row.show_in_gallery ? "Hide from visitors" : "Show to visitors again"}">${row.show_in_gallery ? ICON.eye : ICON.eyeOff}</span>
@@ -1247,28 +1250,6 @@
         ${inGallery ? `<span class="ed-pick-mark" aria-hidden="true"></span>` : ""}
         ${fig.classList.contains("is-off") ? `<span class="ed-ui ed-off-badge">${fig.hasAttribute("data-undated") ? "Hidden: only a year. Add a month to show it" : row.show_in_gallery ? "Hidden with its folder" : "Hidden from visitors"}</span>` : ""}`);
     });
-    $$("#gallery .gallery").forEach((grid) => {
-      if (grid._sortable) return;
-      grid._sortable = new Sortable(grid, {
-        handle: ".ed-art-grip", draggable: ".art", animation: 200, ghostClass: "is-ghost",
-        onEnd: (ev) => { if (ev.oldIndex !== ev.newIndex) reorderArts(grid, ev.item.dataset.id); },
-      });
-    });
-  }
-  /** The posts of one group, in their new order, take the places those posts had. */
-  function reorderArts(grid, movedId) {
-    const ids = $$(".art[data-id]", grid).map((f) => f.dataset.id);
-    const pos = E.arts.map((a) => a.position);
-    if (new Set(pos).size !== pos.length) E.arts.forEach((a, k) => (a.position = k + 1)); // make every place unique first
-    const rows = ids.map((id) => E.arts.find((a) => a.id === id)).filter(Boolean);
-    const slots = rows.map((r) => r.position).sort((a, b) => a - b);
-    rows.forEach((r, k) => (r.position = slots[k]));
-    const k = ids.indexOf(movedId), me = rows[k];
-    const prev = rows[k - 1], next = rows[k + 1];
-    if ((prev && (prev.year || 0) < (me.year || 0)) || (next && (next.year || 0) > (me.year || 0))) {
-      say(`“${me.title}” is from ${me.year}. Artworks are sorted by year, newest first, so it stays with ${me.year}. Change its year (✎) to move it further.`);
-    }
-    redraw();
   }
 
   /* ---------- services on the page ---------- */
@@ -1312,7 +1293,7 @@
         <div class="ed-ui ed-gallery-tools" id="ed-gallery-tools">
           <label class="btn btn-primary gloss">＋ Post new artwork<input type="file" id="ed-post-file" accept="${IMG_TYPES}" multiple hidden /></label>
           <button class="btn btn-ghost gloss" type="button" data-act="folder-new">＋ New folder</button>
-          <span class="muted small">New posts and folders go into the folder you're in. Drop pictures anywhere on this page to post them. ⠿ drag to reorder · ${ICON.move} move to a folder · ${ICON.eye} hide from visitors.</span>
+          <span class="muted small">New posts and folders go into the folder you're in. Drop pictures anywhere on this page to post them. ${ICON.move} move to a folder · ${ICON.eye} hide from visitors.</span>
         </div>`);
     }
     if (!$("#ed-feat")) $(".hero").insertAdjacentHTML("beforeend", `<button type="button" class="ed-ui ed-add ed-feat" id="ed-feat" data-act="feat"></button>`);
@@ -2598,7 +2579,7 @@
     $("#f-desc").placeholder = own ? "What's in this picture? (optional)" : "Story, character, tools…";
     $("#f-desc").value = own ? p.description : postDesc;
     $("#pic-target").hidden = !album;
-    $("#art-fields").classList.toggle("is-pic", own);
+    ["#art-fields", "#art-more-own"].forEach((sel) => $(sel).classList.toggle("is-pic", own));
     if (!album) return;
     $("#pic-same").checked = p.o.same;
     $("#pic-same-label").textContent = `Picture ${i + 1} uses the post's details`;
@@ -3145,14 +3126,15 @@
       if (card.dataset.dec || !f) return;
       card.dataset.dec = "1";
       card.insertAdjacentHTML("beforeend", `<span class="ed-ui ed-art-tools ed-folder-tools">
-        <span class="ed-btn ed-folder-grip" title="Drag to reorder" aria-hidden="true">⠿</span>
+        ${folderQ ? "" : `<span class="ed-btn ed-folder-grip" title="Drag to reorder" aria-hidden="true">⠿</span>`}
         <span class="ed-btn" role="button" tabindex="0" data-act="folder-rename" title="Rename">${ICON.pencil}</span>
         <span class="ed-btn" role="button" tabindex="0" data-act="folder-thumbnail" title="Choose or remove thumbnail">▧</span>
         <span class="ed-btn" role="button" tabindex="0" data-act="folder-move" title="Move into another folder">${ICON.move}</span>
         <span class="ed-btn" role="button" tabindex="0" data-act="folder-hide" title="${f.hidden ? "Show to visitors again" : "Hide from visitors (with everything in it)"}">${f.hidden ? ICON.eyeOff : ICON.eye}</span>
         <span class="ed-btn ed-x" role="button" tabindex="0" data-act="folder-del" title="Delete folder">✕</span></span>`);
     });
-    if (!$(":scope > .ed-new-tile", grid)) grid.insertAdjacentHTML("beforeend", `<button type="button" class="ed-ui ed-new-tile folder-new-tile" data-act="folder-new">${ICON.folder} ＋ New folder</button>`);
+    // while searching, only some folders show: no dragging (it would mix up the order) and no new-folder tile
+    if (!folderQ && !$(":scope > .ed-new-tile", grid)) grid.insertAdjacentHTML("beforeend", `<button type="button" class="ed-ui ed-new-tile folder-new-tile" data-act="folder-new">${ICON.folder} ＋ New folder</button>`);
     if (!grid._sortable) {
       grid._sortable = new Sortable(grid, {
         handle: ".ed-folder-grip", draggable: ".folder", animation: 200, ghostClass: "is-ghost",
@@ -3171,7 +3153,7 @@
       if ($(".character-edit-btn", card)) return;
       card.insertAdjacentHTML("beforeend", `<button type="button" class="ed-ui ed-btn character-edit-btn" data-act="character-edit" data-character-key="${esc(card.dataset.characterCard)}" data-character-name="${esc(card.dataset.characterName)}" aria-label="Edit ${esc(card.dataset.characterName)} folder" title="Edit character folder">${ICON.pencil}</button>`);
     });
-    const scope = $(".characters-toggle", block)?.dataset.characters || "";
+    const scope = (block && $(".characters-toggle", block))?.dataset.characters || "";
     if (block && /^(all|oc)\|/.test(scope) && !$(".character-create-btn", block)) {
       $(".character-list", block)?.insertAdjacentHTML("beforebegin", `<button type="button" class="ed-ui ed-add character-create-btn" data-act="character-new">＋ Create character</button>`);
     }
