@@ -143,20 +143,31 @@ function imageIsDecorative(img) {
   return img.closest("[data-image-loader-icon], .brand, .ico, .chip, .btn, .theme-btn, .qr-btn, .sign") ||
     /\/icons\//i.test(img.currentSrc || img.src || "");
 }
+/* The loader sits right next to its picture (in the same box), laid over it. So it scrolls with the page and with rows that
+   scroll sideways by itself, never lagging behind, and whatever cuts off the picture cuts it off too. */
+const loaderSizes = new ResizeObserver((entries) => entries.forEach((e) => updateImageLoader(e.target)));
 function updateImageLoader(img) {
   const loader = imageLoaders.get(img);
   if (!loader) return;
-  if (!hasImageSource(img) || img.complete) { // loaded, or it never will
-    loader.remove(); imageLoaders.delete(img); return;
+  if (!hasImageSource(img) || img.complete || !img.isConnected) { // loaded, it never will, or it's gone
+    const host = loader.parentElement;
+    loader.remove(); imageLoaders.delete(img); loaderSizes.unobserve(img);
+    if (host && !host.querySelector(":scope > .image-loading")) host.classList.remove("loader-host");
+    return;
   }
-  const rect = img.getBoundingClientRect();
-  loader.hidden = rect.width < 76 || rect.height < 54;
+  if (loader.parentElement !== img.parentElement) img.parentElement.append(loader); // its box was redrawn around it
+  // its box holds it in place while it loads (or a box further out, beyond a row that scrolls, would)
+  if (getComputedStyle(img.parentElement).position === "static") img.parentElement.classList.add("loader-host");
+  // a cropped thumbnail is a bigger picture moved around inside its frame: cover the frame
+  const crop = getComputedStyle(img).position === "absolute", box = crop ? img.parentElement : img;
+  const width = crop ? box.clientWidth : img.offsetWidth, height = crop ? box.clientHeight : img.offsetHeight;
+  loader.hidden = width < 76 || height < 54;
   if (loader.hidden) return;
-  loader.style.left = `${rect.left}px`;
-  loader.style.top = `${rect.top}px`;
-  loader.style.width = `${rect.width}px`;
-  loader.style.height = `${rect.height}px`;
-  loader.style.borderRadius = getComputedStyle(img).borderRadius;
+  loader.style.left = `${crop ? 0 : img.offsetLeft}px`;
+  loader.style.top = `${crop ? 0 : img.offsetTop}px`;
+  loader.style.width = `${width}px`;
+  loader.style.height = `${height}px`;
+  loader.style.borderRadius = getComputedStyle(box).borderRadius;
 }
 function trackImage(img, sourceChanged = false) {
   if (!(img instanceof HTMLImageElement)) return;
@@ -169,14 +180,15 @@ function trackImage(img, sourceChanged = false) {
   if (sourceChanged && imageLoaders.has(img)) {
     imageLoaders.get(img).remove(); imageLoaders.delete(img);
   }
-  if (!hasImageSource(img) || (img.complete && img.naturalWidth)) { updateImageLoader(img); return; }
+  if (!hasImageSource(img) || (img.complete && img.naturalWidth) || !img.parentElement) { updateImageLoader(img); return; }
   if (!imageLoaders.has(img)) {
     const loader = document.createElement("span");
     loader.className = "image-loading";
     loader.setAttribute("aria-hidden", "true");
     loader.innerHTML = '<img class="loader-fish only-dark" src="icons/fishbone-white.png" data-image-loader-icon alt=""><img class="loader-fish only-light" src="icons/fishbone-black.png" data-image-loader-icon alt=""><span>Loading...</span>';
-    (img.closest("dialog") || document.body).append(loader);
+    img.parentElement.append(loader);
     imageLoaders.set(img, loader);
+    loaderSizes.observe(img);
   }
   updateImageLoader(img);
 }
@@ -191,7 +203,6 @@ function initImageLoading() {
     });
   }));
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["src", "srcset"] });
-  window.addEventListener("scroll", refreshImageLoaders, { passive: true });
   window.addEventListener("resize", refreshImageLoaders, { passive: true });
 }
 
