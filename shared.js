@@ -133,17 +133,13 @@
     return out;
   }
 
-  /**
-   * The artworks featured on Home. `list` is everything visible, in gallery order.
-   * Dull pieces come before light ones, except when you pick them yourself.
-   */
   /** How recent an artwork is: its date (year, then month, then day), then when it was uploaded. Newest first when sorted.
       Artworks with only a year can't be placed among dated ones, so they come after all of them (newest year first). */
-  const newestFirst = (list) => list.map((a, i) => [a, i]).sort(([a, i], [b, j]) => {
+  const newestFirst = (list) => [...list].sort((a, b) => {
     const key = (x) => (Number(x.pics?.[0]?.year || x.year) || 0) * 10000 + (Number(x.pics?.[0]?.month) || 0) * 100 + (Number(x.pics?.[0]?.day) || 0);
     const yearOnly = (x) => !Number(x.pics?.[0]?.month);
-    return yearOnly(a) - yearOnly(b) || key(b) - key(a) || String(b.created_at || "").localeCompare(String(a.created_at || "")) || i - j;
-  }).map((x) => x[0]);
+    return yearOnly(a) - yearOnly(b) || key(b) - key(a) || String(b.created_at || "").localeCompare(String(a.created_at || ""));
+  });
   /**
    * The 3 Home pictures. "pick": the ones chosen for this tone (cfg.ids = dull, for dark mode; cfg.ids_light = light, for light mode);
    * spots left open take the newest artworks of that tone.
@@ -151,7 +147,7 @@
   function pickFeatured(list, cfg, first = "dull", n = 3) {
     // this mode's tone first, then the other one, then "Other" (sketches, line art…)
     const rank = (a) => (a.tone === "other" ? 2 : (a.tone === "light") === (first === "light") ? 0 : 1);
-    const dullFirst = (l) => l.map((a, i) => [a, i]).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map((x) => x[0]);
+    const dullFirst = (l) => [...l].sort((a, b) => rank(a) - rank(b));
     let picks = [];
     if (cfg?.mode === "pick") {
       const ids = (first === "light" ? cfg.ids_light : cfg.ids) || [];
@@ -166,7 +162,7 @@
   }
 
   /** Newest year first, oldest last; artworks of the same year keep your order. No year goes last. */
-  const byYear = (list) => list.map((a, i) => [a, i]).sort(([a, i], [b, j]) => (Number(b.year) || 0) - (Number(a.year) || 0) || i - j).map((x) => x[0]);
+  const byYear = (list) => [...list].sort((a, b) => (Number(b.year) || 0) - (Number(a.year) || 0));
 
   /* ---------- artwork dates: the year is always set; month and day are optional ---------- */
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];

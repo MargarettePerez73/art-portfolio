@@ -225,6 +225,7 @@
     <span class="ed-ui ed-bar-select" id="ed-select-bar" role="group" aria-label="Selected artworks" hidden>
       <span class="ed-select-count" id="sel-count" aria-live="polite"></span>
       <button class="btn btn-primary gloss" type="button" data-act="sel-edit" id="sel-edit">Edit selected</button>
+      <button class="btn btn-danger gloss" type="button" data-act="sel-del" id="sel-del">Delete selected</button>
       <button class="btn btn-ghost gloss" type="button" data-act="sel-all">Select all</button>
       <button class="btn btn-ghost gloss" type="button" data-act="sel-clear" id="sel-clear">Clear</button>
       <button class="btn btn-ghost gloss" type="button" data-act="select-mode">Done</button>
@@ -234,7 +235,7 @@
       <button class="btn btn-primary gloss" type="button" id="ed-save" disabled>Save page</button>
     </span>
     <span class="ed-bar-links">
-      <button type="button" class="ed-ui" id="ed-select-btn" data-act="select-mode" title="Select several artworks to change their framing, color tone, service, background or quality at once">Select artworks</button>
+      <button type="button" class="ed-ui" id="ed-select-btn" data-act="select-mode" title="Select several artworks to change their framing, color tone, service, background or quality at once, or to delete them">Select artworks</button>
       <button type="button" id="ed-usage" title="How much of your free Supabase space is used">Space used</button>
       <button type="button" id="ed-exit" title="Close the editor (you stay signed in)">Exit</button>
       <button type="button" id="ed-signout" title="Close the editor and sign out">Sign out</button>
@@ -1363,6 +1364,7 @@
       case "sel-all": shownFigs().forEach((f) => picked.add(f.dataset.id)); return syncSelect();
       case "sel-clear": picked.clear(); lastPicked = null; return syncSelect();
       case "sel-edit": return openBulk();
+      case "sel-del": return deletePicked();
       case "folder-new": return newFolder();
       case "q-add": return openQueueEntry(null, "other");
       case "q-add-vgen": return openQueueEntry(null, "vgen");
@@ -1834,10 +1836,8 @@
     row.show_in_gallery = !row.show_in_gallery;
     redraw();
   }
-  async function deleteArt(row) {
-    const n = photosIn(row).length, svc = E.services.find((s) => s.id === row.service_id);
-    if (!await ask({ title: `Delete “${row.title}”?`, yes: n > 1 ? `Delete all ${n} pictures` : "Delete post", forever: true, imgs: photosIn(row).map((p) => src(p.path)),
-      text: `${n > 1 ? `This whole album of ${n} pictures` : "This artwork"} is removed from your site and storage when you press Save page.${svc ? ` It's also an example for ${svc.name}.` : ""} To only hide it, use the eye button instead.` })) return false;
+  /** Takes one post out of the page, with everything that points to it. */
+  function dropArt(row) {
     E.arts = E.arts.filter((a) => a.id !== row.id);
     if (E.site.artwork_characters) delete E.site.artwork_characters[row.id];
     if (E.site.artwork_dates) delete E.site.artwork_dates[row.id];
@@ -1851,6 +1851,12 @@
     ["character_thumbnails", "character_thumbnails_light"].forEach((map) => Object.keys(E.site[map] || {}).forEach((key) => { const value = E.site[map][key]; if ((typeof value === "string" ? value : value?.artwork_id) === row.id) delete E.site[map][key]; }));
     E.queue.forEach((q) => { if (q.artwork_id === row.id) q.artwork_id = null; }); // a completed request loses its artwork
     (E.site.proofs?.items || []).forEach((p) => { if (p.artwork_id === row.id) p.artwork_id = null; }); // so does a linked client proof
+  }
+  async function deleteArt(row) {
+    const n = photosIn(row).length, svc = E.services.find((s) => s.id === row.service_id);
+    if (!await ask({ title: `Delete “${row.title}”?`, yes: n > 1 ? `Delete all ${n} pictures` : "Delete post", forever: true, imgs: photosIn(row).map((p) => src(p.path)),
+      text: `${n > 1 ? `This whole album of ${n} pictures` : "This artwork"} is removed from your site and storage when you press Save page.${svc ? ` It's also an example for ${svc.name}.` : ""} To only hide it, use the eye button instead.` })) return false;
+    dropArt(row);
     redraw();
     return true;
   }
@@ -3126,14 +3132,15 @@
       if (card.dataset.dec || !f) return;
       card.dataset.dec = "1";
       card.insertAdjacentHTML("beforeend", `<span class="ed-ui ed-art-tools ed-folder-tools">
-        ${folderQ ? "" : `<span class="ed-btn ed-folder-grip" title="Drag to reorder" aria-hidden="true">⠿</span>`}
+        ${folderQ || galleryFilter === "all" ? "" : `<span class="ed-btn ed-folder-grip" title="Drag to reorder" aria-hidden="true">⠿</span>`}
         <span class="ed-btn" role="button" tabindex="0" data-act="folder-rename" title="Rename">${ICON.pencil}</span>
         <span class="ed-btn" role="button" tabindex="0" data-act="folder-thumbnail" title="Choose or remove thumbnail">▧</span>
         <span class="ed-btn" role="button" tabindex="0" data-act="folder-move" title="Move into another folder">${ICON.move}</span>
         <span class="ed-btn" role="button" tabindex="0" data-act="folder-hide" title="${f.hidden ? "Show to visitors again" : "Hide from visitors (with everything in it)"}">${f.hidden ? ICON.eyeOff : ICON.eye}</span>
         <span class="ed-btn ed-x" role="button" tabindex="0" data-act="folder-del" title="Delete folder">✕</span></span>`);
     });
-    // while searching, only some folders show: no dragging (it would mix up the order) and no new-folder tile
+    // while searching, only some folders show: no dragging (it would mix up the order) and no new-folder tile.
+    // The All tab mixes the folders of every tab: no dragging there either
     if (!folderQ && !$(":scope > .ed-new-tile", grid)) grid.insertAdjacentHTML("beforeend", `<button type="button" class="ed-ui ed-new-tile folder-new-tile" data-act="folder-new">${ICON.folder} ＋ New folder</button>`);
     if (!grid._sortable) {
       grid._sortable = new Sortable(grid, {
@@ -3184,15 +3191,18 @@
   }
 
   async function newFolder() {
-    if (!CATEGORIES.includes(galleryFilter)) return say("Open the Commission, Fanart or Characters tab first, then add folders there.");
-    if (galleryFolder && !hasParent) return needSql();
-    const where = placeName(galleryFilter, galleryFolder);
+    // on the All tab, first ask where it goes
+    const at = CATEGORIES.includes(galleryFilter) ? { cat: galleryFilter, id: galleryFolder }
+      : await pickFolder({ title: "Where should the new folder go?", note: "Pick a category, or a folder to put it inside.", cats: CATEGORIES });
+    if (!at) return;
+    if (at.id && !hasParent) return needSql();
+    const where = placeName(at.cat, at.id);
     const out = await itemWindow(`New folder in ${where}`, [{ key: "name", label: "Folder name, e.g. Minecraft" }], { name: "" });
     if (!out?.name) return;
-    const sibs = kidsOf(galleryFilter, galleryFolder);
+    const sibs = kidsOf(at.cat, at.id);
     if (sibs.some((f) => f.name.toLowerCase() === out.name.toLowerCase())) return say(`${where} already has a folder called “${out.name}”.`, true);
-    const row = { id: uid(), category: galleryFilter, name: out.name, position: Math.max(0, ...sibs.map((f) => f.position)) + 1, created_at: new Date().toISOString(), hidden: false };
-    if (hasParent) row.parent_id = galleryFolder || null;
+    const row = { id: uid(), category: at.cat, name: out.name, position: Math.max(0, ...sibs.map((f) => f.position)) + 1, created_at: new Date().toISOString(), hidden: false };
+    if (hasParent) row.parent_id = at.id || null;
     E.subcats.push(row);
     redraw();
     say(`Folder “${out.name}” added. Open it to post straight into it, or use the folder-arrow button on any artwork to move it in.`);
@@ -3259,7 +3269,7 @@
 
   /* =========================================================
      SELECTING SEVERAL ARTWORKS: give them all the same framing,
-     color tone, service or background at once
+     color tone, service or background at once, or delete them
      ========================================================= */
   let selecting = false, lastPicked = null;
   const picked = new Set(); // ids of the selected posts
@@ -3274,7 +3284,7 @@
     $("#ed-select-btn").hidden = shown; // its "Done" button ends it
     $("#ed-bar").classList.toggle("is-selecting", shown);
     $("#sel-count").textContent = picked.size ? `${plural(picked.size, "artwork")} selected` : "Click artworks to select them";
-    $("#sel-edit").disabled = $("#sel-clear").disabled = !picked.size;
+    $("#sel-edit").disabled = $("#sel-del").disabled = $("#sel-clear").disabled = !picked.size;
   }
   window.addEventListener("hashchange", () => setTimeout(syncSelect)); // leaving the Artwork page hides the selection row
   function setSelecting(on) {
@@ -3282,7 +3292,7 @@
     if (!on) { picked.clear(); lastPicked = null; }
     if (on && currentRoute().route !== "artwork") location.hash = "#artwork"; // pressed on another page: go to the artworks
     syncSelect();
-    if (on) say("Click artworks to select them (Shift-click selects a range), then press Edit selected.");
+    if (on) say("Click artworks to select them (Shift-click selects a range), then press Edit selected or Delete selected.");
   }
   /** Ticks or unticks one artwork; with Shift, everything between it and the last one clicked. */
   function pickFig(f, range) {
@@ -3295,6 +3305,24 @@
     else picked.add(id);
     lastPicked = id;
     syncSelect();
+  }
+
+  /** Deletes every selected post after one confirmation (with the password, like deleting a single one). */
+  async function deletePicked() {
+    const rows = E.arts.filter((a) => picked.has(a.id));
+    if (!rows.length) return say("Select some artworks first.");
+    if (rows.length === 1) return deleteArt(rows[0]);
+    const pics = rows.flatMap((r) => photosIn(r).map((p) => src(p.path)));
+    const examples = rows.filter((r) => E.services.some((s) => s.id === r.service_id)).length;
+    const unseen = rows.length - shownFigs().filter((f) => picked.has(f.dataset.id)).length; // ticked in another tab or folder, or before filtering
+    if (!await ask({ title: `Delete ${plural(rows.length, "artwork")}?`, yes: `Delete ${plural(rows.length, "artwork")}`, forever: true, imgs: rows.map((r) => src(r.image_path)),
+      text: `They are removed from your site and storage when you press Save page${pics.length > rows.length ? ` (${plural(pics.length, "picture")} in all, with the albums)` : ""}.`
+        + (unseen > 0 ? ` ${unseen} of them ${unseen === 1 ? "isn't" : "aren't"} on the screen right now (selected in another tab, folder or filter).` : "")
+        + (examples ? ` ${examples} of them ${examples === 1 ? "is a service example" : "are service examples"}.` : "") })) return;
+    rows.forEach(dropArt);
+    picked.clear(); lastPicked = null;
+    redraw();
+    say(`${plural(rows.length, "artwork")} deleted. Press Save page to publish it, or Cancel to bring them back.`);
   }
 
   const bulkModal = $("#bulk-modal");
