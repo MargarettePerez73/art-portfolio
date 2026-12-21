@@ -279,7 +279,7 @@ html[data-theme="light"] .ed-add { color: #7d5d17; border-color: rgba(148, 111, 
 .ed-low[aria-pressed="true"] { background: linear-gradient(180deg, #ddb85f, #a8832f); color: #17181b; }
 .ed-low[aria-pressed="true"] span::after { content: " ✓"; }
 .lightbox .ed-low { top: 3.5rem; right: .7rem; }
-.zoom .ed-low { top: calc(1rem + env(safe-area-inset-top)); right: 1rem; height: 44px; }
+.zoom .ed-low { top: calc(1rem + env(safe-area-inset-top)); right: calc(1.6rem + 44px); height: 44px; } /* left of the ✕ */
 .is-editing .lightbox.is-artwork .lb-count { right: 6.2rem; top: .95rem; } /* album counter moves aside for it */
 
 /* big "+" tiles inside grids */
@@ -695,12 +695,8 @@ html[data-theme="light"] .mention-list b { color: #8a6516; }
 .date-hint.is-missing { color: var(--gold); }
 .date-hint small { display: block; margin-top: .2rem; color: var(--bone-dim); font-size: .72rem; overflow-wrap: anywhere; }
 
-/* artwork window: the picture opens in the full quality view, where ✕ (not "Back to gallery") brings you back */
+/* artwork window: clicking the picture opens it in the full quality view */
 #art-preview { cursor: zoom-in; }
-.zoom-x { display: none; }
-.zoom.is-edit-view .zoom-close { display: none; }
-.zoom.is-edit-view .zoom-x { display: grid; position: absolute; top: calc(1rem + env(safe-area-inset-top)); right: 1rem; z-index: 6; width: 44px; height: 44px; }
-.zoom.is-edit-view .ed-low { right: calc(1.6rem + 44px); }
 .quality-field { display: grid; gap: .35rem; }
 .quality-field .check.toggle { align-self: start; }
 /* Edit selected: where they are, and the button that moves them */

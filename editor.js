@@ -1368,7 +1368,6 @@
       case "sel-all": shownFigs().forEach((f) => picked.add(f.dataset.id)); return syncSelect();
       case "sel-clear": picked.clear(); lastPicked = null; return syncSelect();
       case "sel-edit": return openBulk();
-      case "zoom-x": return zoom.close();
       case "folder-new": return newFolder();
       case "q-add": return openQueueEntry(null, "other");
       case "q-add-vgen": return openQueueEntry(null, "vgen");
@@ -2569,13 +2568,10 @@
   // click outside the pop-up (or Esc) closes it, without closing the whole artwork window
   document.addEventListener("pointerdown", (e) => { if (datePopOpen() && !e.target.closest("#f-date")) closeDatePop(false); });
   /* the picture in the artwork window opens in the full quality view; its ✕ brings you back here */
+  zoom.addEventListener("close", () => { if (zoom.classList.contains("is-edit-view")) { zoom.classList.remove("is-edit-view"); syncLbQuality(); } });
   $("#art-preview").addEventListener("click", () => {
     const path = selPic().path, clean = (s) => String(s).replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
     const ext = (src(path).split("?")[0].match(/\.(\w{3,4})$/) || [, "png"])[1];
-    if (!$("#zoom-x")) {
-      zoom.insertAdjacentHTML("beforeend", `<button type="button" class="ed-ui lb-btn zoom-x" id="zoom-x" data-act="zoom-x" aria-label="Close" title="Close">✕</button>`);
-      zoom.addEventListener("close", () => { if (zoom.classList.contains("is-edit-view")) { zoom.classList.remove("is-edit-view"); syncLbQuality(); } });
-    }
     zoom.classList.add("is-edit-view", "is-artwork"); // is-artwork shows the low-quality switch
     $("#zoom-low")?.setAttribute("aria-pressed", String($("#f-quality").checked));
     openZoom(src(path), $("#f-title").value, `${clean($("#f-title").value) || "artwork"}.${ext}`);
