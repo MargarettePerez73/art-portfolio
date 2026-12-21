@@ -694,3 +694,15 @@ html[data-theme="light"] .mention-list b { color: #8a6516; }
 .date-hint { margin: 0; color: var(--bone-dim); font: 500 .8rem/1.35 var(--body); letter-spacing: 0; text-transform: none; }
 .date-hint.is-missing { color: var(--gold); }
 .date-hint small { display: block; margin-top: .2rem; color: var(--bone-dim); font-size: .72rem; overflow-wrap: anywhere; }
+
+/* artwork window: the picture opens in the full quality view, where ✕ (not "Back to gallery") brings you back */
+#art-preview { cursor: zoom-in; }
+.zoom-x { display: none; }
+.zoom.is-edit-view .zoom-close { display: none; }
+.zoom.is-edit-view .zoom-x { display: grid; position: absolute; top: calc(1rem + env(safe-area-inset-top)); right: 1rem; z-index: 6; width: 44px; height: 44px; }
+.zoom.is-edit-view .ed-low { right: calc(1.6rem + 44px); }
+.quality-field { display: grid; gap: .35rem; }
+.quality-field .check.toggle { align-self: start; }
+/* Edit selected: where they are, and the button that moves them */
+.bulk-place { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .8rem; padding: .6rem .8rem; border-radius: 10px; border: 1px solid var(--line); background: var(--ink); }
+.bulk-place b { color: var(--bone); }

@@ -225,7 +225,6 @@
     <span class="ed-ui ed-bar-select" id="ed-select-bar" role="group" aria-label="Selected artworks" hidden>
       <span class="ed-select-count" id="sel-count" aria-live="polite"></span>
       <button class="btn btn-primary gloss" type="button" data-act="sel-edit" id="sel-edit">Edit selected</button>
-      <button class="btn btn-danger gloss" type="button" data-act="sel-del" id="sel-del">Delete selected</button>
       <button class="btn btn-ghost gloss" type="button" data-act="sel-all">Select all</button>
       <button class="btn btn-ghost gloss" type="button" data-act="sel-clear" id="sel-clear">Clear</button>
       <button class="btn btn-ghost gloss" type="button" data-act="select-mode">Done</button>
@@ -235,7 +234,7 @@
       <button class="btn btn-primary gloss" type="button" id="ed-save" disabled>Save page</button>
     </span>
     <span class="ed-bar-links">
-      <button type="button" class="ed-ui" id="ed-select-btn" data-act="select-mode" title="Select several artworks to change their framing, color tone, service, background or quality at once, or to delete them">Select artworks</button>
+      <button type="button" class="ed-ui" id="ed-select-btn" data-act="select-mode" title="Select several artworks to change their framing, color tone, service, background or quality at once, move them to a folder, or delete them (all in Edit selected)">Select artworks</button>
       <button type="button" id="ed-usage" title="How much of your free Supabase space is used">Space used</button>
       <button type="button" id="ed-exit" title="Close the editor (you stay signed in)">Exit</button>
       <button type="button" id="ed-signout" title="Close the editor and sign out">Sign out</button>
@@ -275,7 +274,7 @@
       </div>
       <div class="ed-form-body">
         <div class="ed-preview">
-          <div class="art-stage"><img id="art-preview" alt="" /><span class="art-stage-badge" id="art-stage-badge" hidden>Cover</span></div>
+          <div class="art-stage"><img id="art-preview" alt="" title="Click to view in full quality" /><span class="art-stage-badge" id="art-stage-badge" hidden>Cover</span></div>
           <div class="art-strip" id="art-strip" aria-label="Pictures in this post"></div>
           <p class="muted small" id="art-pics-hint"></p>
           <div class="art-pic-panel" id="art-pic-panel"></div>
@@ -338,10 +337,10 @@
             <div class="tone-other-saved" id="tone-other-saved"></div>
             <p class="muted small">Shown as its color style on the artwork. What you type is saved here for your next “Other” artworks.</p>
           </div>
-          <label>Picture quality
-            <select id="f-quality">${QUALITY_OPTIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select>
+          <div class="quality-field">
+            <label class="check toggle"><input type="checkbox" id="f-quality" /><span>Low quality <small class="muted">(the original file is lost)</small></span></label>
             <small class="muted">Low-quality copies get a broken-picture badge in the viewer that explains why.</small>
-          </label>
+          </div>
           <div class="client-box" id="client-box" hidden>
             <div class="row">
               <label>Commission source
@@ -451,6 +450,10 @@
       <div class="modal-head"><h2 id="bulk-title">Edit selected artworks</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
       <div class="how-thumbs" id="bulk-thumbs"></div>
       <p class="muted small" id="bulk-note" hidden></p>
+      <div class="bulk-place">
+        <span class="muted small">Folder: <b id="bulk-place"></b></span>
+        <button class="btn btn-ghost gloss" type="button" id="bulk-move">Move to folder</button>
+      </div>
       <div class="row">
         <label>Framing<select id="b-framing"></select></label>
         <label>Color tone<select id="b-tone"></select></label>
@@ -476,9 +479,10 @@
         <p class="muted small" id="b-characters-note"></p>
       </section>
       <p class="muted small">A field that says “Different…” keeps each artwork's own value. Pick something there to give them all the same one.</p>
-      <div class="modal-actions">
-        <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
+      <div class="modal-actions ed-actions">
+        <button class="btn btn-danger gloss" type="button" id="bulk-del">Delete selected</button>
         <span class="spacer"></span>
+        <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
         <button class="btn btn-primary gloss" type="submit">Apply</button>
       </div>
     </form>
@@ -1364,7 +1368,7 @@
       case "sel-all": shownFigs().forEach((f) => picked.add(f.dataset.id)); return syncSelect();
       case "sel-clear": picked.clear(); lastPicked = null; return syncSelect();
       case "sel-edit": return openBulk();
-      case "sel-del": return deletePicked();
+      case "zoom-x": return zoom.close();
       case "folder-new": return newFolder();
       case "q-add": return openQueueEntry(null, "other");
       case "q-add-vgen": return openQueueEntry(null, "vgen");
@@ -1386,6 +1390,11 @@
         return openArt(row);
       }
       case "low-quality": {
+        if (zoom.classList.contains("is-edit-view")) { // opened from the artwork window: this is that window's switch (kept with Done)
+          const low = ($("#f-quality").checked = !$("#f-quality").checked);
+          $("#zoom-low").setAttribute("aria-pressed", String(low));
+          return say(`${low ? "Marked as low quality" : "No longer marked as low quality"}. Press Done, then Save page to keep it.`);
+        }
         const row = E.arts.find((a) => a.id === lbList[lbIndex]?.id);
         if (!row) return;
         const low = !qualityOf(row.id);
@@ -2350,7 +2359,7 @@
     const projects = E.site.projects?.items || [];
     $("#f-project").innerHTML = `<option value="">None</option>` + projects.map((p) => `<option value="${esc(p.id)}">${esc(p.title || "Untitled project")}</option>`).join("");
     $("#f-project").value = E.site.artwork_projects?.[item.id] || "";
-    $("#f-quality").value = qualityOf(item.id);
+    $("#f-quality").checked = !!qualityOf(item.id);
     $("#art-error").hidden = true;
     renderPics(); // fills the main fields with the post's details
     artModal.showModal();
@@ -2559,6 +2568,18 @@
   monthList.addEventListener("click", (e) => e.preventDefault()); // the list sits in the label: don't let the click reopen it
   // click outside the pop-up (or Esc) closes it, without closing the whole artwork window
   document.addEventListener("pointerdown", (e) => { if (datePopOpen() && !e.target.closest("#f-date")) closeDatePop(false); });
+  /* the picture in the artwork window opens in the full quality view; its ✕ brings you back here */
+  $("#art-preview").addEventListener("click", () => {
+    const path = selPic().path, clean = (s) => String(s).replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+    const ext = (src(path).split("?")[0].match(/\.(\w{3,4})$/) || [, "png"])[1];
+    if (!$("#zoom-x")) {
+      zoom.insertAdjacentHTML("beforeend", `<button type="button" class="ed-ui lb-btn zoom-x" id="zoom-x" data-act="zoom-x" aria-label="Close" title="Close">✕</button>`);
+      zoom.addEventListener("close", () => { if (zoom.classList.contains("is-edit-view")) { zoom.classList.remove("is-edit-view"); syncLbQuality(); } });
+    }
+    zoom.classList.add("is-edit-view", "is-artwork"); // is-artwork shows the low-quality switch
+    $("#zoom-low")?.setAttribute("aria-pressed", String($("#f-quality").checked));
+    openZoom(src(path), $("#f-title").value, `${clean($("#f-title").value) || "artwork"}.${ext}`);
+  });
   artModal.addEventListener("cancel", (e) => { if (datePopOpen()) { e.preventDefault(); e.stopImmediatePropagation(); closeDatePop(); } }, true);
   $("#f-date-pop").addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeDatePop(); }
@@ -2811,7 +2832,7 @@
     E.site.artwork_projects ??= {};
     if ((E.site.projects?.items || []).some((p) => p.id === $("#f-project").value)) E.site.artwork_projects[row.id] = $("#f-project").value;
     else delete E.site.artwork_projects[row.id];
-    setQuality(row.id, $("#f-quality").value);
+    setQuality(row.id, $("#f-quality").checked);
     E.site.proofs ??= {};
     E.site.proofs.items = [...(E.site.proofs.items || []).filter((p) => p.artwork_id !== row.id), ...proofDraft];
     E.site.artwork_characters ??= {};
@@ -3284,7 +3305,7 @@
     $("#ed-select-btn").hidden = shown; // its "Done" button ends it
     $("#ed-bar").classList.toggle("is-selecting", shown);
     $("#sel-count").textContent = picked.size ? `${plural(picked.size, "artwork")} selected` : "Click artworks to select them";
-    $("#sel-edit").disabled = $("#sel-del").disabled = $("#sel-clear").disabled = !picked.size;
+    $("#sel-edit").disabled = $("#sel-clear").disabled = !picked.size;
   }
   window.addEventListener("hashchange", () => setTimeout(syncSelect)); // leaving the Artwork page hides the selection row
   function setSelecting(on) {
@@ -3292,7 +3313,7 @@
     if (!on) { picked.clear(); lastPicked = null; }
     if (on && currentRoute().route !== "artwork") location.hash = "#artwork"; // pressed on another page: go to the artworks
     syncSelect();
-    if (on) say("Click artworks to select them (Shift-click selects a range), then press Edit selected or Delete selected.");
+    if (on) say("Click artworks to select them (Shift-click selects a range), then press Edit selected to change, move or delete them.");
   }
   /** Ticks or unticks one artwork; with Shift, everything between it and the last one clicked. */
   function pickFig(f, range) {
@@ -3305,6 +3326,21 @@
     else picked.add(id);
     lastPicked = id;
     syncSelect();
+  }
+
+  /** Moves every selected post into one category or folder. */
+  async function movePicked() {
+    const rows = E.arts.filter((a) => picked.has(a.id));
+    if (!rows.length) return say("Select some artworks first.");
+    const at = (r) => `${r.category}|${r.subcategory_id || ""}`, together = rows.every((r) => at(r) === at(rows[0]));
+    const to = await pickFolder({ title: `Move ${plural(rows.length, "artwork")} to…`, note: "Pick a category, or a folder inside one.", cats: CATEGORIES,
+      current: together ? { cat: rows[0].category, id: rows[0].subcategory_id || null } : null });
+    if (!to) return;
+    const moving = rows.filter((r) => at(r) !== `${to.cat}|${to.id || ""}`);
+    if (!moving.length) return say(`They're already in ${placeName(to.cat, to.id)}.`);
+    moving.forEach((r) => { r.category = to.cat; r.subcategory_id = to.id; });
+    redraw();
+    say(`${plural(moving.length, "artwork")} moved to ${placeName(to.cat, to.id)}. Press Save page to publish it.`);
   }
 
   /** Deletes every selected post after one confirmation (with the password, like deleting a single one). */
@@ -3391,6 +3427,17 @@
     characterTagsModal.showModal();
   });
 
+  /** Where the selected artworks are: one place, or how many different ones. */
+  function showBulkPlace() {
+    const places = new Set(bulkRows.map((r) => placeName(r.category, r.subcategory_id || null)));
+    $("#bulk-place").textContent = places.size === 1 ? [...places][0] : `${places.size} different places`;
+  }
+  // Move and Delete happen right away (not with Apply), like the buttons on each artwork
+  $("#bulk-move").addEventListener("click", async () => { await movePicked(); if (bulkModal.open) showBulkPlace(); });
+  $("#bulk-del").addEventListener("click", async () => {
+    await deletePicked();
+    if (!bulkRows.some((r) => E.arts.includes(r))) bulkModal.close(); // deleted: nothing left to edit
+  });
   function openBulk() {
     bulkRows = E.arts.filter((a) => picked.has(a.id));
     if (!bulkRows.length) return say("Select some artworks first.");
@@ -3400,6 +3447,7 @@
       (bulkRows.length > 6 ? `<b>+${bulkRows.length - 6} more</b>` : "");
     $("#bulk-note").textContent = ownPics ? `${plural(ownPics, "album picture")} with ${ownPics === 1 ? "its" : "their"} own details change${ownPics === 1 ? "s" : ""} too.` : "";
     $("#bulk-note").hidden = !ownPics;
+    showBulkPlace();
     fillBulkSelect($("#b-framing"), units.map((u) => u.framing), [["", "— Not set —"], ...Object.entries(FRAMING_LABEL)], "Different framing");
     fillBulkSelect($("#b-tone"), units.map((u) => u.tone), [["dull", "Dull / dark"], ["light", "Light (own section)"], ["other", "Other (section at the very bottom)"]], "Different tone");
     fillBulkSelect($("#b-service"), units.map((u) => u.svc), [["", "— Not a service example —"], ...E.services.map((s) => [s.id, s.name])], "Different service");

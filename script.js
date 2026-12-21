@@ -1838,7 +1838,7 @@ function renderGallery() {
   const folderGrid = !routeCharacter && (kids.length || EDITING) ? `
     <section class="folder-block ${fShut ? "is-collapsed" : ""}">
       <div class="folders-top"><h2 class="sub-heading folders-heading"><button type="button" class="sub-toggle folders-toggle" data-folders="${esc(place)}" aria-expanded="${!fShut}">
-        ${FOLDER}<span class="sub-name">${galleryFolder ? "Folders inside" : "Folders"}</span>
+        ${FOLDER}<span class="sub-name">${galleryFolder ? "Gallery inside" : "Gallery"}</span>
         <span class="sub-line"></span><small>${kids.length}</small>
         ${CHEVRON}
       </button></h2>
@@ -2455,10 +2455,13 @@ function zTo(s, cx = zStage.clientWidth / 2, cy = zStage.clientHeight / 2) {
   zApply();
 }
 const zFit = () => { Z.fit = Math.min(zStage.clientWidth / Z.w, zStage.clientHeight / Z.h); };
-async function openZoom() {
+let zSrc = "", zName = ""; // the picture shown, and its file name for Download (none: the viewer's own)
+/** Opens a picture in full quality: the viewer's own, or another one (the editor's artwork window opens its picture here too). */
+async function openZoom(src = $("#lb-img").src, alt = $("#lb-img").alt, name = "") {
+  zSrc = src; zName = name;
   zImg.style.visibility = "hidden";
-  zImg.alt = $("#lb-img").alt;
-  zImg.src = $("#lb-img").src;
+  zImg.alt = alt;
+  zImg.src = src;
   $("#zoom-label").textContent = "…"; $("#zoom-size").textContent = "Loading full quality…";
   zoom.showModal();
   try { await zImg.decode(); } catch { $("#zoom-size").textContent = "Couldn't load this picture."; return; }
@@ -2471,10 +2474,10 @@ async function openZoom() {
   $("#zoom-size").textContent = `${Z.w} × ${Z.h} px`;
   zImg.style.visibility = "";
 }
-$("#lb-full").onclick = openZoom;
+$("#lb-full").onclick = () => openZoom();
 $("#lb-dl").onclick = () => saveFile($("#lb-img").src, currentFileName(), $("#lb-dl"));
-$("#zoom-dl").onclick = () => saveFile($("#lb-img").src, currentFileName());
-$("#lb-img").onclick = openZoom;
+$("#zoom-dl").onclick = () => saveFile(zSrc, zName || currentFileName());
+$("#lb-img").onclick = () => openZoom();
 $("#zoom-close").onclick = () => zoom.close();
 zoom.addEventListener("close", () => zImg.removeAttribute("src"));
 zoom.addEventListener("click", (e) => {
