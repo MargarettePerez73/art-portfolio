@@ -186,17 +186,38 @@
             Filter <span class="refine-count" id="refine-count" hidden></span>
           </button>
           <div class="refine-pop" id="refine-pop" hidden>
+            <label class="refine-row"><span>Group by</span>
+              <select class="refine-select" data-group-by>
+                <option value="tone">Color tone</option>
+                <option value="year">Year</option>
+                <option value="none">No groups</option>
+              </select>
+            </label>
+            <label class="refine-row"><span>Sort by</span>
+              <select class="refine-select" data-sort-by>
+                <option value="date">Date</option>
+                <option value="title">Title</option>
+              </select>
+            </label>
+            <div class="refine-row"><span aria-hidden="true">Order</span>
+              <button type="button" class="refine-sort refine-sort-flip" id="refine-sort-flip"></button>
+            </div>
+            <p class="refine-label">Color tone</p>
+            <div class="refine-inline">
+              <label class="refine-opt"><input type="checkbox" value="dull" data-tone /> Dull</label>
+              <label class="refine-opt"><input type="checkbox" value="light" data-tone /> Light</label>
+              <label class="refine-opt"><input type="checkbox" value="other" data-tone /> Other</label>
+            </div>
             <p class="refine-label">Framing</p>
             <label class="refine-opt"><input type="checkbox" value="headshot" data-framing /> Headshot</label>
             <label class="refine-opt"><input type="checkbox" value="halfbody" data-framing /> Half body</label>
             <label class="refine-opt"><input type="checkbox" value="fullbody" data-framing /> Full body</label>
-            <p class="refine-label">Background</p>
-            <label class="refine-opt"><input type="checkbox" id="refine-bg" /> With background</label>
-            <p class="refine-label">Sort</p>
-            <select class="refine-sort" id="refine-sort" aria-label="Sort artworks">
-              <option value="newest" selected>Newest date</option>
-              <option value="oldest">Oldest date</option>
-            </select>
+            <p class="refine-label" id="refine-bg-label">Background</p>
+            <div class="refine-inline" role="radiogroup" aria-labelledby="refine-bg-label">
+              <label class="refine-opt"><input type="radio" name="refine-bg" value="" data-bg checked /> Any</label>
+              <label class="refine-opt"><input type="radio" name="refine-bg" value="with" data-bg /> With</label>
+              <label class="refine-opt"><input type="radio" name="refine-bg" value="without" data-bg /> Without</label>
+            </div>
             <div class="refine-ed" id="refine-ed" hidden>
               <p class="refine-label">Not set yet <small>editor only</small></p>
               <label class="refine-opt"><input type="checkbox" value="framing" data-missing /> No framing</label>
@@ -248,15 +269,57 @@
           <input type="search" data-advanced-filter="service" list="refine-service-options" placeholder="Search services" autocomplete="off" />
           <datalist id="refine-service-options"></datalist>
         </label>
+        <label class="refine-field refine-wide">Characters in the artwork
+          <select class="refine-select" data-advanced-filter="cast">
+            <option value="">Any number</option>
+            <option value="solo">One character</option>
+            <option value="group">Two or more characters</option>
+          </select>
+        </label>
         <div class="refine-field refine-date" role="group" aria-labelledby="refine-date-label">
           <span id="refine-date-label">Date</span>
           <div class="refine-date-row">
-            <select data-advanced-filter="month" aria-label="Month"></select>
-            <select data-advanced-filter="day" aria-label="Day" title="Pick a month first" disabled></select>
-            <select data-advanced-filter="year" aria-label="Year"></select>
+            <select class="refine-select" data-advanced-filter="month" aria-label="Month"></select>
+            <select class="refine-select" data-advanced-filter="day" aria-label="Day" title="Pick a month first" disabled></select>
+            <select class="refine-select" data-advanced-filter="year" aria-label="Year"></select>
+            <select class="refine-select" data-advanced-filter="yearTo" aria-label="To year (for a range of years)" title="Pick a year first" disabled></select>
           </div>
         </div>
       </div>
+      <section class="refine-tabs" role="group" aria-labelledby="refine-sorting-label">
+        <span class="refine-label" id="refine-sorting-label">Sorting</span>
+        <div class="refine-sorting">
+          <label class="refine-field">Group by
+            <select class="refine-select" data-group-by>
+              <option value="tone">Color tone</option>
+              <option value="year">Year</option>
+              <option value="none">No groups</option>
+            </select>
+          </label>
+          <label class="refine-field">Sort by
+            <select class="refine-select" data-sort-by>
+              <option value="date">Date</option>
+              <option value="title">Title</option>
+            </select>
+          </label>
+          <label class="refine-field refine-wide">Order
+            <select class="refine-select" data-sort-dir>
+              <option value="desc">Descending</option>
+              <option value="asc">Ascending</option>
+            </select>
+          </label>
+        </div>
+        <p class="refine-folders-note" id="refine-sort-note" aria-live="polite"></p>
+      </section>
+      <section class="refine-tabs" id="refine-tabs" role="group" aria-labelledby="refine-tabs-label">
+        <span class="refine-label" id="refine-tabs-label">Hide by tab</span>
+        <p class="refine-folders-note">Tick to hide a tab's artworks from All. You still see them in their own tab.</p>
+        <div class="refine-tab-list">
+          <label class="refine-opt"><input type="checkbox" value="commission" data-hide-tab /> Commission</label>
+          <label class="refine-opt"><input type="checkbox" value="fanart" data-hide-tab /> Fanart</label>
+          <label class="refine-opt"><input type="checkbox" value="oc" data-hide-tab /> Characters</label>
+        </div>
+      </section>
       <section class="refine-folders" id="refine-folders" hidden>
         <button type="button" class="refine-folders-toggle" id="refine-folders-toggle" aria-expanded="true" aria-controls="refine-folders-body">
           <span class="refine-label">Hide by folder</span>
@@ -405,7 +468,7 @@
       </div>
       <div class="lb-dots" id="lb-dots" hidden></div>
       <figcaption class="lb-post">
-        <h2><button type="button" id="lb-title" class="lb-filter-title" data-art-filter="title"></button></h2>
+        <h2 id="lb-title" class="lb-title"></h2>
         <section class="lb-description-card" id="lb-description-card" hidden>
           <p id="lb-desc" class="lb-description-value"></p>
         </section>

@@ -1365,7 +1365,7 @@
       case "feat": return openFeatured();
       case "art-move": return moveArt(artOf(b));
       case "select-mode": return setSelecting(b.id === "ed-select-btn"); // "Select artworks" starts (or goes back to it), "Done" ends
-      case "sel-all": shownFigs().forEach((f) => picked.add(f.dataset.id)); return syncSelect();
+      case "sel-all": openFigs().forEach((f) => picked.add(f.dataset.id)); return syncSelect();
       case "sel-clear": picked.clear(); lastPicked = null; return syncSelect();
       case "sel-edit": return openBulk();
       case "folder-new": return newFolder();
@@ -3291,6 +3291,8 @@
   let selecting = false, lastPicked = null;
   const picked = new Set(); // ids of the selected posts
   const shownFigs = () => $$("#gallery .art[data-id]");
+  /** The ones you can see: not in a folded section (Select all and Shift-click leave those alone). */
+  const openFigs = () => shownFigs().filter((f) => !f.closest(".art-group.is-collapsed"));
   function syncSelect() {
     if (!E) return;
     picked.forEach((id) => { if (!E.arts.some((a) => a.id === id)) picked.delete(id); }); // deleted since
@@ -3313,7 +3315,7 @@
   }
   /** Ticks or unticks one artwork; with Shift, everything between it and the last one clicked. */
   function pickFig(f, range) {
-    const id = f.dataset.id, figs = shownFigs();
+    const id = f.dataset.id, figs = openFigs();
     const from = range && lastPicked ? figs.findIndex((x) => x.dataset.id === lastPicked) : -1;
     if (from >= 0) {
       const to = figs.indexOf(f);
@@ -3346,10 +3348,10 @@
     if (rows.length === 1) return deleteArt(rows[0]);
     const pics = rows.flatMap((r) => photosIn(r).map((p) => src(p.path)));
     const examples = rows.filter((r) => E.services.some((s) => s.id === r.service_id)).length;
-    const unseen = rows.length - shownFigs().filter((f) => picked.has(f.dataset.id)).length; // ticked in another tab or folder, or before filtering
+    const unseen = rows.length - openFigs().filter((f) => picked.has(f.dataset.id)).length; // ticked in another tab or folder, before filtering, or in a folded section
     if (!await ask({ title: `Delete ${plural(rows.length, "artwork")}?`, yes: `Delete ${plural(rows.length, "artwork")}`, forever: true, imgs: rows.map((r) => src(r.image_path)),
       text: `They are removed from your site and storage when you press Save page${pics.length > rows.length ? ` (${plural(pics.length, "picture")} in all, with the albums)` : ""}.`
-        + (unseen > 0 ? ` ${unseen} of them ${unseen === 1 ? "isn't" : "aren't"} on the screen right now (selected in another tab, folder or filter).` : "")
+        + (unseen > 0 ? ` ${unseen} of them ${unseen === 1 ? "isn't" : "aren't"} on the screen right now (selected in another tab, folder or filter, or in a folded section).` : "")
         + (examples ? ` ${examples} of them ${examples === 1 ? "is a service example" : "are service examples"}.` : "") })) return;
     rows.forEach(dropArt);
     picked.clear(); lastPicked = null;
