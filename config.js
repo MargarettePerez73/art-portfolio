@@ -1,8 +1,4 @@
-/* =========================================================
-   SITE CONFIG — fill these in after creating your free
-   Supabase project (see SETUP.md). Until then the site shows
-   the built-in starter artworks and the editor stays locked.
-   ========================================================= */
+/* Site config: where the content lives (Supabase) and who can edit it. */
 window.RETTE_CONFIG = {
   // Supabase → Project Settings → API
   SUPABASE_URL: "https://azdeuospsxggvoegsytl.supabase.co",
@@ -11,6 +7,6 @@ window.RETTE_CONFIG = {
   // The account you create in Supabase → Authentication → Users
   ADMIN_EMAIL: "artofrette@gmail.com",
 
-  // Storage bucket created by supabase-setup.sql
+  // Storage bucket that holds the pictures
   BUCKET: "artworks",
 };

@@ -3,7 +3,8 @@
   const cfg = window.RETTE_CONFIG || {};
   let client = null;
 
-  /** Supabase client, or null if config.js isn't filled in / the library didn't load. */
+  /** Supabase client for the editor, or null if config.js isn't filled in / the library isn't loaded.
+      Visitors never load the library: the site reads its content with plain requests (loadContent). */
   function getSupabase() {
     if (client) return client;
     if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY || !window.supabase) return null;
@@ -15,9 +16,12 @@
   const pending = new Map();
   function publicUrl(imagePath) {
     if (pending.has(imagePath)) return pending.get(imagePath).url;
-    const sb = getSupabase();
-    return sb ? sb.storage.from(cfg.BUCKET).getPublicUrl(imagePath).data.publicUrl : imagePath;
+    return cfg.SUPABASE_URL ? `${cfg.SUPABASE_URL}/storage/v1/object/public/${cfg.BUCKET}/${imagePath}` : imagePath;
   }
+  /** Signed in to the editor on this browser? (The Supabase library keeps the session here.) */
+  const hasSession = () => {
+    try { return !!cfg.SUPABASE_URL && !!localStorage.getItem(`sb-${new URL(cfg.SUPABASE_URL).hostname.split(".")[0]}-auth-token`); } catch { return false; }
+  };
 
   /* ---------- secret phrase ----------
      Typing the phrase anywhere on the site (or into any text box, which
@@ -71,14 +75,6 @@
     for (const key of new Set([...Object.keys(base), ...Object.keys(dbValue || {})])) {
       out[key] = { ...(base[key] || {}), ...((dbValue || {})[key] || {}) };
     }
-    // "Good to know" repeated the terms: its one extra point joins the old "Refunds & communication" card, now "Details"
-    const old = (out.rules?.sections || []).find((s) => s.title === "Refunds & communication");
-    if (old) {
-      const refs = (out.rules.general || []).find((g) => /reference/i.test(g));
-      old.title = "Details";
-      old.items = [...(refs ? [refs] : []), ...(old.items || []).map((t) => t.replace("As I'm a college student, response times may occasionally be delayed.", "I'm a college student, so replies can sometimes be slow. Thank you for your patience!"))];
-      out.rules.general = [];
-    }
     return out;
   }
 
@@ -95,22 +91,29 @@
   });
   /** Loads artworks, services and site text. Site text falls back to the defaults in starter-content.js. */
   async function loadContent() {
-    const sb = getSupabase();
     let artworks = [], services = [], subcategories = [], site = null, queue = null;
-    if (sb) {
+    if (cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY) {
+      /** One table's rows, or null if it couldn't be read. */
+      const rows = async (query) => {
+        try {
+          const res = await fetch(`${cfg.SUPABASE_URL}/rest/v1/${query}`, { headers: { apikey: cfg.SUPABASE_ANON_KEY, Authorization: `Bearer ${cfg.SUPABASE_ANON_KEY}` } });
+          if (res.ok) return await res.json();
+          console.warn("Supabase:", query.split("?")[0], res.status);
+        } catch (err) { console.warn("Supabase:", err.message); }
+        return null;
+      };
       const [a, s, c, sub, q] = await Promise.all([
-        sb.from("artworks").select("*").order("position", { ascending: true }),
-        sb.from("services").select("*").order("position", { ascending: true }),
-        sb.from("site_content").select("value").eq("key", "site").maybeSingle(),
-        sb.from("subcategories").select("*").order("position", { ascending: true }),
-        sb.from("queue").select("*").order("created_at", { ascending: true }),
+        rows("artworks?select=*&order=position.asc"),
+        rows("services?select=*&order=position.asc"),
+        rows("site_content?select=value&key=eq.site"),
+        rows("subcategories?select=*&order=position.asc"),
+        rows("queue?select=*&order=created_at.asc"),
       ]);
-      if (!q.error) queue = q.data; // the queue page only shows once its table exists
-      if (!a.error) artworks = a.data.map(fromDbArtwork);
-      if (!s.error) services = s.data.map((r) => ({ ...r, includes: r.includes || [] }));
-      if (!c.error && c.data) site = c.data.value;
-      if (!sub.error) subcategories = sub.data;
-      [a, s, c, sub].forEach((r) => r.error && console.warn("Supabase:", r.error.message));
+      queue = q;
+      if (a) artworks = a.map(fromDbArtwork);
+      if (s) services = s.map((r) => ({ ...r, includes: r.includes || [] }));
+      if (c?.[0]) site = c[0].value;
+      if (sub) subcategories = sub;
     }
     services.forEach((s) => {
       s.photos = servicePhotos(artworks, s.id);
@@ -205,7 +208,7 @@
   setupDrawer();
 
   window.Rette = {
-    cfg, getSupabase, publicUrl, pending, listenForSecret, loadContent, mergeSite, fromDbArtwork, servicePhotos, pickFeatured, newestFirst, byYear, esc, MONTHS, daysInMonth, formatArtDate,
+    cfg, getSupabase, publicUrl, hasSession, pending, listenForSecret, loadContent, mergeSite, fromDbArtwork, servicePhotos, pickFeatured, newestFirst, byYear, esc, MONTHS, daysInMonth, formatArtDate,
     CAT_LABEL, STATUS_LABEL, FRAMING_LABEL, CATEGORIES,
   };
 })();

@@ -2837,7 +2837,7 @@ function renderQueue() {
     const n = line.length + wip.length;
     $(".q-count", a).textContent = n ? n : "";
   });
-  if (!on) { box.innerHTML = EDITING ? '<p class="muted">The queue needs its database table first: run the queue SQL in Supabase, then reload.</p>' : ""; return rendered(); }
+  if (!on) { box.innerHTML = ""; return rendered(); } // the queue couldn't be loaded
   const more = !EDITING && done.length > Q_DONE_SHOWN; // in the editor every card stays on the board, so you can edit it
   const lists = { new: line.filter((x) => x.status === "new"), paid: line.filter((x) => x.status === "paid"), wip, completed: more ? done.slice(0, Q_DONE_SHOWN) : done };
   const order = [...wip, ...line]; // being drawn first, then paid, then new (oldest first)
@@ -2913,18 +2913,18 @@ function loadEditor() {
   loadEditor.busy = true;
   document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "editor.css" }));
   const add = (src) => new Promise((ok, no) => document.body.append(Object.assign(document.createElement("script"), { src, onload: ok, onerror: no })));
-  (window.Sortable ? Promise.resolve() : add("https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"))
+  Promise.all([ // the editor's libraries: Supabase (saving, signing in, uploads) and Sortable (drag to reorder)
+    window.supabase || add("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"),
+    window.Sortable || add("https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"),
+  ])
     .then(() => add("editor.js"))
     .then(() => window.RetteEditor.start())
     .catch(() => toast("Couldn't load the editor. Check your internet connection and try again."))
     .finally(() => (loadEditor.busy = false));
 }
 /** The pencil button shows only when you're signed in. After a reload you go straight back to editing. */
-async function setupEditShortcut() {
-  const sb = Rette.getSupabase();
-  if (!sb) return;
-  const { data } = await sb.auth.getSession();
-  if (!data.session) return;
+function setupEditShortcut() {
+  if (!Rette.hasSession()) return;
   const fab = $("#edit-fab");
   fab.hidden = false;
   fab.addEventListener("click", (e) => { e.preventDefault(); loadEditor(); });

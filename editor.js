@@ -825,7 +825,7 @@
     E.subcats.sort((a, b) => a.position - b.position);
     DATA.artworks = Rette.byYear(E.arts.map(Rette.fromDbArtwork));
     DATA.subcategories = E.subcats;
-    DATA.queue = hasQueue ? E.queue : null;
+    DATA.queue = E.queue;
     DATA.site = E.site;
     DATA.services = E.services.map((s) => ({
       ...s, includes: s.includes || [],
@@ -1013,28 +1013,22 @@
 
   async function enter() {
     say("Opening the editor…");
-    const [a, s, c, sub, nest, queue, qStart, qNotes] = await Promise.all([
+    const [a, s, c, sub, queue, qNotes] = await Promise.all([
       sb.from("artworks").select("*").order("position").order("created_at", { ascending: false }),
       sb.from("services").select("*").order("position"),
       sb.from("site_content").select("value").eq("key", "site").maybeSingle(),
       sb.from("subcategories").select("*").order("position"),
-      sb.from("subcategories").select("parent_id").limit(1),
       sb.from("queue").select("*").order("created_at"),
-      sb.from("queue").select("started_at").limit(1),
       sb.from("queue_notes").select("*"),
     ]);
-    hasStart = !qStart.error;
-    hasNotes = !qNotes.error;
-    hasParent = !nest.error;
-    hasQueue = !queue.error; // until its table exists, the queue stays off
-    const bad = [a, s, c, sub].find((r) => r.error);
+    const bad = [a, s, c, sub, queue, qNotes].find((r) => r.error);
     if (bad) return fail(bad.error, "Couldn't load your content: "); // never edit on top of something that didn't load
     E = {
       arts: a.data,
       services: s.data.map((r) => ({ ...r, includes: r.includes || [] })),
       subcats: sub.data,
-      queue: hasQueue ? queue.data : [],
-      notes: hasNotes ? qNotes.data.map((r) => ({ id: r.queue_id, note: r.note || "" })) : [], // private: never sent to visitors
+      queue: queue.data,
+      notes: qNotes.data.map((r) => ({ id: r.queue_id, note: r.note || "" })), // private: never sent to visitors
       site: Rette.mergeSite(c.data?.value),
     };
     snapshot();
@@ -3362,7 +3356,6 @@
   /* =========================================================
      FOLDERS: Commission, Fanart and OCs hold folders, folders can hold folders
      ========================================================= */
-  let hasParent = true; // false until the database has subcategories.parent_id (folders inside folders)
   const folderById = (id) => (id ? E.subcats.find((f) => f.id === id) : null);
   const folderOfCard = (b) => folderById(b.closest("[data-folder]")?.dataset.folder);
   const kidsOf = (cat, parent) => E.subcats.filter((f) => f.category === cat && (f.parent_id || null) === (parent || null)).sort((x, y) => x.position - y.position);
@@ -3376,7 +3369,6 @@
   const placeName = (cat, id) => (id ? `${TAB_LABEL[cat]} › ${pathName(id)}` : TAB_LABEL[cat]);
   /** Posts with a picture in this folder, or in a folder inside it. */
   const artsIn = (id) => { const ids = new Set(subtree(id)); return E.arts.filter((a) => ids.has(a.subcategory_id) || (a.photos || []).some((p) => ids.has(p.subcategory_id))); };
-  const needSql = () => say("Folders inside folders need one new database field first: run the short folders SQL in Supabase → SQL Editor, then reload this page.", true);
 
   function decorateFolders() {
     const grid = $("#gallery .folders");
@@ -3449,14 +3441,12 @@
     const at = CATEGORIES.includes(galleryFilter) ? { cat: galleryFilter, id: galleryFolder }
       : await pickFolder({ title: "Where should the new folder go?", note: "Pick a category, or a folder to put it inside.", cats: CATEGORIES });
     if (!at) return;
-    if (at.id && !hasParent) return needSql();
     const where = placeName(at.cat, at.id);
     const out = await itemWindow(`New folder in ${where}`, [{ key: "name", label: "Folder name, e.g. Minecraft" }], { name: "" });
     if (!out?.name) return;
     const sibs = kidsOf(at.cat, at.id);
     if (sibs.some((f) => f.name.toLowerCase() === out.name.toLowerCase())) return say(`${where} already has a folder called “${out.name}”.`, true);
-    const row = { id: uid(), category: at.cat, name: out.name, position: Math.max(0, ...sibs.map((f) => f.position)) + 1, created_at: new Date().toISOString(), hidden: false };
-    if (hasParent) row.parent_id = at.id || null;
+    const row = { id: uid(), category: at.cat, name: out.name, position: Math.max(0, ...sibs.map((f) => f.position)) + 1, created_at: new Date().toISOString(), hidden: false, parent_id: at.id || null };
     E.subcats.push(row);
     redraw();
     say(`Folder “${out.name}” added. Open it to post straight into it, or use the folder-arrow button on any artwork to move it in.`);
@@ -3487,7 +3477,6 @@
     redraw();
   }
   async function moveFolder(f) {
-    if (!hasParent) return needSql();
     const to = await pickFolder({ title: `Move “${f.name}” into…`, note: "A folder stays in its own category.", cats: [f.category], current: { cat: f.category, id: f.parent_id || null }, skip: subtree(f.id) });
     if (!to || (to.id || null) === (f.parent_id || null)) return;
     f.parent_id = to.id;
@@ -3802,7 +3791,6 @@
   /* =========================================================
      COMMISSION QUEUE: you add each request yourself and move it along
      ========================================================= */
-  let hasQueue = false, hasStart = false, hasNotes = false;
   const Q_ORDER = ["new", "paid", "wip", "completed"];
   const noteOf = (id) => E.notes.find((n) => n.id === id)?.note || "";
   function setNote(id, text) {
@@ -3830,7 +3818,6 @@
   // 1, 2, 3… (1 when nobody is waiting or in progress), counted apart for VGen
   const newCode = (via) => String(nextQueueNumber(E.queue.filter((x) => isVgen(x) === (via === "vgen"))));
   function decorateQueue() {
-    if (!hasQueue) return;
     decorateBoard($("#queue"), false);
     decorateBoard($("#vgen-queue"), true);
   }
@@ -3876,7 +3863,7 @@
     if (status === "completed") x.completed_at = new Date().toISOString();
     else if (x.status === "completed") x.completed_at = null; // back from Completed: no deadline yet
     x.status = status;
-    if (hasStart && (status === "wip" || status === "completed")) x.started_at ||= new Date().toISOString(); // work has begun
+    if (status === "wip" || status === "completed") x.started_at ||= new Date().toISOString(); // work has begun
     redraw();
   }
   /** Choose the finished artwork. Resolves to its id, "" for "Unlink" (when opts.none), or null when cancelled. */
@@ -3937,7 +3924,7 @@
     qNav = nav || boardOrder(x);
     qDraft = x ? clone(x) : {
       id: uid(), code: newCode(via), service_id: E.services[0]?.id || null, service_name: E.services[0]?.name || "", via,
-      status: "new", artwork_id: null, proofs: [], created_at: new Date().toISOString(), completed_at: null, ...(hasStart ? { started_at: null } : {}),
+      status: "new", artwork_id: null, proofs: [], created_at: new Date().toISOString(), completed_at: null, started_at: null,
     };
     qDraft.proofs ||= [];
     $("#queue-title").textContent = x ? "Edit request" : via === "vgen" ? "Add a VGen commission" : "Add to the queue";
@@ -3945,10 +3932,7 @@
     setStatusOptions(qDraft.status);
     $("#q-start").value = dayOf(qDraft.started_at);
     $("#q-finish").value = dayOf(qDraft.completed_at);
-    $("#q-start").disabled = !hasStart;
     $("#q-note").value = noteOf(qDraft.id);
-    $("#q-note").disabled = !hasNotes;
-    $("#q-note").placeholder = hasNotes ? "e.g. @client on Twitter, wants it by the 20th, paid half via GCash" : "Run the short notes SQL in Supabase first, then reload.";
     setServiceOptions(qDraft.service_id, qDraft.service_name);
     $("#q-delete").hidden = !x;
     $("#q-error").hidden = true;
@@ -3992,7 +3976,7 @@
     $("#q-art-box").hidden = $("#q-proof-box").hidden = qDraft.status !== "completed"; // only finished ones have these
     $("#q-finish-label").textContent = qDraft.status === "completed" ? "Date finished" : "Deadline";
     if (qDraft.status === "completed" && !$("#q-finish").value) $("#q-finish").value = dayOf(new Date().toISOString());
-    if (hasStart && (qDraft.status === "wip" || qDraft.status === "completed") && !$("#q-start").value) $("#q-start").value = dayOf(new Date().toISOString());
+    if ((qDraft.status === "wip" || qDraft.status === "completed") && !$("#q-start").value) $("#q-start").value = dayOf(new Date().toISOString());
     const art = E.arts.find((a) => a.id === qDraft.artwork_id);
     $("#q-art-now").innerHTML = art ? `<img src="${esc(src(art.image_path))}" alt="" /><span>${esc(art.title)}</span>`
       : '<span class="muted small">None yet. Post it on the Artwork page first, then choose it here.</span>';
@@ -4036,9 +4020,9 @@
     Object.assign(qDraft, {
       code, service_id: sid, service_name: sid ? E.services.find((sv) => sv.id === sid).name : typed || qDraft.service_name,
       completed_at: qDraft.status === "completed" ? fromDay(finish) || qDraft.completed_at || new Date().toISOString() : fromDay(finish), // or its deadline
-      ...(hasStart ? { started_at: qDraft.status === "new" || qDraft.status === "paid" ? fromDay(start) : fromDay(start) || qDraft.started_at || null } : {}),
+      started_at: qDraft.status === "new" || qDraft.status === "paid" ? fromDay(start) : fromDay(start) || qDraft.started_at || null,
     });
-    if (hasNotes) setNote(qDraft.id, $("#q-note").value.trim());
+    setNote(qDraft.id, $("#q-note").value.trim());
     if (qEditing) Object.assign(qEditing, qDraft); else E.queue.push(qDraft);
     return true;
   }
@@ -4201,8 +4185,9 @@
       await writeRows("subcategories", ORIG.subcats, next.subcats);
       await writeRows("services", ORIG.services, next.services);
       await writeRows("artworks", ORIG.arts, next.arts);
-      if (hasQueue) { await writeRows("queue", ORIG.queue, next.queue); await removeRows("queue", ORIG.queue, next.queue); }
-      if (hasNotes) await saveNotes(ORIG.notes, next.notes);
+      await writeRows("queue", ORIG.queue, next.queue);
+      await removeRows("queue", ORIG.queue, next.queue);
+      await saveNotes(ORIG.notes, next.notes);
       await removeRows("artworks", ORIG.arts, next.arts);
       await removeRows("services", ORIG.services, next.services);
       await removeRows("subcategories", ORIG.subcats, next.subcats);
