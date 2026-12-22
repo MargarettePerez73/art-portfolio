@@ -1634,7 +1634,7 @@ function artFigure({ a, j, byDesc }, i, tagOf, tagKind = "cat") {
       ${multiIcon(a)}${qualityBadge(a)}
       ${n > 1 ? `<button class="pic-nav prev" type="button" data-flip="-1" aria-label="Previous picture" ${j === 0 ? "hidden" : ""}>‹</button>
       <button class="pic-nav next" type="button" data-flip="1" aria-label="Next picture" ${j === n - 1 ? "hidden" : ""}>›</button>` : ""}
-      <figcaption><span><b class="art-title">${esc(p.title || a.title)}</b>${byDesc ? `<small class="hit">${esc(p.description)}</small>` : p.year || a.year ? filterButton("year", p.year || a.year, picDate(p, a), "art-filter-year") : ""}</span>${tag ? filterButton(tagKind, tagKind === "framing" ? p.framing : p.cat, tag, `tag ${p.cat}`) : ""}</figcaption>
+      <figcaption><span><b class="art-title">${esc(p.title || a.title)}</b>${byDesc ? `<small class="hit">${esc(p.description)}</small>` : p.year || a.year ? `<small class="art-year">${esc(picDate(p, a))}</small>` : ""}</span>${tag ? filterButton(tagKind, tagKind === "framing" ? p.framing : p.cat, tag, `tag ${p.cat}`) : ""}</figcaption>
     </figure>`;
 }
 /** Flip through an album right on its card. */
@@ -1645,9 +1645,9 @@ function flipCard(fig, a, d) {
   img.hidden = false;
   fig.classList.remove("image-error");
   img.src = a.pics[j].url;
-  const title = $(".art-title", fig), year = $(".art-filter-year", fig); // a picture can have its own title and year
+  const title = $(".art-title", fig), year = $(".art-year", fig); // a picture can have its own title and year
   if (title) title.textContent = a.pics[j].title || a.title;
-  if (year) { year.textContent = picDate(a.pics[j], a); year.dataset.filterValue = a.pics[j].year || a.year || ""; }
+  if (year) year.textContent = picDate(a.pics[j], a);
   $(".multi i", fig).textContent = `${j + 1}/${n}`;
   $("[data-flip='-1']", fig).hidden = j === 0;
   $("[data-flip='1']", fig).hidden = j === n - 1;
@@ -2500,8 +2500,8 @@ function openLightbox(list, i, pic = 0) {
   const desc = (p.own ? p.description : p.description || a.description) || "";
   const characters = charactersOf(a);
   const meta = isProjectPhoto ? [] : [
-    `<div class="lb-detail"><dt>Character</dt><dd>${characters.length ? characters.map((name) => filterButton("character", name, name, "lb-detail-value")).join(", ") : '<span class="lb-detail-plain">None tagged</span>'}</dd></div>`,
-    detailRow("Posted", "year", p.year || a.year, Rette.formatArtDate(p.year || a.year, p.month, p.day)),
+    characters.length ? `<div class="lb-detail"><dt>Character</dt><dd>${characters.map((name) => filterButton("character", name, name, "lb-detail-value")).join(", ")}</dd></div>` : "", // left out when none is tagged
+    detailRow("Created", "year", p.year || a.year, Rette.formatArtDate(p.year || a.year, p.month, p.day)),
   ].filter(Boolean);
   const extraMeta = isProjectPhoto ? [] : [
     '<div class="lb-detail"><dt>Dimensions</dt><dd><span class="lb-detail-plain" id="lb-size"></span></dd></div>',

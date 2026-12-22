@@ -312,7 +312,7 @@ html[data-theme="light"] .image-loading { background: rgba(244, 238, 230, .86); 
 .art figcaption .art-title { font: 700 1.1rem/1.1 var(--display); letter-spacing: .05em; text-transform: uppercase; }
 .art-filter-chip { border: 0; padding: 0; color: inherit; background: transparent; font: inherit; text-align: inherit; cursor: pointer; text-decoration: underline dotted transparent; text-underline-offset: .2em; transition: color .2s, text-decoration-color .2s; }
 .art-filter-chip:hover, .art-filter-chip:focus-visible { color: var(--gold); text-decoration-color: currentColor; outline: none; }
-.art figcaption .art-filter-year { display: block; color: var(--bone-dim); font-size: .72rem; letter-spacing: .12em; margin-top: .2rem; }
+.art figcaption .art-year { display: block; color: var(--bone-dim); font-size: .72rem; letter-spacing: .12em; margin-top: .2rem; }
 .tag { font-size: .68rem; letter-spacing: .14em; text-transform: uppercase; padding: .3rem .5rem; border-radius: 999px; background: rgba(255,255,255,.08); white-space: nowrap; }
 .tag.fanart { color: #9fb7d1; } .tag.oc { color: #c9a7c9; } .tag.commission { color: var(--gold); }
 .art:focus-visible { outline: 2px solid var(--rose); outline-offset: 3px; }
