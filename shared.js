@@ -73,7 +73,8 @@
     const base = window.STARTER_SITE || {};
     const out = {};
     for (const key of new Set([...Object.keys(base), ...Object.keys(dbValue || {})])) {
-      out[key] = { ...(base[key] || {}), ...((dbValue || {})[key] || {}) };
+      const saved = (dbValue || {})[key] ?? base[key];
+      out[key] = Array.isArray(saved) ? saved : { ...(base[key] || {}), ...(saved || {}) }; // a list stays a list
     }
     return out;
   }
