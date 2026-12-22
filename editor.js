@@ -243,7 +243,7 @@
 
   <dialog class="gate-modal" id="ed-gate" aria-label="Editor login">
     <div class="gate-card gloss" id="gate-who">
-      <div class="gate-avatar"></div>
+      <div class="gate-avatar is-logo"><img class="only-dark" src="icons/fishbone-white.png" alt="" /><img class="only-light" src="icons/fishbone-black.png" alt="" /></div>
       <p class="eyebrow">Hidden door found</p>
       <h1 class="gate-title">Is that you,<br />rettesu?</h1>
       <div class="gate-actions">
@@ -252,7 +252,7 @@
       </div>
     </div>
     <form class="gate-card gloss" id="gate-pass" hidden>
-      <div class="gate-avatar"></div>
+      <div class="gate-avatar is-logo"><img class="only-dark" src="icons/fishbone-white.png" alt="" /><img class="only-light" src="icons/fishbone-black.png" alt="" /></div>
       <p class="eyebrow">One more thing</p>
       <h1 class="gate-title sm">Confirm your password</h1>
       <input type="email" autocomplete="username" id="pass-user" hidden />
@@ -955,9 +955,6 @@
   let afterLogin = null;
   function openGate(passwordOnly = false, then = enter) {
     afterLogin = then;
-    $$("#ed-gate .gate-avatar").forEach((box) => { // the profile picture of this mode, or the fish logo when none is uploaded (as on Home)
-      box.innerHTML = Rette.avatarHtml(DATA.site.profile);
-    });
     $("#gate-who").hidden = passwordOnly;
     $("#gate-pass").hidden = !passwordOnly;
     $("#pass-error").hidden = true;
@@ -1304,14 +1301,6 @@
     }
     if (!$("#ed-feat")) $(".hero").insertAdjacentHTML("beforeend", `<button type="button" class="ed-ui ed-add ed-feat" id="ed-feat" data-act="feat"></button>`);
     $("#ed-feat").innerHTML = `★ Home pictures: ${FEAT_NAME[E.site.featured?.mode || "order"]} · change`;
-    if (!$("#ed-avatar")) $(".profile-pic").insertAdjacentHTML("beforeend", `<div class="ed-ui ed-avatar" id="ed-avatar"></div>`);
-    // one set of buttons per mode; the theme shows the ones for the mode you're looking at
-    const prof = E.site.profile, pick = 'accept="image/png, image/jpeg, image/webp" hidden';
-    $("#ed-avatar").innerHTML =
-      `<label class="ed-btn only-dark" title="Upload the profile picture for dark mode">${ICON.pencil}<span>Change ☾</span><input type="file" id="ed-avatar-file" data-mode="dark" ${pick} /></label>`
-      + (prof.avatar_path ? `<button type="button" class="ed-btn only-dark" data-act="avatar-logo" title="Show the fish logo in dark mode instead">Use logo</button>` : "")
-      + `<label class="ed-btn only-light" title="Upload the profile picture for light mode">${ICON.pencil}<span>Change ☀</span><input type="file" id="ed-avatar-file-light" data-mode="light" ${pick} /></label>`
-      + (prof.avatar_path_light ? `<button type="button" class="ed-btn only-light" data-act="avatar-same" title="Use the dark mode picture in light mode too">Same as dark</button>` : "");
     if (!$("#lb-edit")) $("#lightbox .lb-stage").insertAdjacentHTML("beforeend", // a pencil on the picture in the viewer: edit this artwork
       `<button type="button" class="ed-ui ed-btn lb-edit" id="lb-edit" data-act="lb-edit" title="Edit this artwork" aria-label="Edit this artwork">${ICON.pencil}<span>Edit</span></button>`);
     if (!$("#lb-low")) { // one tap marks it as low quality, in the viewer and in the full quality view
@@ -1372,8 +1361,6 @@
       case "svc-del": return deleteService(E.services.find((s) => s.id === b.closest("[data-id]").dataset.id));
       case "svc-new": return openService(null);
       case "feat": return openFeatured();
-      case "avatar-logo": E.site.profile.avatar_path = ""; redraw(); return say(E.site.profile.avatar_path_light ? "The fish logo is back in dark mode. Save page to keep it." : "The fish logo is back. Save page to keep it.");
-      case "avatar-same": E.site.profile.avatar_path_light = ""; redraw(); return say("Light mode uses the dark mode profile picture again. Save page to keep it.");
       case "art-move": return moveArt(artOf(b));
       case "select-mode": return setSelecting(b.id === "ed-select-btn"); // "Select artworks" starts (or goes back to it), "Done" ends
       case "sel-all": openFigs().forEach((f) => picked.add(f.dataset.id)); return syncSelect();
@@ -1766,16 +1753,6 @@
     if (!E) return;
     if (e.target.matches("[data-upload=proofs]")) { addProofs(e.target.files); e.target.value = ""; }
     if (e.target.id === "ed-post-file") { postFiles(e.target.files); e.target.value = ""; }
-    if (e.target.id === "ed-avatar-file" || e.target.id === "ed-avatar-file-light") {
-      const light = e.target.dataset.mode === "light";
-      const [file] = usableImages(e.target.files, ["png", "jpeg", "webp"]);
-      e.target.value = "";
-      if (!file) return;
-      E.site.profile[light ? "avatar_path_light" : "avatar_path"] = stage(file);
-      redraw();
-      say(light ? "New profile picture for light mode. Save page to keep it."
-        : `New profile picture for dark mode${E.site.profile.avatar_path_light ? "" : " (light mode uses it too until you give it its own)"}. Save page to keep it.`);
-    }
   });
   function addProofs(files) {
     const good = usableImages(files, ["png", "jpeg", "webp"]);
@@ -3912,8 +3889,6 @@
     (st.site.proofs?.items || []).forEach((p) => p.image_path && out.add(p.image_path));
     (st.site.projects?.items || []).forEach((p) => (p.photos || []).forEach((photo) => photo.path && out.add(photo.path)));
     (st.queue || []).forEach((q) => (q.proofs || []).forEach((p) => p && out.add(p)));
-    if (st.site.profile?.avatar_path) out.add(st.site.profile.avatar_path);
-    if (st.site.profile?.avatar_path_light) out.add(st.site.profile.avatar_path_light);
     return out;
   }
   /** Resize big images and convert to WebP (keeps transparency) to save storage. GIFs and QR codes are kept as they are. */

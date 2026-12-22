@@ -13,7 +13,6 @@ window.STARTER_SITE = {
     handle: "@rettesu",
     tagline: "Digital artist",
     intro: "Inked, moody character art in a dull palette: anime & humanoid characters, OCs, fanarts and yumeship pieces, drawn in heavy lines and muted colors.",
-    avatar_path: "",
     stats: [
       { value: "5.0★", label: "VGen rating" },
       { value: "81", label: "reviews" },

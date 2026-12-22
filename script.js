@@ -476,7 +476,6 @@ function renderSite() {
     el.textContent = site.texts?.[el.dataset.t] || el.dataset.def;
   });
   document.title = `Art of ${site.profile.name}`;
-  renderAvatar(site.profile);
 
   $("#stats").innerHTML = kept(site.profile.stats, (s) => s.value)
     .map(([s, i]) => `<div data-i="${i}"><dt data-f="value" data-ph="5.0★">${esc(s.value)}</dt><dd data-f="label" data-ph="label">${esc(s.label)}</dd></div>`).join("");
@@ -2063,16 +2062,6 @@ function renderGallery() {
   try { renderHomeRecent(); }
   catch (error) { console.error("Could not render Home artwork previews:", error); }
   rendered();
-}
-
-/** The Home profile picture: one for dark mode and one for light mode, or the fish logo when there's none. */
-function renderAvatar(profile) {
-  const box = $("#profile-avatar");
-  const html = Rette.avatarHtml(profile);
-  if (box.dataset.html === html) return;
-  box.dataset.html = html;
-  box.classList.remove("is-logo"); // each picture says itself whether it's the logo
-  box.innerHTML = html;
 }
 
 /* ---------- the Home banner: featured artworks that fade into each other, each cropped as chosen in the editor ---------- */

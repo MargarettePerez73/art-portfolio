@@ -175,19 +175,6 @@
     return d >= 1 && d <= 31 ? `${MONTHS[m - 1]} ${d}, ${y}` : `${MONTHS[m - 1]} ${y}`;
   }
 
-  /* ---------- profile picture: avatar_path in dark mode, avatar_path_light in light mode (the dark one when it's empty) ---------- */
-  const avatarPaths = (profile) => {
-    const dark = profile?.avatar_path || "";
-    return { dark, light: profile?.avatar_path_light || dark };
-  };
-  /** Both pictures; the theme shows one of them. Without a picture, that mode shows the fish logo. */
-  function avatarHtml(profile) {
-    const { dark, light } = avatarPaths(profile);
-    const img = (path, mode, logo) => (path ? `<img class="only-${mode}" src="${esc(publicUrl(path))}" alt="" />`
-      : `<img class="only-${mode} is-logo" src="icons/${logo}" alt="" />`);
-    return img(dark, "dark", "fishbone-white.png") + img(light, "light", "fishbone-black.png");
-  }
-
   /* ---------- phone / tablet menu drawer ---------- */
   function setupDrawer() {
     const menu = document.getElementById("nav-menu");
@@ -218,7 +205,7 @@
   setupDrawer();
 
   window.Rette = {
-    cfg, getSupabase, publicUrl, pending, listenForSecret, loadContent, mergeSite, fromDbArtwork, servicePhotos, pickFeatured, newestFirst, byYear, esc, MONTHS, daysInMonth, formatArtDate, avatarPaths, avatarHtml,
+    cfg, getSupabase, publicUrl, pending, listenForSecret, loadContent, mergeSite, fromDbArtwork, servicePhotos, pickFeatured, newestFirst, byYear, esc, MONTHS, daysInMonth, formatArtDate,
     CAT_LABEL, STATUS_LABEL, FRAMING_LABEL, CATEGORIES,
   };
 })();

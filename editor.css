@@ -13,7 +13,7 @@
   border: 2px solid var(--maroon); box-shadow: 0 0 0 6px rgba(107,53,54,.18), 0 0 40px rgba(140,91,91,.35);
 }
 .gate-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
-.gate-avatar img.is-logo, .gate-avatar.is-logo img { padding: 20%; object-fit: contain; }
+.gate-avatar.is-logo img { padding: 20%; object-fit: contain; }
 .gate-title { font: 900 clamp(2.6rem, 9vw, 3.6rem)/.92 var(--display); text-transform: uppercase; margin-bottom: 1.6rem; }
 .gate-title.sm { font-size: 2.4rem; }
 .gate-actions { display: flex; flex-direction: column; gap: .6rem; margin-top: 1.2rem; }
@@ -358,9 +358,6 @@ html[data-theme="light"] .ed-add { color: #7d5d17; border-color: rgba(148, 111, 
 }
 
 /* Home: which pictures are featured */
-.profile-pic .ed-avatar { position: absolute; left: 50%; bottom: .4rem; translate: -50% 0; z-index: 3; display: flex; gap: .3rem; }
-.profile-pic .ed-avatar .ed-btn { position: static; display: flex; align-items: center; gap: .3rem; padding: 0 .55rem; font-size: .72rem; white-space: nowrap; }
-@media (max-width: 760px) { .profile-pic .ed-avatar { flex-direction: column; align-items: center; } }
 .ed-feat { position: absolute; left: 0; top: 1rem; z-index: 8; margin: 0; } /* on the banner, top left */
 .character-crop-modal:has(.banner-crop) { width: min(760px, 94vw); }
 .character-crop-stage.banner-crop { width: min(660px, 84vw); aspect-ratio: 3 / 1; border-radius: 10px; }
