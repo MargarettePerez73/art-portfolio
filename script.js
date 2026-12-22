@@ -2501,7 +2501,7 @@ function openLightbox(list, i, pic = 0) {
   const characters = charactersOf(a);
   const meta = isProjectPhoto ? [] : [
     characters.length ? `<div class="lb-detail"><dt>Character</dt><dd>${characters.map((name) => filterButton("character", name, name, "lb-detail-value")).join(", ")}</dd></div>` : "", // left out when none is tagged
-    detailRow("Created", "year", p.year || a.year, Rette.formatArtDate(p.year || a.year, p.month, p.day)),
+    p.year || a.year ? `<div class="lb-detail lb-detail-date"><dt>Created</dt><dd><span class="lb-detail-plain lb-date">${esc(Rette.formatArtDate(p.year || a.year, p.month, p.day))}</span></dd></div>` : "",
   ].filter(Boolean);
   const extraMeta = isProjectPhoto ? [] : [
     '<div class="lb-detail"><dt>Dimensions</dt><dd><span class="lb-detail-plain" id="lb-size"></span></dd></div>',

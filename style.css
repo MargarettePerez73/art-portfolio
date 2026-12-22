@@ -341,7 +341,7 @@ html:has(#lightbox[open]) { overflow: hidden; }
 .lb-post button { border: 0; padding: 0; background: transparent; font-family: inherit; cursor: pointer; }
 .lb-post .lb-title { justify-self: center; font: 800 1.6rem/1 var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--bone); }
 .lb-post #lb-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem .6rem; }
-.lb-post #lb-meta .art-filter-chip { color: var(--rose); font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+.lb-post #lb-meta :is(.art-filter-chip, .lb-date) { color: var(--rose); font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
 .lb-post #lb-desc { justify-self: center; width: 100%; margin: .3rem 0 0; color: var(--bone-dim); font-size: .95rem; max-height: 5.2em; overflow: auto; white-space: pre-line; }
 .art figcaption small { display: block; color: var(--bone-dim); font-size: .72rem; letter-spacing: .12em; margin-top: .2rem; }
 .lb-btn {
@@ -2202,8 +2202,8 @@ html[data-theme="light"] .price-local b, html[data-theme="light"] .pay-price b, 
 .lightbox #lb-extra { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem .8rem; margin: 0; }
 .lightbox .lb-detail { gap: .25rem; padding: .55rem 0; border-bottom: 0; }
 .lightbox .lb-detail dt { font-size: .68rem; }
-.lightbox #lb-meta .lb-detail:nth-child(2) { flex-direction: row; align-items: baseline; gap: .35rem; }
-.lightbox #lb-meta .lb-detail:nth-child(2) dt { color: var(--bone-dim); font-size: .78rem; letter-spacing: 0; text-transform: none; }
+.lightbox #lb-meta .lb-detail-date { flex-direction: row; align-items: baseline; gap: .35rem; }
+.lightbox #lb-meta .lb-detail-date dt { color: var(--bone-dim); font-size: .78rem; letter-spacing: 0; text-transform: none; }
 .lightbox .lb-detail-value, .lightbox .lb-detail-plain { color: var(--red-soft); font: 600 .9rem/1.5 var(--body); text-transform: none; letter-spacing: 0; }
 .lightbox .lb-detail-value:hover, .lightbox .lb-detail-value:focus-visible { color: var(--gold); }
 html[data-theme="light"] .lightbox .lb-detail-value, html[data-theme="light"] .lightbox .lb-detail-plain { color: #a33c36; }
