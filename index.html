@@ -341,14 +341,10 @@
 
     <!-- ============ GUIDELINES ============ -->
     <section class="page" data-page="terms" hidden>
-      <nav class="guideline-jump-links" aria-label="Guidelines sections">
-        <span class="guideline-dashes" aria-hidden="true"></span>
-        <a href="#terms/art-usage">Art Usage</a>
-        <span class="guideline-dashes" aria-hidden="true"></span>
-        <a href="#terms/terms-and-conditions">Terms and Conditions</a>
-        <span class="guideline-dashes" aria-hidden="true"></span>
-        <a href="#terms/payment">Payment</a>
-        <span class="guideline-dashes" aria-hidden="true"></span>
+      <nav class="guide-tabs" id="guide-tabs" aria-label="Guidelines sections">
+        <a href="#terms/art-usage" data-guide="art-usage"><span>Art Usage</span></a>
+        <a href="#terms/terms-and-conditions" data-guide="terms-and-conditions"><span>Terms<span class="guide-more"> &amp; Conditions</span></span></a>
+        <a href="#terms/payment" data-guide="payment"><span>Payment</span></a>
       </nav>
       <section class="terms-section" id="art-usage" aria-labelledby="art-usage-title">
         <header class="guideline-section-head">
@@ -415,20 +411,6 @@
           <p class="muted small peso-rate" id="peso-rate" data-prop="payment.local_rate" data-prop-label="Peso rate" data-prop-type="number" data-prop-hint="₱ for every $1. For example 50 makes $10 = ₱500. Leave empty to turn peso prices off" hidden></p>
           <p class="muted" data-bind="payment.note" data-ph="Extra note (optional)"></p>
         </article>
-        <article class="panel gloss support-card" id="support-card" hidden>
-          <div class="support-text">
-            <p class="eyebrow" data-t="pay.support_eyebrow">No commission needed</p>
-            <h2 data-t="pay.support_title">Support me</h2>
-            <p class="muted" data-bind="payment.support_text"></p>
-          </div>
-          <div class="support-actions">
-            <a class="kofi-btn gloss" id="kofi-btn" target="_blank" rel="noopener" data-prop="payment.support_url" data-prop-label="Ko-fi link" data-prop-type="url">
-              <img src="icons/kofi.svg" alt="" /><span><span data-bind="payment.support_button">Buy me a Ko-fi</span><small id="kofi-sub"></small></span>
-            </a>
-            <button class="qr-btn gloss" type="button" id="paypal-btn" hidden data-prop="payment.paypal_email" data-prop-label="PayPal email" data-prop-type="email"><img src="icons/paypal.svg" alt="" />PayPal</button>
-            <div class="qr-btns" id="qr-btns" data-items="payment.support_qr" data-fields="name:Name, e.g. GCash|note:Note under the QR (optional), e.g. account name|image_path:QR picture:qr"></div>
-          </div>
-        </article>
       </section>
     </section>
     <!-- ============ CONTACT ============ -->
@@ -444,6 +426,20 @@
       <div class="platforms" data-platforms data-items="contact.platforms" data-fields="name:Name, e.g. VGen|url:Link:url|desc:Short description:textarea"></div>
       <h2 class="section-title" data-t="contact.socials">Social media</h2>
       <div class="socials" data-socials data-items="contact.socials" data-fields="name:Name, e.g. Instagram|handle:Handle, e.g. @rettesu|url:Link:url"></div>
+      <article class="panel gloss support-card" id="support-card" hidden>
+        <div class="support-text">
+          <p class="eyebrow" data-t="pay.support_eyebrow">No commission needed</p>
+          <h2 data-t="pay.support_title">Support me</h2>
+          <p class="muted" data-bind="payment.support_text"></p>
+        </div>
+        <div class="support-actions">
+          <a class="kofi-btn gloss" id="kofi-btn" target="_blank" rel="noopener" data-prop="payment.support_url" data-prop-label="Ko-fi link" data-prop-type="url">
+            <img src="icons/kofi.svg" alt="" /><span><span data-bind="payment.support_button">Buy me a Ko-fi</span><small id="kofi-sub"></small></span>
+          </a>
+          <button class="qr-btn gloss" type="button" id="paypal-btn" hidden data-prop="payment.paypal_email" data-prop-label="PayPal email" data-prop-type="email"><img src="icons/paypal.svg" alt="" />PayPal</button>
+          <div class="qr-btns" id="qr-btns" data-items="payment.support_qr" data-fields="name:Name, e.g. GCash|note:Note under the QR (optional), e.g. account name|image_path:QR picture:qr"></div>
+        </div>
+      </article>
     </section>
   </main>
 

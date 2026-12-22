@@ -20,7 +20,6 @@
   const ANDROID = /Android/i.test(navigator.userAgent);
   const IMG_TYPES = "image/png, image/jpeg, image/webp, image/gif" + (ANDROID ? ", android/allowCamera" : "");
   /** Old artworks kept only as a low-quality copy (kept in site.artwork_quality: id → "low"; "lost" on older ones means the same). */
-  const QUALITY_OPTIONS = [["", "Original quality"], ["low", "Low quality (the original file is lost)"]];
   const qualityOf = (id) => (E.site.artwork_quality?.[id] ? "low" : "");
   function setQuality(id, low) {
     E.site.artwork_quality ??= {};
@@ -461,11 +460,11 @@
       <div class="client-box" id="b-tone-other-box" hidden>
         <label>What kind of artwork is it?<input type="text" id="b-tone-other" maxlength="40" list="tone-other-options" autocomplete="off" /></label>
       </div>
-      <div class="row">
-        <label>Service example for<select id="b-service"></select></label>
-        <label>Background<select id="b-bg"></select></label>
+      <label>Service example for<select id="b-service"></select></label>
+      <div class="row bulk-toggles">
+        <label class="check toggle"><input type="checkbox" id="b-bg" data-tri /><span>Has a background <small class="bulk-mixed-note">some do, some don't</small></span></label>
+        <label class="check toggle"><input type="checkbox" id="b-quality" data-tri /><span>Low quality <small class="muted">(the original file is lost)</small> <small class="bulk-mixed-note">some are, some aren't</small></span></label>
       </div>
-      <label>Picture quality<select id="b-quality"></select></label>
       <div class="client-box" id="b-client-box" hidden>
         <div class="row">
           <label>Commissioned by<select id="b-client-type"></select></label>
@@ -478,7 +477,7 @@
         <button class="btn btn-ghost gloss" type="button" id="b-characters" aria-haspopup="dialog">＋ Tag characters</button>
         <p class="muted small" id="b-characters-note"></p>
       </section>
-      <p class="muted small">A field that says “Different…” keeps each artwork's own value. Pick something there to give them all the same one.</p>
+      <p class="muted small">A field that says “Different…” (or a box showing a dash) keeps each artwork's own value. Pick something there, or tick the box, to give them all the same one. Clicking a dashed box again brings the dash back.</p>
       <div class="modal-actions ed-actions">
         <button class="btn btn-danger gloss" type="button" id="bulk-del">Delete selected</button>
         <span class="spacer"></span>
@@ -956,11 +955,8 @@
   let afterLogin = null;
   function openGate(passwordOnly = false, then = enter) {
     afterLogin = then;
-    const avatar = DATA.site.profile.avatar_path;
-    $$("#ed-gate .gate-avatar").forEach((box) => { // the profile picture, or the fish logo when none is uploaded (as on Home)
-      box.classList.toggle("is-logo", !avatar);
-      box.innerHTML = avatar ? `<img src="${esc(src(avatar))}" alt="" />`
-        : `<img class="only-dark" src="icons/fishbone-white.png" alt="" /><img class="only-light" src="icons/fishbone-black.png" alt="" />`;
+    $$("#ed-gate .gate-avatar").forEach((box) => { // the profile picture of this mode, or the fish logo when none is uploaded (as on Home)
+      box.innerHTML = Rette.avatarHtml(DATA.site.profile);
     });
     $("#gate-who").hidden = passwordOnly;
     $("#gate-pass").hidden = !passwordOnly;
@@ -1309,8 +1305,13 @@
     if (!$("#ed-feat")) $(".hero").insertAdjacentHTML("beforeend", `<button type="button" class="ed-ui ed-add ed-feat" id="ed-feat" data-act="feat"></button>`);
     $("#ed-feat").innerHTML = `★ Home pictures: ${FEAT_NAME[E.site.featured?.mode || "order"]} · change`;
     if (!$("#ed-avatar")) $(".profile-pic").insertAdjacentHTML("beforeend", `<div class="ed-ui ed-avatar" id="ed-avatar"></div>`);
-    $("#ed-avatar").innerHTML = `<label class="ed-btn" title="Upload a new profile picture">${ICON.pencil}<span>Change</span><input type="file" id="ed-avatar-file" accept="image/png, image/jpeg, image/webp" hidden /></label>`
-      + (E.site.profile.avatar_path ? `<button type="button" class="ed-btn" data-act="avatar-logo" title="Show the fish logo instead">Use logo</button>` : "");
+    // one set of buttons per mode; the theme shows the ones for the mode you're looking at
+    const prof = E.site.profile, pick = 'accept="image/png, image/jpeg, image/webp" hidden';
+    $("#ed-avatar").innerHTML =
+      `<label class="ed-btn only-dark" title="Upload the profile picture for dark mode">${ICON.pencil}<span>Change ☾</span><input type="file" id="ed-avatar-file" data-mode="dark" ${pick} /></label>`
+      + (prof.avatar_path ? `<button type="button" class="ed-btn only-dark" data-act="avatar-logo" title="Show the fish logo in dark mode instead">Use logo</button>` : "")
+      + `<label class="ed-btn only-light" title="Upload the profile picture for light mode">${ICON.pencil}<span>Change ☀</span><input type="file" id="ed-avatar-file-light" data-mode="light" ${pick} /></label>`
+      + (prof.avatar_path_light ? `<button type="button" class="ed-btn only-light" data-act="avatar-same" title="Use the dark mode picture in light mode too">Same as dark</button>` : "");
     if (!$("#lb-edit")) $("#lightbox .lb-stage").insertAdjacentHTML("beforeend", // a pencil on the picture in the viewer: edit this artwork
       `<button type="button" class="ed-ui ed-btn lb-edit" id="lb-edit" data-act="lb-edit" title="Edit this artwork" aria-label="Edit this artwork">${ICON.pencil}<span>Edit</span></button>`);
     if (!$("#lb-low")) { // one tap marks it as low quality, in the viewer and in the full quality view
@@ -1371,7 +1372,8 @@
       case "svc-del": return deleteService(E.services.find((s) => s.id === b.closest("[data-id]").dataset.id));
       case "svc-new": return openService(null);
       case "feat": return openFeatured();
-      case "avatar-logo": E.site.profile.avatar_path = ""; redraw(); return say("The fish logo is back. Save page to keep it.");
+      case "avatar-logo": E.site.profile.avatar_path = ""; redraw(); return say(E.site.profile.avatar_path_light ? "The fish logo is back in dark mode. Save page to keep it." : "The fish logo is back. Save page to keep it.");
+      case "avatar-same": E.site.profile.avatar_path_light = ""; redraw(); return say("Light mode uses the dark mode profile picture again. Save page to keep it.");
       case "art-move": return moveArt(artOf(b));
       case "select-mode": return setSelecting(b.id === "ed-select-btn"); // "Select artworks" starts (or goes back to it), "Done" ends
       case "sel-all": openFigs().forEach((f) => picked.add(f.dataset.id)); return syncSelect();
@@ -1764,13 +1766,15 @@
     if (!E) return;
     if (e.target.matches("[data-upload=proofs]")) { addProofs(e.target.files); e.target.value = ""; }
     if (e.target.id === "ed-post-file") { postFiles(e.target.files); e.target.value = ""; }
-    if (e.target.id === "ed-avatar-file") {
+    if (e.target.id === "ed-avatar-file" || e.target.id === "ed-avatar-file-light") {
+      const light = e.target.dataset.mode === "light";
       const [file] = usableImages(e.target.files, ["png", "jpeg", "webp"]);
       e.target.value = "";
       if (!file) return;
-      E.site.profile.avatar_path = stage(file);
+      E.site.profile[light ? "avatar_path_light" : "avatar_path"] = stage(file);
       redraw();
-      say("New profile picture. Save page to keep it.");
+      say(light ? "New profile picture for light mode. Save page to keep it."
+        : `New profile picture for dark mode${E.site.profile.avatar_path_light ? "" : " (light mode uses it too until you give it its own)"}. Save page to keep it.`);
     }
   });
   function addProofs(files) {
@@ -3123,19 +3127,35 @@
       b.setAttribute("aria-selected", on);
     });
     const preview = Rette.pickFeatured(visibleArts(), { mode, ids: featSel.dull, ids_light: featSel.light }, picking ? featTone : firstTone());
-    $("#feat-now").innerHTML = `<span class="muted small">${picking ? `In the banner in ${modeName}:` : "Today:"}</span>` +
-      preview.map((a) => `<button type="button" class="feat-crop ${E.site.banner_crops?.[a.id] ? "is-set" : ""}" data-banner-crop="${esc(a.id)}" title="Crop “${esc(a.title)}” for the banner">
-        <img src="${esc(a.url)}" alt="${esc(a.title)}" /><span>${E.site.banner_crops?.[a.id] ? "Cropped" : "Crop"}</span></button>`).join("");
     const sel = featSel[featTone];
+    // the ones you chose can be dragged into a new order; the newest artworks filling the open spots stay after them
+    const chosen = (a) => picking && sel.includes(a.id);
+    $("#feat-now").innerHTML = `<span class="muted small">${picking ? `In the banner in ${modeName}${sel.length > 1 ? " (drag your picks to change the order)" : ""}:` : "Today:"}</span>` +
+      preview.map((a) => `<button type="button" class="feat-crop ${E.site.banner_crops?.[a.id] ? "is-set" : ""} ${chosen(a) ? "is-picked" : ""}" data-banner-crop="${esc(a.id)}"
+        title="${chosen(a) ? `Drag to move “${esc(a.title)}”, or click to crop it for the banner` : `Crop “${esc(a.title)}” for the banner`}">
+        ${chosen(a) ? `<b class="feat-n">${sel.indexOf(a.id) + 1}</b>` : ""}<img src="${esc(a.url)}" alt="${esc(a.title)}" draggable="false" /><span>${E.site.banner_crops?.[a.id] ? "Cropped" : "Crop"}</span></button>`).join("");
     $$("#feat-grid .pick-item").forEach((el) => {
       const i = sel.indexOf(el.dataset.id);
       $("input", el).checked = i >= 0;
       $(".feat-n", el).textContent = i >= 0 ? i + 1 : "";
     });
-    $("#feat-count").textContent = `Up to ${FEAT_MAX} ${toneName} colored pictures for ${modeName}. The numbers are their order in the banner. ${sel.length} of ${FEAT_MAX} chosen${sel.length < FEAT_MAX ? `: the rest are your newest ${toneName} colored artworks` : ""}.`;
+    $("#feat-count").textContent = `Up to ${FEAT_MAX} ${toneName} colored pictures for ${modeName}. The numbers are their order in the banner; drag them in the strip above to change it. ${sel.length} of ${FEAT_MAX} chosen${sel.length < FEAT_MAX ? `: the rest are your newest ${toneName} colored artworks` : ""}.`;
   }
   $("#feat-mode").addEventListener("change", syncFeatured);
+  let featDragged = false; // a drag just ended: don't treat its release as a click (which opens the crop)
+  new Sortable($("#feat-now"), {
+    draggable: ".feat-crop.is-picked", animation: 180, ghostClass: "is-ghost", delay: 120, delayOnTouchOnly: true,
+    onEnd: (ev) => {
+      featDragged = true;
+      setTimeout(() => { featDragged = false; }, 50);
+      if (ev.oldIndex === ev.newIndex) return;
+      const ids = $$("#feat-now .feat-crop.is-picked").map((el) => el.dataset.bannerCrop);
+      featSel[featTone] = ids.filter((id) => featSel[featTone].includes(id));
+      syncFeatured();
+    },
+  });
   $("#feat-now").addEventListener("click", (e) => { // a picture in the banner: choose its crop
+    if (featDragged) return;
     const b = e.target.closest("[data-banner-crop]");
     const art = b && E.arts.find((a) => a.id === b.dataset.bannerCrop);
     if (!art) return;
@@ -3427,11 +3447,30 @@
     sel.closest("label").classList.toggle("is-mixed", !same);
     sel.classList.toggle("is-mixed", sel.value === KEEP);
   }
+  /**
+   * An on/off box for the selected artworks. If only some of them have it, it starts with a dash (each keeps its own);
+   * clicking it then goes: ticked for all → off for all → back to the dash.
+   */
+  function fillBulkCheck(box, values) {
+    const same = new Set(values).size === 1;
+    box.indeterminate = !same;
+    box.checked = same && values[0];
+    box.dataset.start = same ? String(box.checked) : "mixed";
+    box.dataset.was = same ? "" : "mixed";
+  }
+  $$("#bulk-form [data-tri]").forEach((box) => box.addEventListener("click", () => {
+    if (box.dataset.start !== "mixed") return;
+    if (box.dataset.was === "off") { box.checked = false; box.indeterminate = true; box.dataset.was = "mixed"; }
+    else box.dataset.was = box.checked ? "on" : "off";
+  }));
+  /** null: leave each artwork as it is; true / false: give them all that. */
+  const bulkCheck = (box) => (box.indeterminate || String(box.checked) === box.dataset.start ? null : box.checked);
   function syncBulkTone() {
     $("#b-tone-other-box").hidden = $("#b-tone").value !== "other";
     $("#b-client-name-wrap").hidden = $("#b-client-type").value !== "named";
     $("#b-client-error").hidden = true;
     $$("#bulk-form select").forEach((s) => s.classList.toggle("is-mixed", s.value === KEEP));
+    $$("#bulk-form [data-tri]").forEach((b) => b.closest("label").classList.toggle("is-mixed", b.indeterminate));
   }
   $("#bulk-form").addEventListener("change", syncBulkTone);
   $("#b-client-name").addEventListener("input", () => { $("#b-client-error").hidden = true; });
@@ -3493,8 +3532,8 @@
     fillBulkSelect($("#b-framing"), units.map((u) => u.framing), [["", "— Not set —"], ...Object.entries(FRAMING_LABEL)], "Different framing");
     fillBulkSelect($("#b-tone"), units.map((u) => u.tone), [["dull", "Dull / dark"], ["light", "Light (own section)"], ["other", "Other (section at the very bottom)"]], "Different tone");
     fillBulkSelect($("#b-service"), units.map((u) => u.svc), [["", "— Not a service example —"], ...E.services.map((s) => [s.id, s.name])], "Different service");
-    fillBulkSelect($("#b-bg"), units.map((u) => u.bg), [["yes", "Has a background"], ["no", "No background"]], "Different background");
-    fillBulkSelect($("#b-quality"), bulkRows.map((r) => qualityOf(r.id)), QUALITY_OPTIONS, "Different quality"); // the whole post, albums included
+    fillBulkCheck($("#b-bg"), units.map((u) => u.bg === "yes"));
+    fillBulkCheck($("#b-quality"), bulkRows.map((r) => !!qualityOf(r.id))); // the whole post, albums included
     // who commissioned them: only when every selected artwork is a commission
     $("#b-client-box").hidden = !bulkRows.every((r) => r.category === "commission");
     const comms = units.filter((u) => u.commission);
@@ -3520,7 +3559,9 @@
   $("#bulk-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const chosen = (sel) => { const v = $(sel).value; return v === KEEP || v === $(sel).dataset.start ? null : v; }; // null: leave as is
-    const framing = chosen("#b-framing"), tone = chosen("#b-tone"), svc = chosen("#b-service"), bg = chosen("#b-bg"), quality = chosen("#b-quality");
+    const framing = chosen("#b-framing"), tone = chosen("#b-tone"), svc = chosen("#b-service");
+    const hasBg = bulkCheck($("#b-bg")), low = bulkCheck($("#b-quality"));
+    const bg = hasBg === null ? null : hasBg ? "yes" : "no", quality = low === null ? null : low ? "low" : "";
     const lab = $("#b-tone-other"), labNow = lab.value.trim();
     const label = $("#b-tone").value === "other" && (tone !== null || labNow !== lab.dataset.start.trim()) ? labNow : null;
     const tagsChanged = tagsKey(bulkTags) !== bulkTagsStart;
@@ -3872,6 +3913,7 @@
     (st.site.projects?.items || []).forEach((p) => (p.photos || []).forEach((photo) => photo.path && out.add(photo.path)));
     (st.queue || []).forEach((q) => (q.proofs || []).forEach((p) => p && out.add(p)));
     if (st.site.profile?.avatar_path) out.add(st.site.profile.avatar_path);
+    if (st.site.profile?.avatar_path_light) out.add(st.site.profile.avatar_path_light);
     return out;
   }
   /** Resize big images and convert to WebP (keeps transparency) to save storage. GIFs and QR codes are kept as they are. */

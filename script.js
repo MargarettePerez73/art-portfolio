@@ -361,13 +361,46 @@ function showRoute() {
   if (!inGallery && !inProject) { page.style.animation = "none"; page.offsetHeight; page.style.animation = ""; }
   const bar = $(".art-bar").getBoundingClientRect().top + scrollY - 90;
   const termsSection = route === "terms" && arg ? document.getElementById(arg) : null;
-  if (termsSection) window.scrollTo({ top: termsSection.getBoundingClientRect().top + scrollY - 96, behavior: "smooth" });
+  if (termsSection) window.scrollTo({ top: termsSection.getBoundingClientRect().top + scrollY - guideOffset(), behavior: "smooth" });
   else if (inProject && $("#project-gallery")) window.scrollTo({ top: $("#project-gallery").getBoundingClientRect().top + scrollY - 96 });
   else window.scrollTo({ top: inGallery ? Math.min(scrollY, bar) : 0 });
   requestAnimationFrame(refreshImageLoaders);
+  requestAnimationFrame(syncGuideTabs);
   rendered();
 }
 window.addEventListener("hashchange", showRoute);
+
+/* ---------- Guidelines shortcuts: the bar sticks under the header and lights up the section you're reading ---------- */
+/** How far below the top of the window a section lands: under the header and the shortcuts bar. */
+const guideOffset = () => $(".nav").offsetHeight + ($("#guide-tabs")?.offsetHeight || 0) + 20;
+const GUIDE_IDS = ["art-usage", "terms-and-conditions", "payment"];
+function syncGuideTabs() {
+  const tabs = $("#guide-tabs");
+  if (!tabs || tabs.closest("[hidden]")) return;
+  const line = guideOffset() + 8;
+  const atBottom = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+  // the last section whose top has passed under the bar (the last one too once you reach the bottom of the page)
+  let current = GUIDE_IDS[0];
+  GUIDE_IDS.forEach((id) => { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top <= line) current = id; });
+  if (atBottom) current = GUIDE_IDS[GUIDE_IDS.length - 1];
+  $$("[data-guide]", tabs).forEach((a) => (a.dataset.guide === current ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
+}
+{
+  let ticking = false;
+  window.addEventListener("scroll", () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => { ticking = false; syncGuideTabs(); });
+  }, { passive: true });
+  // tapping the section you came from again still takes you there (the address doesn't change, so there's no hashchange)
+  $("#guide-tabs")?.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-guide]");
+    if (!a || location.hash !== a.getAttribute("href")) return;
+    e.preventDefault();
+    const el = document.getElementById(a.dataset.guide);
+    if (el) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - guideOffset(), behavior: "smooth" });
+  });
+}
 
 /** Redraws everything from DATA, staying where you are (used by the editor after each change). */
 function refresh() {
@@ -443,7 +476,7 @@ function renderSite() {
     el.textContent = site.texts?.[el.dataset.t] || el.dataset.def;
   });
   document.title = `Art of ${site.profile.name}`;
-  renderAvatar(site.profile.avatar_path);
+  renderAvatar(site.profile);
 
   $("#stats").innerHTML = kept(site.profile.stats, (s) => s.value)
     .map(([s, i]) => `<div data-i="${i}"><dt data-f="value" data-ph="5.0★">${esc(s.value)}</dt><dd data-f="label" data-ph="label">${esc(s.label)}</dd></div>`).join("");
@@ -521,7 +554,7 @@ function renderSite() {
   $("#paypal-email").textContent = paypal || "";
   $("#kofi-btn").hidden = !supportUrl && !EDITING;
   $("#kofi-btn").classList.toggle("is-empty", !supportUrl);
-  $("#kofi-btn").href = supportUrl || "#terms";
+  $("#kofi-btn").href = supportUrl || "#contact";
   $("#kofi-btn img").src = `icons/${(supportUrl && iconFile("", supportUrl)) || "kofi.svg"}`;
   $("#kofi-sub").textContent = supportUrl ? supportUrl.replace(/^https?:\/\/(www\.)?/, "") : "No link yet";
   $("#qr-btns").innerHTML = qrs.map(([q, i]) => `
@@ -1147,7 +1180,7 @@ function renderServices() {
         <h3>${esc(s.name)}</h3>
         <div class="price">${priceText(s)}</div>
         ${localText(s)}
-        <span class="btn btn-primary gloss">${s.status === "closed" ? "View" : "View & commission"}</span>
+        <span class="btn btn-primary gloss">${s.status === "closed" ? "View" : "Commission Details"}</span>
       </div>
     </a>`).join("") || (EDITING ? "" : `<p class="muted">No services listed right now.</p>`);
 
@@ -1198,7 +1231,7 @@ function renderServiceDetail(id) {
         <button class="btn btn-primary gloss" type="button" id="commission-now" ${closed ? "disabled" : ""}>${closed ? "Closed for now" : s.status === "waitlist" ? "Join waitlist" : "Commission now"}</button>
         ${vgen ? `<a class="btn btn-ghost gloss" href="${esc(vgen.url)}" target="_blank" rel="noopener">Request on VGen ↗</a>` : ""}
       </div>
-      <p class="muted small">Please read the <a href="#terms">Guidelines</a> first.</p>
+      <p class="muted small">Please read the <a href="#terms/terms-and-conditions">Guidelines</a> first.</p>
     </div>
     </div>
     ${svcProcess(s, site)}
@@ -2032,14 +2065,14 @@ function renderGallery() {
   rendered();
 }
 
-/** The Home profile picture: the one uploaded in the editor, or the fish logo when there's none. */
-function renderAvatar(path) {
+/** The Home profile picture: one for dark mode and one for light mode, or the fish logo when there's none. */
+function renderAvatar(profile) {
   const box = $("#profile-avatar");
-  if (box.dataset.path === (path || "")) return;
-  box.dataset.path = path || "";
-  box.classList.toggle("is-logo", !path);
-  box.innerHTML = path ? `<img src="${esc(Rette.publicUrl(path))}" alt="" />`
-    : `<img class="only-dark" src="icons/fishbone-white.png" alt="" /><img class="only-light" src="icons/fishbone-black.png" alt="" />`;
+  const html = Rette.avatarHtml(profile);
+  if (box.dataset.html === html) return;
+  box.dataset.html = html;
+  box.classList.remove("is-logo"); // each picture says itself whether it's the logo
+  box.innerHTML = html;
 }
 
 /* ---------- the Home banner: featured artworks that fade into each other, each cropped as chosen in the editor ---------- */
@@ -2805,8 +2838,9 @@ function renderQueue() {
   const on = !!DATA.queue;
   const { line, wip, done: queuedDone } = queueParts();
   const linkedArtworkIds = new Set((DATA.queue || []).map((x) => x.artwork_id).filter(Boolean));
-  const artworkDone = DATA.artworks.filter((a) => a.cat === "commission" && DATA.site.artwork_sources?.[a.id] === "other"
-    && !a.offSite && !linkedArtworkIds.has(a.id))
+  // finished commissions with no queue card: ones made outside VGen, and any artwork a client proof is linked to
+  const artworkDone = DATA.artworks.filter((a) => !a.offSite && !linkedArtworkIds.has(a.id)
+    && ((a.cat === "commission" && DATA.site.artwork_sources?.[a.id] === "other") || clientProofsFor(a.id).length))
     .map((a) => ({ id: `art-${a.id}`, artwork_id: a.id, artwork_only: true, service_name: a.title, status: "completed", created_at: a.created_at || "" }));
   const done = [...queuedDone, ...artworkDone].sort(byFinished);
   $$("[data-queue-link]").forEach((a) => {
