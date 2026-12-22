@@ -719,3 +719,48 @@ html[data-theme="light"] .mention-list b { color: #8a6516; }
 /* Edit selected: where they are, and the button that moves them */
 .bulk-place { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .8rem; padding: .6rem .8rem; border-radius: 10px; border: 1px solid var(--line); background: var(--ink); }
 .bulk-place b { color: var(--bone); }
+
+/* ---------- floating action bar: Delete / Cancel / Done stay at the bottom of the window while you scroll ---------- */
+/* it reaches the window's edges: --form-pad is the form's own padding */
+.inq-form { --form-pad: 1.6rem; }
+.ed-float {
+  position: sticky; bottom: 0; z-index: 4; display: grid; gap: .55rem;
+  margin: 0 calc(-1 * var(--form-pad)) calc(-1 * var(--form-pad)); padding: .8rem var(--form-pad) 1rem;
+  border-top: 1px solid var(--line); border-radius: 0 0 18px 18px;
+  background: color-mix(in srgb, var(--coal) 90%, transparent);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  box-shadow: 0 -12px 26px rgba(0, 0, 0, .28);
+}
+html[data-theme="light"] .ed-float { box-shadow: 0 -10px 22px rgba(70, 50, 40, .1); }
+.ed-float .modal-actions { margin-top: 0; }
+.ed-float .form-error { margin: 0; }
+.ed-bar-nav { display: inline-flex; gap: .4rem; }
+.ed-bar-nav[hidden] { display: none; }
+.ed-bar-nav .btn { padding-inline: 1rem; font-size: 1.3rem; }
+.ed-bar-nav .btn:disabled, .ed-side-nav:disabled { opacity: .35; cursor: default; }
+@media (max-width: 640px) {
+  .ed-form { --form-pad: 1.1rem; }
+  .ed-float { padding-block: .65rem .8rem; }
+  /* one row on a phone: Delete · ‹ › · Cancel · Done */
+  .inq-form .ed-float .ed-actions { display: flex; flex-wrap: nowrap; gap: .4rem; }
+  .ed-float .ed-actions .btn { min-width: 0; padding: .7rem .6rem; letter-spacing: .06em; font-size: .92rem; line-height: 1.1; white-space: normal; text-align: center; }
+  .ed-float .ed-actions .btn-danger { order: 0; }
+  .ed-float .ed-actions .btn-primary { order: 0; flex: 1; }
+  .ed-float .ed-actions [data-close] { flex: 1; }
+  .ed-float .ed-bar-nav .btn { padding-inline: .75rem; font-size: 1.15rem; }
+}
+
+/* ---------- editing windows with ‹ ›: arrows at the sides of the screen to the previous / next item ---------- */
+.has-stepper[open] { animation-name: edFade; } /* no zoom-in: a transform would make the side arrows jump while it opens */
+@keyframes edFade { from { opacity: 0; } to { opacity: 1; } }
+.ed-side-nav { position: fixed; top: 50%; translate: 0 -50%; z-index: 6; width: 54px; height: 54px; font-size: 1.9rem; box-shadow: 0 12px 30px rgba(0, 0, 0, .45); }
+.ed-side-nav.is-prev { left: 1.2rem; }
+.ed-side-nav.is-next { right: 1.2rem; }
+.ed-side-nav[hidden] { display: none; }
+.ed-side-nav:disabled:hover { transform: none; border-color: var(--line); }
+.ed-head-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: .3rem .8rem; min-width: 0; }
+.ed-nav-count { font: 700 .75rem/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--bone-dim); }
+.ed-nav-count[hidden] { display: none; }
+/* the side arrows only where there's room beside the window; otherwise they're in the bottom bar */
+@media (max-width: 1000px) { .ed-side-nav { display: none !important; } }
+@media (min-width: 1001px) { .ed-bar-nav { display: none !important; } }

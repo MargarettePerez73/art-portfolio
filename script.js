@@ -1179,7 +1179,7 @@ function renderServices() {
         <h3>${esc(s.name)}</h3>
         <div class="price">${priceText(s)}</div>
         ${localText(s)}
-        <span class="btn btn-primary gloss">${s.status === "closed" ? "View" : "Commission Details"}</span>
+        <span class="btn btn-primary gloss">${s.status === "closed" ? "View" : "View & Commission"}</span>
       </div>
     </a>`).join("") || (EDITING ? "" : `<p class="muted">No services listed right now.</p>`);
 

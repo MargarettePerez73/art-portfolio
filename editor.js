@@ -365,13 +365,15 @@
           <label>Linked project<select id="f-project"><option value="">None</option></select></label>
         </div>
       </div>
-      <p class="form-error" id="art-error" role="alert" hidden></p>
       <p class="muted small ed-modal-note">You'll see it on the page right away. Visitors see it after you press <b>Save page</b>.</p>
-      <div class="modal-actions ed-actions">
-        <button class="btn btn-danger gloss" type="button" id="art-delete">Delete post</button>
-        <span class="spacer"></span>
-        <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
-        <button class="btn btn-primary gloss" type="submit">Done</button>
+      <div class="ed-float">
+        <p class="form-error" id="art-error" role="alert" hidden></p>
+        <div class="modal-actions ed-actions">
+          <button class="btn btn-danger gloss" type="button" id="art-delete">Delete post</button>
+          <span class="spacer"></span>
+          <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
+          <button class="btn btn-primary gloss" type="submit">Done</button>
+        </div>
       </div>
     </form>
   </dialog>
@@ -423,13 +425,15 @@
           </div>
         </div>
       </div>
-      <p class="form-error" id="svc-error" role="alert" hidden></p>
       <p class="muted small ed-modal-note">You'll see it on the page right away. Visitors see it after you press <b>Save page</b>.</p>
-      <div class="modal-actions ed-actions">
-        <button class="btn btn-danger gloss" type="button" id="svc-delete">Delete service</button>
-        <span class="spacer"></span>
-        <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
-        <button class="btn btn-primary gloss" type="submit">Done</button>
+      <div class="ed-float">
+        <p class="form-error" id="svc-error" role="alert" hidden></p>
+        <div class="modal-actions ed-actions">
+          <button class="btn btn-danger gloss" type="button" id="svc-delete">Delete service</button>
+          <span class="spacer"></span>
+          <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
+          <button class="btn btn-primary gloss" type="submit">Done</button>
+        </div>
       </div>
     </form>
   </dialog>
@@ -478,11 +482,13 @@
         <p class="muted small" id="b-characters-note"></p>
       </section>
       <p class="muted small">A field that says “Different…” (or a box showing a dash) keeps each artwork's own value. Pick something there, or tick the box, to give them all the same one. Clicking a dashed box again brings the dash back.</p>
-      <div class="modal-actions ed-actions">
-        <button class="btn btn-danger gloss" type="button" id="bulk-del">Delete selected</button>
-        <span class="spacer"></span>
-        <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
-        <button class="btn btn-primary gloss" type="submit">Apply</button>
+      <div class="ed-float">
+        <div class="modal-actions ed-actions">
+          <button class="btn btn-danger gloss" type="button" id="bulk-del">Delete selected</button>
+          <span class="spacer"></span>
+          <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
+          <button class="btn btn-primary gloss" type="submit">Apply</button>
+        </div>
       </div>
     </form>
   </dialog>
@@ -506,10 +512,13 @@
       </div>
       <p class="muted small" id="feat-count"></p>
       <div class="pick-grid" id="feat-grid"></div>
-      <p class="form-error" id="feat-error" role="alert" hidden></p>
-      <div class="modal-actions">
-        <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
-        <button class="btn btn-primary gloss" type="button" id="feat-done">Done</button>
+      <div class="ed-float">
+        <p class="form-error" id="feat-error" role="alert" hidden></p>
+        <div class="modal-actions ed-actions">
+          <span class="spacer"></span>
+          <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
+          <button class="btn btn-primary gloss" type="button" id="feat-done">Done</button>
+        </div>
       </div>
     </div>
   </dialog>
@@ -546,12 +555,14 @@
       </div>
       <label class="q-note-field">Private notes <small class="muted">(only you see these: who it's for, where you talked, what to remember)</small>
         <textarea id="q-note" rows="3" maxlength="2000" placeholder="e.g. @client on Twitter, wants it by the 20th, paid half via GCash"></textarea></label>
-      <p class="form-error" id="q-error" role="alert" hidden></p>
-      <div class="modal-actions ed-actions">
-        <button class="btn btn-danger gloss" type="button" id="q-delete">Remove from queue</button>
-        <span class="spacer"></span>
-        <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
-        <button class="btn btn-primary gloss" type="submit">Done</button>
+      <div class="ed-float">
+        <p class="form-error" id="q-error" role="alert" hidden></p>
+        <div class="modal-actions ed-actions">
+          <button class="btn btn-danger gloss" type="button" id="q-delete">Remove from queue</button>
+          <span class="spacer"></span>
+          <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
+          <button class="btn btn-primary gloss" type="submit">Done</button>
+        </div>
       </div>
     </form>
   </dialog>
@@ -579,10 +590,13 @@
     <form class="inq-form" id="item-form" novalidate>
       <div class="modal-head"><h2 id="item-title"></h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
       <div class="ed-fields" id="item-fields"></div>
-      <p class="form-error" id="item-error" role="alert" hidden></p>
-      <div class="modal-actions">
-        <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
-        <button class="btn btn-primary gloss" type="submit">Done</button>
+      <div class="ed-float">
+        <p class="form-error" id="item-error" role="alert" hidden></p>
+        <div class="modal-actions ed-actions">
+          <span class="spacer"></span>
+          <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
+          <button class="btn btn-primary gloss" type="submit">Done</button>
+        </div>
       </div>
     </form>
   </dialog>
@@ -593,9 +607,12 @@
       <p class="muted small">Pick artworks to use as examples for this service.</p>
       <div class="pick-grid" id="pick-grid"></div>
       <label class="btn btn-ghost gloss" id="pick-character-upload" hidden>＋ Upload new photos<input type="file" id="pick-character-files" accept="${IMG_TYPES}" multiple hidden /></label>
-      <div class="modal-actions">
-        <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
-        <button class="btn btn-primary gloss" type="button" id="pick-add">Add selected</button>
+      <div class="ed-float">
+        <div class="modal-actions ed-actions">
+          <span class="spacer"></span>
+          <button class="btn btn-ghost gloss" type="button" data-close>Cancel</button>
+          <button class="btn btn-primary gloss" type="button" id="pick-add">Add selected</button>
+        </div>
       </div>
     </div>
   </dialog>
@@ -636,7 +653,7 @@
       </div>
       <small class="muted">Not chosen: the newest artwork of that color tagged with this character.</small>
       <small class="muted">Characters can belong to someone else. They appear in All and in their assigned category or folder, and you can tag them on any artwork.</small>
-      <div class="modal-actions"><button type="button" class="btn btn-ghost gloss" data-close>Cancel</button><span class="spacer"></span><button type="submit" class="btn btn-primary gloss" id="character-edit-save">Save character</button></div>
+      <div class="ed-float"><div class="modal-actions ed-actions"><span class="spacer"></span><button type="button" class="btn btn-ghost gloss" data-close>Cancel</button><button type="submit" class="btn btn-primary gloss" id="character-edit-save">Save character</button></div></div>
     </form>
   </dialog>
 
@@ -648,7 +665,7 @@
       <div class="character-tag-add"><input type="text" id="character-tag-new-name" maxlength="120" placeholder="Add a character name" aria-label="New character name" /><button type="button" class="btn btn-ghost gloss" id="character-tag-add-name">Add</button></div>
       <p class="muted small" id="character-tag-selected-count"></p>
       <div class="character-tag-list" id="character-tag-list"></div>
-      <div class="modal-actions"><button type="button" class="btn btn-ghost gloss" id="character-tag-clear">Clear characters</button><span class="spacer"></span><button type="button" class="btn btn-ghost gloss" data-close>Cancel</button><button type="button" class="btn btn-primary gloss" id="character-tag-apply">Apply selection</button></div>
+      <div class="ed-float"><div class="modal-actions ed-actions"><button type="button" class="btn btn-ghost gloss" id="character-tag-clear">Clear characters</button><span class="spacer"></span><button type="button" class="btn btn-ghost gloss" data-close>Cancel</button><button type="button" class="btn btn-primary gloss" id="character-tag-apply">Apply selection</button></div></div>
     </div>
   </dialog>
 
@@ -1329,11 +1346,9 @@
         return redraw();
       }
       case "project-edit": {
-        const project = E.site.projects.items.find((p) => p.id === b.dataset.projectId);
-        if (!project) return;
-        const out = await itemWindow("Edit project", fieldsOf($("#projects-grid")), project);
-        if (out) Object.assign(project, out);
-        return redraw();
+        const at = (E.site.projects?.items || []).findIndex((p) => p.id === b.dataset.projectId);
+        if (at < 0) return;
+        return editItem($("#projects-grid"), "projects.items", at); // its arrows go through all your projects
       }
       case "tone": {
         const o = listAt(path)[item.dataset.i];
@@ -1384,7 +1399,7 @@
         const row = E.arts.find((a) => a.id === lbList[lbIndex]?.id);
         if (!row) return say("This picture isn't an artwork post. Client proofs are edited on their own page.");
         $("#lightbox").close();
-        return openArt(row);
+        return openArt(row, false, [...new Set(lbList.map((x) => x?.id).filter(Boolean))]); // the arrows go through what the viewer was showing
       }
       case "low-quality": {
         if (zoom.classList.contains("is-edit-view")) { // opened from the artwork window: this is that window's switch (kept with Done)
@@ -1446,9 +1461,18 @@
       return /^https?:$/.test(u.protocol) && u.hostname.includes(".") ? u.href : "";
     } catch { return ""; }
   }
-  /** Opens the item window. Resolves to the new values, or null if cancelled. */
-  function itemWindow(title, fields, values) {
+  /* the item window's arrows: set up the first time it opens (its markup is made with the editor) */
+  let itemStepper = null;
+  /** A list item's name, for the arrows' tooltips. */
+  const itemName = (o) => String(o?.title || o?.name || o?.label || o?.handle || o?.value || "").trim();
+  /**
+   * Opens the item window. Resolves to the new values, or null if cancelled.
+   * nav (optional): { at, total, title(dir) } shows ‹ › arrows. Pressing one checks the fields like Done and resolves without closing the window;
+   * the result then has .step (-1 or 1), and no values when nothing was changed. The caller opens the next item in the same window.
+   */
+  function itemWindow(title, fields, values, nav = null) {
     const d = $("#item-modal");
+    itemStepper ??= addStepper(d, "item");
     $("#item-title").textContent = title;
     $("#item-error").hidden = true;
     const staged = {};
@@ -1551,11 +1575,15 @@
       $(".qr-thumb", row).innerHTML = `<img src="${esc(src(staged[row.dataset.key]))}" alt="" />`;
     }));
     d.returnValue = "";
-    d.showModal();
+    if (!d.open) d.showModal(); // already open when stepping to the next item
+    d.scrollTop = 0;
     $("input:not([type=file]), textarea", d)?.focus();
+    const itemState = () => formState($("#item-form")) + JSON.stringify([draft, staged]);
+    const snap = itemState();
     return new Promise((done) => {
-      $("#item-form").onsubmit = (e) => {
-        e.preventDefault();
+      /** The fields' values, checked. Null (with the reason shown) when one is wrong. */
+      const collect = () => {
+        $("#item-error").hidden = true;
         const out = { ...values, ...staged };
         $$("[data-key]:is(input, textarea, select)", d).forEach((el) => (out[el.dataset.key] = el.value.trim()));
         for (const f of fields) {
@@ -1568,12 +1596,24 @@
           const wrong = f.type === "url" && v && !webLink(v) ? `“${v}” doesn't look like a link.`
             : f.type === "email" && v && !isEmail(v) ? `“${v}” doesn't look like an email address.`
             : f.type === "date" && v && !/^\d{4}-\d{2}-\d{2}$/.test(v) ? "Pick the date from the calendar, or clear it." : "";
-          if (wrong) { $("#item-error").textContent = wrong; $("#item-error").hidden = false; return; }
+          if (wrong) { $("#item-error").textContent = wrong; $("#item-error").hidden = false; return null; }
           if (f.type === "url" && v) out[f.key] = webLink(v);
         }
+        return out;
+      };
+      $("#item-form").onsubmit = (e) => {
+        e.preventDefault();
+        const out = collect();
+        if (!out) return;
         done(out);
         d.close("done");
       };
+      itemStepper.show(nav, async (dir) => {
+        const out = itemState() === snap ? {} : collect(); // unchanged: nothing to keep
+        if (!out) return;
+        Object.defineProperty(out, "step", { value: dir }); // not copied onto the item
+        done(out);
+      });
       d.addEventListener("close", () => { if (d.returnValue !== "done") done(null); }, { once: true });
     });
   }
@@ -1726,13 +1766,20 @@
     paint();
   }
   async function editItem(box, path, i, isNew = false) {
-    const arr = listAt(path);
     const label = (ADD_LABEL[shape(path)] || "Edit").replace(/^Add /, "");
-    const out = await itemWindow(isNew ? `New ${label}` : `Edit ${label}`, fieldsOf(box), arr[i]);
-    if (out) Object.assign(arr[i], out);
-    else if (isNew) arr.splice(i, 1);
-    else return;
-    redraw();
+    for (;;) { // once per item: the arrows move on to the previous or next one in the same window
+      const arr = listAt(path);
+      const nav = isNew ? null : { at: i, total: arr.length, title: (dir) => (arr[i + dir] ? itemName(arr[i + dir]) : null) };
+      const out = await itemWindow(isNew ? `New ${label}` : `Edit ${label}`, fieldsOf(box), arr[i], nav);
+      if (out) Object.assign(arr[i], out);
+      else if (isNew) arr.splice(i, 1);
+      else return;
+      redraw();
+      if (!out.step) return;
+      if (Object.keys(out).length) keptChanges(itemName(arr[i]));
+      i += out.step;
+      if (!listAt(path)[i]) { $("#item-modal").close(); return; } // gone meanwhile
+    }
   }
   async function editProp(el) {
     const path = el.dataset.prop, key = path.split(".").pop();
@@ -2049,7 +2096,35 @@
       $(`${sel}-summary`).textContent = art?.title || `Automatic: newest ${tone} colored artwork`;
     });
   }
-  function openCharacterEditor(key, name) {
+  /* the arrows go through the character cards shown on the page, in their order */
+  let charStepper = null, charNav = [], charSnap = "";
+  const charState = () => formState($("#character-edit-form")) + JSON.stringify(thumbDrafts);
+  const characterOrder = () => {
+    const seen = new Set();
+    return $$("[data-act=character-edit][data-character-key]").map((b) => ({ key: b.dataset.characterKey, name: b.dataset.characterName }))
+      .filter((c) => c.key && !seen.has(c.key) && seen.add(c.key));
+  };
+  function syncCharacterNav() {
+    const at = characterBeingEdited ? charNav.findIndex((c) => c.key === characterBeingEdited) : -1;
+    charStepper.show(at < 0 ? null : { at, total: charNav.length, title: (dir) => charNav[at + dir]?.name ?? null }, stepCharacter);
+  }
+  async function stepCharacter(dir) {
+    if (!characterEditModal.open || !characterBeingEdited) return;
+    const at = charNav.findIndex((c) => c.key === characterBeingEdited), next = charNav[at + dir];
+    if (at < 0 || !next) return;
+    if (charState() !== charSnap) {
+      const name = $("#character-edit-name").value.trim(), key = characterFolderKey(name);
+      if (!applyCharacter()) return;
+      charNav[at] = { key, name }; // renamed: it keeps its place in the list
+      redraw();
+      keptChanges(name);
+    }
+    openCharacterEditor(next.key, next.name, charNav);
+    characterEditModal.scrollTop = 0;
+  }
+  function openCharacterEditor(key, name, nav = null) {
+    charStepper ??= addStepper(characterEditModal, "character");
+    charNav = nav || characterOrder();
     characterBeingEdited = key;
     editingCharacterName = name || "";
     thumbDrafts = { dull: key ? clone(E.site.character_thumbnails?.[key] ?? null) : null, light: key ? clone(E.site.character_thumbnails_light?.[key] ?? null) : null };
@@ -2067,7 +2142,9 @@
     select.innerHTML = `<option value="">Not selected (root)</option>${options.map(([id, label]) => `<option value="${esc(id)}">${esc(label)}</option>`).join("")}`;
     select.value = E.site.character_folders?.[key] || "";
     updateCharacterEditThumbnailSummary();
-    characterEditModal.showModal();
+    syncCharacterNav();
+    if (!characterEditModal.open) characterEditModal.showModal(); // already open when stepping to the next one
+    charSnap = charState();
     nameInput.focus();
   }
   $$("#character-edit-thumbnail, #character-edit-thumbnail-light").forEach((btn) => btn.addEventListener("click", () => {
@@ -2085,13 +2162,13 @@
     renderCharacterArtChoices();
     characterArtModal.showModal();
   }));
-  $("#character-edit-form").addEventListener("submit", (e) => {
-    e.preventDefault();
+  /** Checks the window and puts its changes on the character (Save, or stepping to the next one). False when something needs fixing first. */
+  function applyCharacter() {
     const name = $("#character-edit-name").value.trim(), newKey = characterFolderKey(name), oldKey = characterBeingEdited;
-    if (!name) return say("Enter a character name.", true);
+    if (!name) { say("Enter a character name.", true); return false; }
     const registry = E.site.character_registry ??= {};
     const duplicate = newKey !== oldKey && (registry[newKey] || Object.values(E.site.artwork_characters || {}).flat().some((tag) => characterFolderKey(tag) === newKey));
-    if (duplicate) return say(`“${name}” is already in your character tags. Edit that character instead.`, true);
+    if (duplicate) { say(`“${name}” is already in your character tags. Edit that character instead.`, true); return false; }
     if (oldKey && oldKey !== newKey) {
       Object.values(E.site.artwork_characters || {}).forEach((tags) => tags.forEach((tag, index) => { if (characterFolderKey(tag) === oldKey) tags[index] = name; }));
       E.site.character_folders ??= {};
@@ -2111,14 +2188,20 @@
     registry[newKey] = { ...(registry[newKey] || {}), name, creator_type: creatorType, creator_name: creatorType === "other" ? $("#character-edit-credit").value.trim() : "" };
     E.site.character_folders ??= {};
     E.site.character_folders[newKey] = $("#character-edit-folder").value || null;
-    const assignedFolder = E.site.character_folders[newKey];
-    const assignedCategory = E.subcats.find((folder) => folder.id === assignedFolder)?.category || "oc";
     Object.entries(THUMB_MAP).forEach(([tone, map]) => {
       E.site[map] ??= {};
       if (thumbDrafts[tone]) E.site[map][newKey] = clone(thumbDrafts[tone]);
       else delete E.site[map][newKey];
     });
     thumbDrafts = { dull: null, light: null };
+    return true;
+  }
+  $("#character-edit-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = $("#character-edit-name").value.trim(), oldKey = characterBeingEdited;
+    if (!applyCharacter()) return;
+    const assignedFolder = E.site.character_folders[characterFolderKey(name)];
+    const assignedCategory = E.subcats.find((folder) => folder.id === assignedFolder)?.category || "oc";
     const returnToCharacterGallery = currentRoute().route === "artwork";
     if (returnToCharacterGallery) {
       routeCharacter = name;
@@ -2353,9 +2436,87 @@
   }
   $("#f-service").addEventListener("change", () => fillCtaOptions($("#f-cta").value));
 
-  function openArt(item, isNew = false) {
+  /* =========================================================
+     ‹ › IN AN EDITING WINDOW: step to the previous / next item of the list it was opened from,
+     without closing the window. Arrows at the sides of the screen (or in the bottom bar where there's no room), and the ← → keys.
+     ========================================================= */
+  function addStepper(d, name) {
+    d.classList.add("has-stepper");
+    const h2 = $(".modal-head h2", d), head = document.createElement("div");
+    head.className = "ed-head-title";
+    h2.replaceWith(head);
+    head.append(h2);
+    head.insertAdjacentHTML("beforeend", '<small class="ed-nav-count" hidden></small>');
+    d.insertAdjacentHTML("afterbegin", '<button class="lb-btn ed-side-nav is-prev" type="button" data-ed-step="-1" hidden>‹</button><button class="lb-btn ed-side-nav is-next" type="button" data-ed-step="1" hidden>›</button>');
+    $(".ed-float .modal-actions [data-close]", d).insertAdjacentHTML("beforebegin",
+      '<span class="ed-bar-nav" hidden><button class="btn btn-ghost gloss" type="button" data-ed-step="-1">‹</button><button class="btn btn-ghost gloss" type="button" data-ed-step="1">›</button></span>');
+    let onStep = null, busy = false;
+    const go = async (dir) => {
+      if (busy || !onStep) return;
+      busy = true;
+      try { await onStep(dir); } finally { busy = false; }
+    };
+    d.addEventListener("click", (e) => { const b = e.target.closest("[data-ed-step]"); if (b && !b.disabled) go(+b.dataset.edStep); });
+    d.addEventListener("keydown", (e) => { // ← → step through, unless you're typing or choosing in a field
+      if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (!onStep || $(".ed-bar-nav", d).hidden || e.target.closest("input, textarea, select, [contenteditable], .date-pop, .art-strip") || $("dialog[open].confirm-modal")) return;
+      e.preventDefault();
+      go(e.key === "ArrowLeft" ? -1 : 1);
+    });
+    return {
+      /**
+       * Shows the arrows for this item, or hides them (nav null, e.g. something new that isn't in a list yet).
+       * nav: { at (0-based), total, title(dir) → the neighbor's name, or null at either end }; step(dir) does the switching.
+       */
+      show(nav, step) {
+        const on = !!nav && nav.at >= 0 && nav.total > 1;
+        onStep = on ? step : null;
+        $$(".ed-side-nav", d).forEach((b) => (b.hidden = !on));
+        $(".ed-bar-nav", d).hidden = !on;
+        $$("[data-ed-step]", d).forEach((b) => {
+          const dir = +b.dataset.edStep, to = on ? nav.title(dir) : null, word = dir < 0 ? "Previous" : "Next";
+          b.disabled = to == null;
+          b.setAttribute("aria-label", `${word} ${name}`);
+          b.title = to != null ? `${word}: “${to || "Untitled"}” (← → keys)` : dir < 0 ? "This is the first one" : "This is the last one";
+        });
+        $(".ed-nav-count", d).hidden = !on;
+        $(".ed-nav-count", d).textContent = on ? `${nav.at + 1} of ${nav.total}` : "";
+      },
+    };
+  }
+  /** What the arrows say after keeping your changes. */
+  const keptChanges = (title) => say(`Kept your changes to “${title || "Untitled"}”. Visitors see them after you press Save page.`);
+
+  /* the artworks the arrows step through: the order you saw them in where you opened the window (gallery, service photos, viewer) */
+  const artStepper = addStepper(artModal, "artwork");
+  let artNav = [];
+  const galleryOrder = () => [...new Set($$("#gallery .art[data-id]").map((f) => f.dataset.id))];
+  const navIds = () => artNav.filter((id) => E.arts.some((a) => a.id === id));
+  function syncArtNav() {
+    const ids = artIsNew ? [] : navIds(), at = editingArt ? ids.indexOf(editingArt.id) : -1;
+    artStepper.show({ at, total: ids.length, title: (dir) => E.arts.find((a) => a.id === ids[at + dir])?.title ?? null }, stepArt);
+  }
+  /** The previous (-1) or next (1) artwork, without closing the window. Changes made here are kept first, as with Done. */
+  async function stepArt(dir) {
+    if (!artModal.open || artIsNew || !editingArt) return;
+    const ids = navIds(), i = ids.indexOf(editingArt.id), next = i >= 0 && E.arts.find((a) => a.id === ids[i + dir]);
+    if (!next) return;
+    closeDatePop(false);
+    if (artState() !== artSnap) {
+      const title = $("#f-title").value.trim();
+      if (!await applyArt()) return; // something needs fixing first: the message says what
+      redraw();
+      if (svcModal.open) refreshSvcPhotos();
+      keptChanges(title);
+    }
+    openArt(next, false, artNav);
+    artModal.scrollTop = 0;
+  }
+
+  function openArt(item, isNew = false, nav = null) {
     if (!item) return;
     editingArt = item; artIsNew = isNew;
+    artNav = nav || galleryOrder();
     pics = photosIn(item).map((p) => ({ key: uid(), path: p.path, description: p.description || "", o: ownDetails(p, item) }));
     proofDraft = proofItemsFor(item.id).map((p) => ({ ...p }));
     const tags = E.site.artwork_characters?.[item.id] || [];
@@ -2377,7 +2538,8 @@
     $("#f-quality").checked = !!qualityOf(item.id);
     $("#art-error").hidden = true;
     renderPics(); // fills the main fields with the post's details
-    artModal.showModal();
+    syncArtNav();
+    if (!artModal.open) artModal.showModal(); // already open when stepping to the next one
     artSnap = artState();
     $("#f-title").select();
   }
@@ -2780,8 +2942,8 @@
   }
   async function tryCloseArt() { if (!artModal.open) return; if (artState() === artSnap || await askDiscard()) closeArt(); }
 
-  $("#art-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
+  /** Checks the window and puts its changes on the artwork (Done, or stepping to the next one). False when something needs fixing first. */
+  async function applyArt() {
     const err = $("#art-error");
     err.hidden = true;
     readFields();
@@ -2789,7 +2951,7 @@
     const problem = (sel, msg) => {
       err.textContent = msg; err.hidden = false;
       if ($(sel).closest("#f-date-pop")) openDatePop(sel); else $(sel).focus();
-      err.scrollIntoView({ block: "nearest" });
+      return false;
     };
     /** Shows the post's details in the main fields (an album may be showing a picture's own). */
     const toPost = () => { const p = pics.find((x) => x.o.same); if (p) { selKey = p.key; renderPics(); } };
@@ -2800,9 +2962,9 @@
     if (dayProblem(P)) { toPost(); return problem(P.month ? "#f-day" : "#f-month-text", dayProblem(P)); }
     const noName = isCommission && P.ct === "named" && !P.cn.trim();
     if (noName && !await ask({ title: "Keep it without a client name?", danger: false, yes: "Yes, keep it", no: "Add a name",
-      text: "“Client name” is selected but empty, so no client will be shown. You can also choose Anonymous or Rather not say." })) { toPost(); return $("#f-client-name").focus(); }
+      text: "“Client name” is selected but empty, so no client will be shown. You can also choose Anonymous or Rather not say." })) { toPost(); $("#f-client-name").focus(); return false; }
     if (P.cat === "oc" && $("#f-oc-owner").value === "other" && !$("#f-oc-credit").value.trim()) {
-      toPost(); problem("#f-oc-credit", "Add a creator name for this OC, or choose By me."); return;
+      toPost(); return problem("#f-oc-credit", "Add a creator name for this OC, or choose By me.");
     }
     const badYear = pics.findIndex((p) => !p.o.same && p.o.year !== "" && !(Number(p.o.year) >= 1900 && Number(p.o.year) <= THIS_YEAR));
     if (badYear >= 0) { selKey = pics[badYear].key; renderPics(); return problem("#f-year", `Picture ${badYear + 1}: enter a year between 1900 and ${THIS_YEAR}; an exact date isn't needed.`); }
@@ -2863,6 +3025,11 @@
     } else if (P.cat === "oc") E.site.oc_credits[row.id] = { by: "me", credit: "" };
     else delete E.site.oc_credits[row.id];
     artIsNew = false;
+    return true;
+  }
+  $("#art-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!await applyArt()) return;
     closeArt();
     redraw();
     if (svcModal.open) refreshSvcPhotos();
@@ -2878,8 +3045,30 @@
   const svcModal = $("#svc-modal");
   let editingSvc = null, svcIsNew = false, svcSnap = "", svcArtsBefore = "";
   const svcState = () => formState($("#svc-form")) + JSON.stringify(E.arts.map((a) => [a.id, a.service_id, a.service_position]));
+  /* the arrows go through the services in their order on the Commission page */
+  const svcStepper = addStepper(svcModal, "service");
+  let svcNav = [];
+  const serviceOrder = () => [...new Set($$("#services .service[data-id]").map((c) => c.dataset.id))];
+  const svcNavIds = () => svcNav.filter((id) => E.services.some((x) => x.id === id));
+  function syncSvcNav() {
+    const ids = svcIsNew ? [] : svcNavIds(), at = editingSvc ? ids.indexOf(editingSvc.id) : -1;
+    svcStepper.show({ at, total: ids.length, title: (dir) => E.services.find((x) => x.id === ids[at + dir])?.name ?? null }, stepSvc);
+  }
+  async function stepSvc(dir) {
+    if (!svcModal.open || svcIsNew || !editingSvc) return;
+    const ids = svcNavIds(), i = ids.indexOf(editingSvc.id), next = i >= 0 && E.services.find((x) => x.id === ids[i + dir]);
+    if (!next) return;
+    if (svcState() !== svcSnap) {
+      const name = $("#s-name").value.trim();
+      if (!await applySvc()) return;
+      redraw();
+      keptChanges(name);
+    }
+    openService(next, svcNav);
+    svcModal.scrollTop = 0;
+  }
 
-  function openService(s) {
+  function openService(s, nav = null) {
     svcIsNew = !s;
     editingSvc = s || {
       id: uid(), name: "", group_label: "", status: "open", price: null, price_prefix: "from", currency: "$", includes: [], notes: "",
@@ -2901,7 +3090,9 @@
     $("#svc-delete").hidden = svcIsNew;
     $("#svc-error").hidden = true;
     refreshSvcPhotos();
-    svcModal.showModal();
+    svcNav = nav || serviceOrder();
+    syncSvcNav();
+    if (!svcModal.open) svcModal.showModal(); // already open when stepping to the next one
     svcSnap = svcState();
     if (svcIsNew) $("#s-name").focus();
   }
@@ -2940,7 +3131,7 @@
       return;
     }
     const fig = e.target.closest(".svc-photo");
-    if (fig) openArt(E.arts.find((a) => a.id === fig.dataset.id));
+    if (fig) openArt(E.arts.find((a) => a.id === fig.dataset.id), false, [...new Set($$("#svc-photo-grid .svc-photo[data-id]").map((f) => f.dataset.id))]); // the arrows go through this service's photos
   });
   new Sortable($("#svc-photo-grid"), {
     animation: 220, ghostClass: "is-ghost", delay: 150, delayOnTouchOnly: true,
@@ -2994,19 +3185,19 @@
     $("#pick-modal").close();
     refreshSvcPhotos(); redraw();
   });
-  $("#svc-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
+  /** Checks the window and puts its changes on the service (Done, or stepping to the next one). False when something needs fixing first. */
+  async function applySvc() {
     const err = $("#svc-error");
     err.hidden = true;
     const priceRaw = $("#s-price").value;
-    const problem = (sel, msg) => { err.textContent = msg; err.hidden = false; $(sel).focus(); };
+    const problem = (sel, msg) => { err.textContent = msg; err.hidden = false; $(sel).focus(); return false; };
     if (!$("#s-name").value.trim()) return problem("#s-name", "Please give the service a name.");
     if (priceRaw !== "" && !(Number(priceRaw) >= 0)) return problem("#s-price", "The price can't be negative.");
     const localRaw = $("#s-local").value;
     if (localRaw !== "" && !(Number(localRaw) >= 0)) return problem("#s-local", "The peso price can't be negative.");
-    if (priceRaw === "" && !await ask({ title: "No price?", text: "Clients won't see any price for this service.", danger: false, yes: "Keep it without a price", no: "Add a price" })) return $("#s-price").focus();
+    if (priceRaw === "" && !await ask({ title: "No price?", text: "Clients won't see any price for this service.", danger: false, yes: "Keep it without a price", no: "Add a price" })) { $("#s-price").focus(); return false; }
     if (!svcIsNew && editingSvc.status !== "closed" && $("#s-status").value === "closed" && !await ask({ title: `Close “${editingSvc.name}”?`, yes: "Close service", danger: false,
-      text: "Clients won't be able to send inquiries for it until you reopen it." })) return;
+      text: "Clients won't be able to send inquiries for it until you reopen it." })) return false;
     Object.assign(editingSvc, {
       name: $("#s-name").value.trim(),
       group_label: $("#s-group").value.trim(),
@@ -3021,6 +3212,11 @@
     const own = (E.site.payment.local_prices ??= {});
     if (localRaw === "") delete own[editingSvc.id]; else own[editingSvc.id] = Number(localRaw);
     if (svcIsNew) E.services.push(editingSvc);
+    return true;
+  }
+  $("#svc-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!await applySvc()) return;
     const id = editingSvc.id;
     closeService();
     redraw();
@@ -3709,9 +3905,36 @@
     });
   }
 
-  let qEditing = null, qDraft = null;
-  function openQueueEntry(x, via = "other") {
+  let qEditing = null, qDraft = null, qSnap = "";
+  const qState = () => formState($("#queue-form")) + JSON.stringify(qDraft);
+  /* the arrows go through the cards of the board it was opened from (the queue, or the VGen queue), column by column */
+  const qStepper = addStepper($("#queue-modal"), "request");
+  let qNav = [];
+  function boardOrder(x) {
+    const card = x && $$(".q-card[data-qid]").find((c) => c.dataset.qid === x.id), board = card?.closest("#queue, #vgen-queue");
+    return board ? [...new Set($$(".q-card[data-qid]", board).map((c) => c.dataset.qid))] : [];
+  }
+  const qNavIds = () => qNav.filter((id) => E.queue.some((r) => r.id === id));
+  function syncQueueNav() {
+    const ids = qEditing ? qNavIds() : [], at = qEditing ? ids.indexOf(qEditing.id) : -1;
+    qStepper.show({ at, total: ids.length, title: (dir) => { const r = E.queue.find((q) => q.id === ids[at + dir]); return r ? r.service_name || "Commission" : null; } }, stepQueue);
+  }
+  async function stepQueue(dir) {
+    const d = $("#queue-modal");
+    if (!d.open || !qEditing) return;
+    const ids = qNavIds(), i = ids.indexOf(qEditing.id), next = i >= 0 && E.queue.find((r) => r.id === ids[i + dir]);
+    if (!next) return;
+    if (qState() !== qSnap) {
+      if (!applyQueue()) return;
+      redraw();
+      keptChanges(qEditing.service_name || "this request");
+    }
+    openQueueEntry(next, undefined, qNav);
+    d.scrollTop = 0;
+  }
+  function openQueueEntry(x, via = "other", nav = null) {
     qEditing = x;
+    qNav = nav || boardOrder(x);
     qDraft = x ? clone(x) : {
       id: uid(), code: newCode(via), service_id: E.services[0]?.id || null, service_name: E.services[0]?.name || "", via,
       status: "new", artwork_id: null, proofs: [], created_at: new Date().toISOString(), completed_at: null, ...(hasStart ? { started_at: null } : {}),
@@ -3730,7 +3953,9 @@
     $("#q-delete").hidden = !x;
     $("#q-error").hidden = true;
     syncQueueForm();
-    $("#queue-modal").showModal();
+    syncQueueNav();
+    if (!$("#queue-modal").open) $("#queue-modal").showModal(); // already open when stepping to the next one
+    qSnap = qState();
   }
   /** The Status choices follow Where: VGen ones only have Accepted and Work in progress. */
   function setStatusOptions(want) {
@@ -3796,10 +4021,11 @@
     qDraft.proofs.splice(+b.dataset.qUnproof, 1);
     syncQueueForm();
   });
-  $("#queue-form").addEventListener("submit", (e) => {
-    e.preventDefault();
+  /** Checks the window and puts its changes on the request (Done, or stepping to the next one). False when something needs fixing first. */
+  function applyQueue() {
     syncQueueForm();
-    const problem = (msg) => { $("#q-error").textContent = msg; $("#q-error").hidden = false; };
+    $("#q-error").hidden = true;
+    const problem = (msg) => { $("#q-error").textContent = msg; $("#q-error").hidden = false; return false; };
     const code = qDraft.code || newCode(qDraft.via); // kept behind the scenes; the queue page shows the live place in line
     if (qDraft.status === "completed" && !qDraft.artwork_id) return problem("A completed commission needs its finished artwork. Choose it above.");
     const start = $("#q-start").value, finish = $("#q-finish").value;
@@ -3814,6 +4040,11 @@
     });
     if (hasNotes) setNote(qDraft.id, $("#q-note").value.trim());
     if (qEditing) Object.assign(qEditing, qDraft); else E.queue.push(qDraft);
+    return true;
+  }
+  $("#queue-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!applyQueue()) return;
     $("#queue-modal").close();
     redraw();
   });
