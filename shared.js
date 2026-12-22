@@ -141,10 +141,10 @@
     return yearOnly(a) - yearOnly(b) || key(b) - key(a) || String(b.created_at || "").localeCompare(String(a.created_at || ""));
   });
   /**
-   * The 3 Home pictures. "pick": the ones chosen for this tone (cfg.ids = dull, for dark mode; cfg.ids_light = light, for light mode);
+   * The Home banner's pictures (up to 6). "pick": the ones chosen for this tone (cfg.ids = dull, for dark mode; cfg.ids_light = light, for light mode);
    * spots left open take the newest artworks of that tone.
    */
-  function pickFeatured(list, cfg, first = "dull", n = 3) {
+  function pickFeatured(list, cfg, first = "dull", n = 6) {
     // this mode's tone first, then the other one, then "Other" (sketches, line art…)
     const rank = (a) => (a.tone === "other" ? 2 : (a.tone === "light") === (first === "light") ? 0 : 1);
     const dullFirst = (l) => [...l].sort((a, b) => rank(a) - rank(b));

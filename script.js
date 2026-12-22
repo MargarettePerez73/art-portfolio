@@ -443,6 +443,7 @@ function renderSite() {
     el.textContent = site.texts?.[el.dataset.t] || el.dataset.def;
   });
   document.title = `Art of ${site.profile.name}`;
+  renderAvatar(site.profile.avatar_path);
 
   $("#stats").innerHTML = kept(site.profile.stats, (s) => s.value)
     .map(([s, i]) => `<div data-i="${i}"><dt data-f="value" data-ph="5.0★">${esc(s.value)}</dt><dd data-f="label" data-ph="label">${esc(s.label)}</dd></div>`).join("");
@@ -2023,14 +2024,71 @@ function renderGallery() {
   $("#art-search-count").hidden = !searchQ;
   $("#art-search-count").textContent = plural(flat.length, "result");
 
-  const picks = Rette.pickFeatured(galleryArts(), DATA.site.featured, firstTone());
-  $$("#hero-stack img").forEach((img, j) => { if (picks[j]) img.src = picks[j].url; });
+  renderBanner(Rette.pickFeatured(galleryArts(), DATA.site.featured, firstTone()));
   try { renderCommissionWorks(); }
   catch (error) { console.error("Could not render commissioned artwork previews:", error); }
   try { renderHomeRecent(); }
   catch (error) { console.error("Could not render Home artwork previews:", error); }
   rendered();
 }
+
+/** The Home profile picture: the one uploaded in the editor, or the fish logo when there's none. */
+function renderAvatar(path) {
+  const box = $("#profile-avatar");
+  if (box.dataset.path === (path || "")) return;
+  box.dataset.path = path || "";
+  box.classList.toggle("is-logo", !path);
+  box.innerHTML = path ? `<img src="${esc(Rette.publicUrl(path))}" alt="" />`
+    : `<img class="only-dark" src="icons/fishbone-white.png" alt="" /><img class="only-light" src="icons/fishbone-black.png" alt="" />`;
+}
+
+/* ---------- the Home banner: featured artworks that fade into each other, each cropped as chosen in the editor ---------- */
+const BANNER_EVERY = 3000; // ms each picture stays
+const banner = { key: "", at: 0, timer: 0, paused: false };
+const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
+/** How a picture is cropped in the banner: its center and zoom (see cropOf), set in the editor's Home pictures window. */
+const bannerCrop = (id) => cropOf(DATA.site.banner_crops?.[id]);
+function renderBanner(picks) {
+  const key = JSON.stringify(picks.map((a) => [a.id, a.url, DATA.site.banner_crops?.[a.id]]));
+  if (key === banner.key) return; // the same pictures: keep the slideshow going where it is
+  banner.key = key;
+  banner.at = 0;
+  $("#banner-slides").innerHTML = picks.map((a, j) => `<div class="banner-slide ${j ? "" : "is-on"}" ${cropAttrs(bannerCrop(a.id))}><img src="${esc(a.url)}" alt="" /></div>`).join("");
+  $$("#banner-slides [data-thumb-crop]").forEach(applyThumbnailCrop);
+  $("#banner-dots").hidden = picks.length < 2;
+  $("#banner-dots").innerHTML = picks.map((a, j) => `<button type="button" data-banner="${j}" aria-label="Picture ${j + 1} of ${picks.length}: ${esc(a.title)}" ${j ? "" : 'aria-current="true"'}></button>`).join("");
+  startBanner();
+}
+function showBannerSlide(j) {
+  const slides = $$("#banner-slides .banner-slide");
+  if (!slides.length) return;
+  banner.at = (j + slides.length) % slides.length;
+  slides.forEach((s, k) => s.classList.toggle("is-on", k === banner.at));
+  $$("#banner-dots button").forEach((b, k) => (k === banner.at ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current")));
+}
+/** Moves on by itself only while the banner can be seen and no one is pointing at it (and not for people who turned motion off). */
+function startBanner() {
+  clearInterval(banner.timer);
+  if ($$("#banner-slides .banner-slide").length < 2 || calmMotion.matches) return;
+  banner.timer = setInterval(() => {
+    if (!banner.paused && !document.hidden && currentRoute().route === "home") showBannerSlide(banner.at + 1);
+  }, BANNER_EVERY);
+}
+$("#banner-dots").addEventListener("click", (e) => {
+  const dot = e.target.closest("[data-banner]");
+  if (!dot) return;
+  showBannerSlide(Number(dot.dataset.banner));
+  startBanner(); // a full turn for the one picked
+});
+["pointerenter", "focusin"].forEach((t) => $("#banner").addEventListener(t, () => (banner.paused = true)));
+["pointerleave", "focusout"].forEach((t) => $("#banner").addEventListener(t, () => (banner.paused = false)));
+calmMotion.addEventListener("change", startBanner);
+// drawn while Home was hidden (no size yet), or the window changed: place the cropped pictures again
+new ResizeObserver(() => $$("#banner-slides [data-thumb-crop]").forEach(applyThumbnailCrop)).observe($("#banner"));
+/** The banner runs from one edge of the window to the other: it needs the width without the scrollbar. */
+const setPageWidth = () => document.documentElement.style.setProperty("--page-w", `${document.documentElement.clientWidth}px`);
+setPageWidth();
+addEventListener("resize", setPageWidth);
 
 /* commissioned works on the Commission page */
 function renderCommissionWorks() {

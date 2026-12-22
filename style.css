@@ -165,32 +165,66 @@ html[data-theme="light"] .image-loading { background: rgba(244, 238, 230, .86); 
 .btn-ghost { background: var(--slate); color: var(--bone); }
 .btn-ghost:hover { border-color: var(--bone-dim); box-shadow: 0 8px 22px rgba(0,0,0,.5); }
 
-/* ---------- hero ---------- */
-.hero {
-  display: grid; grid-template-columns: 1.1fr 1fr; gap: 2rem; align-items: center;
-  min-height: min(78vh, 720px);
+/* ---------- hero: a banner of featured artwork across the whole window, with the profile over its lower edge ---------- */
+.hero { --banner-h: clamp(380px, 70vh, 660px); position: relative; margin: calc(-1 * clamp(2rem, 5vw, 4rem)) 0 2.5rem; }
+.banner {
+  position: relative; height: var(--banner-h); overflow: hidden; background: var(--coal);
+  width: var(--page-w, 100vw); margin-left: calc(50% - var(--page-w, 100vw) / 2); /* edge to edge, out of the page's margins */
 }
-.hero-cta { display: flex; flex-wrap: wrap; gap: .8rem; margin: 1.6rem 0 2rem; }
+.banner-slides { position: absolute; inset: 0; }
+.banner-slide { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 1.4s var(--ease); }
+.banner-slide.is-on { opacity: 1; }
+.banner-slide img { position: absolute; max-width: none; max-height: none; object-fit: fill; }
+.banner::after { /* fades into the page at the bottom, so the profile can be read over the picture */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(0deg, var(--ink) 0%, color-mix(in srgb, var(--ink) 82%, transparent) 22%, color-mix(in srgb, var(--ink) 35%, transparent) 50%, transparent 72%),
+    linear-gradient(180deg, color-mix(in srgb, var(--ink) 45%, transparent), transparent 18%);
+}
+.banner-dots { position: absolute; right: clamp(1rem, 4vw, 3rem); top: 1.1rem; z-index: 2; display: flex; gap: .45rem; }
+.banner-dots button {
+  width: 9px; height: 9px; padding: 0; border: 1px solid rgba(255,255,255,.7); border-radius: 999px; cursor: pointer;
+  background: rgba(0,0,0,.35); transition: width .35s var(--ease), background .3s;
+}
+.banner-dots button[aria-current] { width: 26px; background: #f1ebe3; }
+.banner-dots button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.profile-bar {
+  position: relative; z-index: 2; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 1.4rem;
+  margin-top: -11rem; /* up over the banner's faded lower edge */
+}
+.profile-pic { position: relative; align-self: center; }
+.profile-avatar {
+  position: relative; width: clamp(96px, 11vw, 136px); aspect-ratio: 1; overflow: hidden; border-radius: 18px;
+  border: 3px solid var(--ink); background: var(--coal); box-shadow: 0 12px 34px rgba(0,0,0,.5);
+}
+.profile-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.profile-avatar.is-logo img { padding: 16%; object-fit: contain; } /* the fish logo, when no picture is uploaded */
+.profile-bar .hero-text { min-width: 0; }
+.profile-bar .profile-name { margin: 0; font-size: clamp(2.6rem, 5.5vw, 4.4rem); line-height: .95; }
+.profile-bar .eyebrow { margin: .45rem 0 0; }
+.profile-bar .lede { margin: .55rem 0 0; }
+.profile-bar .stats { margin-top: 1rem; }
+.hero-cta { display: flex; flex-wrap: wrap; gap: .8rem; margin: 0; padding-bottom: .3rem; }
+@media (prefers-reduced-motion: reduce) {
+  .banner-slide { transition: none; }
+}
+@media (max-width: 760px) {
+  /* phones: a shorter banner, the profile under it with the picture overlapping the edge */
+  .hero { --banner-h: clamp(220px, 58vw, 380px); }
+  .profile-bar { grid-template-columns: auto minmax(0, 1fr); gap: .5rem 1rem; margin-top: -3.2rem; }
+  .profile-bar .hero-text { display: contents; }
+  .profile-pic { grid-row: 1 / span 2; align-self: end; }
+  .profile-avatar { width: 92px; border-radius: 14px; }
+  .profile-bar .profile-name { align-self: end; font-size: clamp(2.2rem, 11vw, 3rem); }
+  .profile-bar .eyebrow { grid-column: 2; align-self: start; margin: 0; }
+  .profile-bar .lede, .profile-bar .stats, .hero-cta { grid-column: 1 / -1; }
+  .profile-bar .lede { margin: .4rem 0 0; }
+  .profile-bar .stats { margin: .3rem 0 0; }
+  .banner-dots { top: auto; bottom: 3.9rem; }
+}
 .stats { display: flex; gap: 2.2rem; margin: 0; }
 .stats div { border-left: 2px solid var(--maroon); padding-left: .8rem; }
 .stats dt { font: 800 2rem/1 var(--display); color: var(--bone); }
 .stats dd { margin: .2rem 0 0; font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; color: var(--bone-dim); }
-
-.hero-stack { position: relative; height: clamp(360px, 46vw, 560px); }
-.stack-card {
-  position: absolute; margin: 0; border-radius: var(--radius);
-  border: 1px solid var(--line); background: var(--coal);
-  box-shadow: 0 30px 60px rgba(0,0,0,.6);
-  transition: transform .6s var(--ease), box-shadow .6s var(--ease), z-index 0s;
-}
-.stack-card img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
-.stack-card.c1 { width: 52%; aspect-ratio: 1; left: 0; top: 8%; transform: rotate(-7deg); }
-.stack-card.c2 { width: 50%; aspect-ratio: 1; right: 0; top: 0; transform: rotate(6deg); }
-.stack-card.c3 { width: 56%; aspect-ratio: 1; left: 24%; bottom: 0; transform: rotate(-1deg); z-index: 3; }
-.stack-card:hover {
-  transform: rotate(0) scale(1.05) translateY(-6px); z-index: 5;
-  box-shadow: 0 40px 80px rgba(0,0,0,.7), 0 0 0 1px var(--rose), 0 0 40px rgba(140,91,91,.3);
-}
 
 /* ---------- panels ---------- */
 .panel {
@@ -404,8 +438,6 @@ html:has(#lightbox[open]) { overflow: hidden; }
   .services { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 860px) {
-  .hero { grid-template-columns: 1fr; min-height: 0; }
-  .hero-stack { height: 380px; max-width: 460px; width: 100%; margin: 1rem auto 0; }
   .platforms { grid-template-columns: 1fr; }
   .socials { grid-template-columns: repeat(2, 1fr); }
 }
@@ -1175,13 +1207,11 @@ html[data-theme="light"] .lightbox .lb-detail dt { color: #766b62; }
   .terms-grid { grid-template-columns: 1fr; }
 
   /* home */
-  .hero { gap: 1rem; }
   .hero-cta { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
   .hero-cta .btn { padding: .95rem .5rem; letter-spacing: .08em; white-space: nowrap; }
   .stats { justify-content: space-between; gap: .6rem; }
   .stats dt { font-size: 1.7rem; }
   .stats dd { font-size: .68rem; letter-spacing: .06em; }
-  .hero-stack { height: min(92vw, 380px); }
   .socials { gap: .6rem; }
   .social { padding: .75rem; gap: .6rem; min-width: 0; }
   .social > span:last-child { min-width: 0; overflow-wrap: anywhere; }
@@ -1464,8 +1494,6 @@ html[data-theme="light"] .lb-project { background: linear-gradient(180deg, #e5cb
 [data-theme="light"] .theme-btn .i-moon { display: block; }
 
 /* signature mark */
-.hero { position: relative; }
-.hero-mark { position: absolute; left: -2%; top: 50%; translate: 0 -50%; width: min(520px, 60%); opacity: .045; pointer-events: none; z-index: -1; }
 .footer .sign { display: inline-flex; flex-direction: column; align-items: center; gap: .5rem; margin-bottom: 1rem; text-decoration: none; color: var(--bone); }
 .footer .sign img { width: 58px; height: 58px; object-fit: contain; opacity: .9; transition: transform .5s var(--ease); }
 .footer .sign:hover img { transform: rotate(-10deg) scale(1.08); }
@@ -1480,7 +1508,6 @@ html[data-theme="light"] .lb-project { background: linear-gradient(180deg, #e5cb
 @media (max-width: 640px) {
   .brand { font-size: 1.35rem; gap: .45rem; }
   .brand-logo { width: 34px; height: 34px; }
-  .hero-mark { width: 85%; left: 50%; top: 0; translate: -50% 0; }
 }
 @media (max-width: 370px) { .brand { font-size: 1.15rem; } }
 
@@ -1511,7 +1538,6 @@ html[data-theme="light"] .grain { opacity: .035; }
 html[data-theme="light"] .vignette { background: radial-gradient(ellipse at center, transparent 60%, rgba(120, 95, 75, .10) 100%); }
 html[data-theme="light"] .nav { background: rgba(243, 238, 230, .92); }
 html[data-theme="light"] .display { text-shadow: none; }
-html[data-theme="light"] .hero-mark { opacity: .045; }
 /* light mode: a soft, faint red button (no glow) */
 html[data-theme="light"] .btn-primary {
   background: linear-gradient(180deg, #e9c3be, #dcaaa4);
@@ -1539,7 +1565,7 @@ html[data-theme="light"] .ico.has-img, html[data-theme="light"] .p-name .ico { b
 html[data-theme="light"] .ico img { filter: none; }
 html[data-theme="light"] .brand-logo { filter: none; }
 /* things that sit on top of artwork keep the dark look in both modes */
-html[data-theme="light"] :is(.zoom, .svc-preview, .art figcaption, .proof, .multi, .lb-count, .lb-full, .stack-card) {
+html[data-theme="light"] :is(.zoom, .svc-preview, .art figcaption, .proof, .multi, .lb-count, .lb-full, .banner-dots) {
   --ink: #0b0b0c; --coal: #121214; --slate: #1a1b1e; --slate-2: #222328; --line: #2c2d33;
   --bone: #cfc7bc; --bone-dim: #948d85; --rose: #8c5b5b; --gold: #c8a24a; --gold-dim: #9c8146; --tan: #a89272;
 }

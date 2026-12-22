@@ -41,22 +41,24 @@
   <main>
     <!-- ============ HOME ============ -->
     <section class="page" data-page="home">
+      <!-- the banner: featured artworks fading into each other, with the profile over its lower edge -->
       <div class="hero">
-        <img class="hero-mark only-dark" src="icons/fishbone-white.png" alt="" aria-hidden="true" /><img class="hero-mark only-light" src="icons/fishbone-black.png" alt="" aria-hidden="true" />
-        <div class="hero-text">
-          <p class="eyebrow"><span data-bind="profile.tagline">Digital artist</span> · <span data-bind="profile.handle">@rettesu</span></p>
-          <h1 class="display" data-bind="profile.name">Rette</h1>
-          <p class="lede" data-bind="profile.intro"></p>
+        <section class="banner" id="banner" aria-roledescription="carousel" aria-label="Featured artwork">
+          <div class="banner-slides" id="banner-slides"></div>
+          <div class="banner-dots" id="banner-dots" role="group" aria-label="Featured artwork" hidden></div>
+        </section>
+        <div class="profile-bar">
+          <div class="profile-pic"><div class="profile-avatar is-logo" id="profile-avatar"><img class="only-dark" src="icons/fishbone-white.png" alt="" /><img class="only-light" src="icons/fishbone-black.png" alt="" /></div></div>
+          <div class="hero-text">
+            <h1 class="display profile-name" data-bind="profile.name">Rette</h1>
+            <p class="eyebrow"><span data-bind="profile.tagline">Digital artist</span> · <span data-bind="profile.handle">@rettesu</span></p>
+            <p class="lede" data-bind="profile.intro"></p>
+            <dl class="stats" id="stats" data-items="profile.stats"></dl>
+          </div>
           <div class="hero-cta">
             <a href="#commission" class="btn btn-primary gloss" data-t="home.cta1">Commission me</a>
             <a href="#artwork" class="btn btn-ghost gloss" data-t="home.cta2">View artwork</a>
           </div>
-          <dl class="stats" id="stats" data-items="profile.stats"></dl>
-        </div>
-        <div class="hero-stack" id="hero-stack" aria-hidden="true">
-          <figure class="stack-card c1 gloss"><img alt="" /></figure>
-          <figure class="stack-card c2 gloss"><img alt="" /></figure>
-          <figure class="stack-card c3 gloss"><img alt="" /></figure>
         </div>
       </div>
 

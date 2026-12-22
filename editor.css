@@ -9,9 +9,11 @@
   animation: pageIn .7s var(--ease);
 }
 .gate-avatar {
-  width: 96px; height: 96px; margin: 0 auto 1.2rem; border-radius: 50%; object-fit: cover; object-position: 50% 30%;
+  width: 96px; height: 96px; margin: 0 auto 1.2rem; border-radius: 50%; overflow: hidden; background: var(--coal);
   border: 2px solid var(--maroon); box-shadow: 0 0 0 6px rgba(107,53,54,.18), 0 0 40px rgba(140,91,91,.35);
 }
+.gate-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.gate-avatar.is-logo img { padding: 20%; object-fit: contain; }
 .gate-title { font: 900 clamp(2.6rem, 9vw, 3.6rem)/.92 var(--display); text-transform: uppercase; margin-bottom: 1.6rem; }
 .gate-title.sm { font-size: 2.4rem; }
 .gate-actions { display: flex; flex-direction: column; gap: .6rem; margin-top: 1.2rem; }
@@ -351,8 +353,17 @@ html[data-theme="light"] .ed-add { color: #7d5d17; border-color: rgba(148, 111, 
 }
 
 /* Home: which pictures are featured */
-.ed-feat { position: absolute; right: 0; bottom: -.4rem; z-index: 8; margin: 0; }
-@media (max-width: 900px) { .ed-feat { position: static; grid-column: 1 / -1; justify-self: start; } }
+.profile-pic .ed-avatar { position: absolute; left: 50%; bottom: .4rem; translate: -50% 0; z-index: 3; display: flex; gap: .3rem; }
+.profile-pic .ed-avatar .ed-btn { position: static; display: flex; align-items: center; gap: .3rem; padding: 0 .55rem; font-size: .72rem; white-space: nowrap; }
+@media (max-width: 760px) { .profile-pic .ed-avatar { flex-direction: column; align-items: center; } }
+.ed-feat { position: absolute; left: 0; top: 1rem; z-index: 8; margin: 0; } /* on the banner, top left */
+.character-crop-modal:has(.banner-crop) { width: min(760px, 94vw); }
+.character-crop-stage.banner-crop { width: min(660px, 84vw); aspect-ratio: 3 / 1; border-radius: 10px; }
+.banner-crop-phone { display: grid; justify-items: center; gap: .3rem; color: var(--bone-dim); font-size: .75rem; }
+.banner-crop-phone .character-crop-stage { width: 190px; aspect-ratio: 1.6; border-radius: 8px; border-width: 1px; cursor: default; pointer-events: none; }
+.feat-thumbs .feat-crop { position: relative; display: inline-grid; padding: 0; border: 0; background: none; cursor: pointer; }
+.feat-thumbs .feat-crop span { position: absolute; inset: auto 0 0; padding: .15rem; background: rgba(0,0,0,.7); color: #f1ebe3; font-size: .62rem; font-weight: 700; text-align: center; border-radius: 0 0 6px 6px; }
+.feat-thumbs .feat-crop.is-set span { color: var(--gold); }
 
 /* empty buttons you can still fill in, and room for the tools */
 .is-editing .is-empty { opacity: .55; border-style: dashed; }

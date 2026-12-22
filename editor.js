@@ -244,7 +244,7 @@
 
   <dialog class="gate-modal" id="ed-gate" aria-label="Editor login">
     <div class="gate-card gloss" id="gate-who">
-      <img src="min.png" alt="" class="gate-avatar" />
+      <div class="gate-avatar"></div>
       <p class="eyebrow">Hidden door found</p>
       <h1 class="gate-title">Is that you,<br />rettesu?</h1>
       <div class="gate-actions">
@@ -253,7 +253,7 @@
       </div>
     </div>
     <form class="gate-card gloss" id="gate-pass" hidden>
-      <img src="min.png" alt="" class="gate-avatar" />
+      <div class="gate-avatar"></div>
       <p class="eyebrow">One more thing</p>
       <h1 class="gate-title sm">Confirm your password</h1>
       <input type="email" autocomplete="username" id="pass-user" hidden />
@@ -618,6 +618,7 @@
       <div class="modal-head"><h2 id="character-crop-title">Crop character thumbnail</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
       <p class="muted small">Drag the artwork inside the frame, then adjust the zoom.</p>
       <div class="character-crop-stage" id="character-crop-stage"><img id="character-crop-image" alt="Thumbnail crop preview" draggable="false" /></div>
+      <div class="banner-crop-phone" id="banner-crop-phone" hidden><div class="character-crop-stage" id="banner-crop-phone-stage"><img alt="" draggable="false" /></div>On a phone</div>
       <label class="character-crop-zoom">Zoom<input type="range" id="character-crop-zoom" min="1" max="3" step="0.01" value="1" /></label>
       <div class="modal-actions"><button type="button" class="btn btn-ghost gloss" id="character-crop-reset">Reset crop</button><span class="spacer"></span><button class="btn btn-ghost gloss" type="button" data-close>Cancel</button><button class="btn btn-primary gloss" type="button" id="character-crop-save">Use thumbnail</button></div>
     </div>
@@ -833,7 +834,7 @@
   };
   /** site settings kept per artwork id: shown on that artwork's line */
   const SITE_PER_ART = { artwork_dates: "date", artwork_other_tones: "color tone", artwork_sources: "commission source", artwork_projects: "project",
-    artwork_characters: "characters", artwork_quality: "picture quality", oc_credits: "OC credit" };
+    artwork_characters: "characters", artwork_quality: "picture quality", oc_credits: "OC credit", banner_crops: "banner crop" };
   const SITE_LABEL = { texts: "Page wording", featured: "Featured on Home", projects: "Projects", proofs: "Progress proofs", payment: "Payment details",
     contact: "Contact details", profile: "Profile", rules: "Guidelines", character_registry: "Characters", character_folders: "Where characters are placed",
     character_thumbnails: "Character pictures (dark mode)", character_thumbnails_light: "Character pictures (light mode)", folder_thumbnails: "Folder thumbnails",
@@ -956,7 +957,11 @@
   function openGate(passwordOnly = false, then = enter) {
     afterLogin = then;
     const avatar = DATA.site.profile.avatar_path;
-    $$("#ed-gate .gate-avatar").forEach((img) => (img.src = avatar ? src(avatar) : "min.png"));
+    $$("#ed-gate .gate-avatar").forEach((box) => { // the profile picture, or the fish logo when none is uploaded (as on Home)
+      box.classList.toggle("is-logo", !avatar);
+      box.innerHTML = avatar ? `<img src="${esc(src(avatar))}" alt="" />`
+        : `<img class="only-dark" src="icons/fishbone-white.png" alt="" /><img class="only-light" src="icons/fishbone-black.png" alt="" />`;
+    });
     $("#gate-who").hidden = passwordOnly;
     $("#gate-pass").hidden = !passwordOnly;
     $("#pass-error").hidden = true;
@@ -1303,6 +1308,9 @@
     }
     if (!$("#ed-feat")) $(".hero").insertAdjacentHTML("beforeend", `<button type="button" class="ed-ui ed-add ed-feat" id="ed-feat" data-act="feat"></button>`);
     $("#ed-feat").innerHTML = `★ Home pictures: ${FEAT_NAME[E.site.featured?.mode || "order"]} · change`;
+    if (!$("#ed-avatar")) $(".profile-pic").insertAdjacentHTML("beforeend", `<div class="ed-ui ed-avatar" id="ed-avatar"></div>`);
+    $("#ed-avatar").innerHTML = `<label class="ed-btn" title="Upload a new profile picture">${ICON.pencil}<span>Change</span><input type="file" id="ed-avatar-file" accept="image/png, image/jpeg, image/webp" hidden /></label>`
+      + (E.site.profile.avatar_path ? `<button type="button" class="ed-btn" data-act="avatar-logo" title="Show the fish logo instead">Use logo</button>` : "");
     if (!$("#lb-edit")) $("#lightbox .lb-stage").insertAdjacentHTML("beforeend", // a pencil on the picture in the viewer: edit this artwork
       `<button type="button" class="ed-ui ed-btn lb-edit" id="lb-edit" data-act="lb-edit" title="Edit this artwork" aria-label="Edit this artwork">${ICON.pencil}<span>Edit</span></button>`);
     if (!$("#lb-low")) { // one tap marks it as low quality, in the viewer and in the full quality view
@@ -1363,6 +1371,7 @@
       case "svc-del": return deleteService(E.services.find((s) => s.id === b.closest("[data-id]").dataset.id));
       case "svc-new": return openService(null);
       case "feat": return openFeatured();
+      case "avatar-logo": E.site.profile.avatar_path = ""; redraw(); return say("The fish logo is back. Save page to keep it.");
       case "art-move": return moveArt(artOf(b));
       case "select-mode": return setSelecting(b.id === "ed-select-btn"); // "Select artworks" starts (or goes back to it), "Done" ends
       case "sel-all": openFigs().forEach((f) => picked.add(f.dataset.id)); return syncSelect();
@@ -1755,6 +1764,14 @@
     if (!E) return;
     if (e.target.matches("[data-upload=proofs]")) { addProofs(e.target.files); e.target.value = ""; }
     if (e.target.id === "ed-post-file") { postFiles(e.target.files); e.target.value = ""; }
+    if (e.target.id === "ed-avatar-file") {
+      const [file] = usableImages(e.target.files, ["png", "jpeg", "webp"]);
+      e.target.value = "";
+      if (!file) return;
+      E.site.profile.avatar_path = stage(file);
+      redraw();
+      say("New profile picture. Save page to keep it.");
+    }
   });
   function addProofs(files) {
     const good = usableImages(files, ["png", "jpeg", "webp"]);
@@ -1852,6 +1869,7 @@
     if (E.site.artwork_other_tones) delete E.site.artwork_other_tones[row.id];
     if (E.site.artwork_quality) delete E.site.artwork_quality[row.id];
     if (E.site.oc_credits) delete E.site.oc_credits[row.id];
+    if (E.site.banner_crops) delete E.site.banner_crops[row.id];
     Object.keys(E.site.folder_thumbnails || {}).forEach((folderId) => {
       const value = E.site.folder_thumbnails[folderId];
       if ((typeof value === "string" ? value : value?.artwork_id) === row.id) delete E.site.folder_thumbnails[folderId];
@@ -2153,25 +2171,34 @@
   let editingThumbnailType = "character", editingThumbnailKey = "", editingThumbnailName = "";
   function openCharacterCrop(art) {
     selectedCharacterArt = art;
-    const current = editingThumbnailType === "folder"
-      ? E.site.folder_thumbnails?.[editingThumbnailKey]
+    const banner = editingThumbnailType === "banner";
+    const current = banner ? (E.site.banner_crops?.[art.id] ? { artwork_id: art.id, ...E.site.banner_crops[art.id] } : null)
+      : editingThumbnailType === "folder" ? E.site.folder_thumbnails?.[editingThumbnailKey]
       : thumbDrafts[editingThumbTone];
     const currentId = typeof current === "string" ? current : current?.artwork_id;
     characterCrop = currentId === art.id && typeof current === "object"
       ? { x: cropClamp(current.x ?? 50, 0, 100), y: cropClamp(current.y ?? 50, 0, 100), zoom: cropClamp(current.zoom ?? 1, 1, 3) }
       : { x: 50, y: 50, zoom: 1 };
     const label = editingThumbnailType === "folder" ? editingThumbnailName : editingCharacterName;
-    $("#character-crop-title").textContent = `Crop thumbnail for ${label}`;
+    $("#character-crop-title").textContent = banner ? `Crop “${art.title || "Untitled artwork"}” for the banner` : `Crop thumbnail for ${label}`;
     $("#character-crop-stage").classList.toggle("folder-crop", editingThumbnailType === "folder");
+    $("#character-crop-stage").classList.toggle("banner-crop", banner);
+    $("#banner-crop-phone").hidden = !banner;
+    $("#character-crop-save").textContent = banner ? "Use this crop" : "Use thumbnail";
     $("#character-crop-image").onload = updateCharacterCropPreview;
     $("#character-crop-image").src = src(art.image_path);
+    $("#banner-crop-phone-stage img").onload = updateCharacterCropPreview;
+    $("#banner-crop-phone-stage img").src = src(art.image_path);
     updateCharacterCropPreview();
     characterCropModal.showModal();
     requestAnimationFrame(updateCharacterCropPreview);
   }
   function updateCharacterCropPreview() {
-    const stage = $("#character-crop-stage");
-    const image = $("#character-crop-image"), rect = stage.getBoundingClientRect();
+    [$("#character-crop-stage"), $("#banner-crop-phone-stage")].forEach(cropPreviewIn); // the banner crop is also shown at a phone's shape
+    $("#character-crop-zoom").value = characterCrop.zoom;
+  }
+  function cropPreviewIn(stage) {
+    const image = $("img", stage), rect = stage.getBoundingClientRect();
     if (image.naturalWidth && image.naturalHeight && rect.width && rect.height) {
       const coverScale = Math.max(rect.width / image.naturalWidth, rect.height / image.naturalHeight) * characterCrop.zoom;
       const width = image.naturalWidth * coverScale, height = image.naturalHeight * coverScale;
@@ -2182,7 +2209,6 @@
       stage.style.setProperty("--crop-pan-x", `${panX}px`);
       stage.style.setProperty("--crop-pan-y", `${panY}px`);
     }
-    $("#character-crop-zoom").value = characterCrop.zoom;
   }
   $("#character-art-search").addEventListener("input", renderCharacterArtChoices);
   $("#character-art-grid").addEventListener("click", (e) => {
@@ -2231,6 +2257,15 @@
   $("#character-crop-zoom").addEventListener("input", (e) => { characterCrop.zoom = cropClamp(e.target.value, 1, 3); updateCharacterCropPreview(); });
   $("#character-crop-reset").addEventListener("click", () => { characterCrop = { x: 50, y: 50, zoom: 1 }; updateCharacterCropPreview(); });
   $("#character-crop-save").addEventListener("click", () => {
+    if (editingThumbnailType === "banner") {
+      E.site.banner_crops ??= {};
+      if (characterCrop.x === 50 && characterCrop.y === 50 && characterCrop.zoom === 1) delete E.site.banner_crops[selectedCharacterArt.id]; // the middle: nothing to keep
+      else E.site.banner_crops[selectedCharacterArt.id] = { ...characterCrop };
+      characterCropModal.close();
+      redraw();
+      syncFeatured();
+      return say(`Banner crop set for “${selectedCharacterArt.title || "Untitled artwork"}”. Press Save page to publish it.`);
+    }
     if (editingThumbnailType === "folder") {
       E.site.folder_thumbnails ??= {};
       E.site.folder_thumbnails[editingThumbnailKey] = { artwork_id: selectedCharacterArt.id, ...characterCrop };
@@ -3051,11 +3086,12 @@
      ========================================================= */
   /* the pictures chosen for each tone: dull ones show in dark mode, light ones in light mode */
   let featSel = { dull: [], light: [] }, featTone = "dull";
+  const FEAT_MAX = 6; // pictures in the Home banner
   const visibleArts = () => galleryArts();
   const toneOfArt = (a) => (a.tone === "light" || a.tone === "other" ? a.tone : "dull"); // "Other" (sketches…) is in neither tab
   function openFeatured() {
     const cfgNow = E.site.featured || { mode: "order", ids: [] };
-    const keep = (ids, tone) => (ids || []).filter((id) => visibleArts().some((a) => a.id === id && toneOfArt(a) === tone)).slice(0, 3);
+    const keep = (ids, tone) => (ids || []).filter((id) => visibleArts().some((a) => a.id === id && toneOfArt(a) === tone)).slice(0, FEAT_MAX);
     featSel = { dull: keep(cfgNow.ids, "dull"), light: keep(cfgNow.ids_light, "light") };
     featTone = firstTone();
     $("#feat-mode").value = cfgNow.mode || "order";
@@ -3075,11 +3111,11 @@
     const mode = $("#feat-mode").value, picking = mode === "pick";
     const toneName = featTone === "light" ? "light" : "dull", modeName = featTone === "light" ? "light mode" : "dark mode";
     $("#feat-hint").textContent = {
-      order: "The first 3 dull artworks on your Artwork page (newest year first). In light mode, light ones first.",
-      pick: "Choose up to 3 dull colored pictures for dark mode and up to 3 light colored ones for light mode. Any spot you leave open shows the newest artworks of that color.",
-      recent: "The 3 newest posts. Dull ones come first (light ones in light mode).",
-      daily: "3 random artworks, the same for everyone, changing at midnight (Philippine time).",
-    }[mode];
+      order: "The first 6 dull artworks on your Artwork page (newest year first). In light mode, light ones first.",
+      pick: "Choose up to 6 dull colored pictures for dark mode and up to 6 light colored ones for light mode. Any spot you leave open shows the newest artworks of that color.",
+      recent: "The 6 newest posts. Dull ones come first (light ones in light mode).",
+      daily: "6 random artworks, the same for everyone, changing at midnight (Philippine time).",
+    }[mode] + " Click a picture below to choose how it's cropped in the banner.";
     $("#feat-grid").hidden = $("#feat-count").hidden = $("#feat-tone").hidden = !picking;
     $$("#feat-tone [data-feat-tone]").forEach((b) => {
       const on = b.dataset.featTone === featTone;
@@ -3087,17 +3123,25 @@
       b.setAttribute("aria-selected", on);
     });
     const preview = Rette.pickFeatured(visibleArts(), { mode, ids: featSel.dull, ids_light: featSel.light }, picking ? featTone : firstTone());
-    $("#feat-now").innerHTML = `<span class="muted small">${picking ? `On Home in ${modeName}:` : "Today:"}</span>` +
-      preview.map((a) => `<img src="${esc(a.url)}" alt="${esc(a.title)}" title="${esc(a.title)}" />`).join("");
+    $("#feat-now").innerHTML = `<span class="muted small">${picking ? `In the banner in ${modeName}:` : "Today:"}</span>` +
+      preview.map((a) => `<button type="button" class="feat-crop ${E.site.banner_crops?.[a.id] ? "is-set" : ""}" data-banner-crop="${esc(a.id)}" title="Crop “${esc(a.title)}” for the banner">
+        <img src="${esc(a.url)}" alt="${esc(a.title)}" /><span>${E.site.banner_crops?.[a.id] ? "Cropped" : "Crop"}</span></button>`).join("");
     const sel = featSel[featTone];
     $$("#feat-grid .pick-item").forEach((el) => {
       const i = sel.indexOf(el.dataset.id);
       $("input", el).checked = i >= 0;
       $(".feat-n", el).textContent = i >= 0 ? i + 1 : "";
     });
-    $("#feat-count").textContent = `Up to 3 ${toneName} colored pictures for ${modeName}. The numbers are their spots on Home: 1 left, 2 right, 3 front. ${sel.length} of 3 chosen${sel.length < 3 ? `: the rest are your newest ${toneName} colored artworks` : ""}.`;
+    $("#feat-count").textContent = `Up to ${FEAT_MAX} ${toneName} colored pictures for ${modeName}. The numbers are their order in the banner. ${sel.length} of ${FEAT_MAX} chosen${sel.length < FEAT_MAX ? `: the rest are your newest ${toneName} colored artworks` : ""}.`;
   }
   $("#feat-mode").addEventListener("change", syncFeatured);
+  $("#feat-now").addEventListener("click", (e) => { // a picture in the banner: choose its crop
+    const b = e.target.closest("[data-banner-crop]");
+    const art = b && E.arts.find((a) => a.id === b.dataset.bannerCrop);
+    if (!art) return;
+    editingThumbnailType = "banner";
+    openCharacterCrop(art);
+  });
   $("#feat-tone").addEventListener("click", (e) => {
     const b = e.target.closest("[data-feat-tone]");
     if (!b || b.dataset.featTone === featTone) return;
@@ -3109,8 +3153,8 @@
     const id = e.target.value, sel = featSel[featTone];
     $("#feat-error").hidden = true;
     if (!e.target.checked) featSel[featTone] = sel.filter((x) => x !== id);
-    else if (sel.length < 3) sel.push(id);
-    else { e.target.checked = false; $("#feat-error").textContent = "You can only choose 3 for each color. Unselect one first."; $("#feat-error").hidden = false; }
+    else if (sel.length < FEAT_MAX) sel.push(id);
+    else { e.target.checked = false; $("#feat-error").textContent = `You can only choose ${FEAT_MAX} for each color. Unselect one first.`; $("#feat-error").hidden = false; }
     syncFeatured();
   });
   $("#feat-done").addEventListener("click", () => {
