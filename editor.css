@@ -336,6 +336,16 @@ html[data-theme="light"] .ed-add { color: #7d5d17; border-color: rgba(148, 111, 
 .ed-select-count { margin-right: auto; color: #ecd9a6; font: 700 .88rem/1.2 var(--body); }
 .ed-bar-select .btn:disabled { opacity: .45; cursor: not-allowed; }
 .ed-bar.is-selecting ~ .ed-toast:popover-open { bottom: calc(9.4rem + env(safe-area-inset-bottom)); }
+/* the selected artworks at the top: click one to view it in full quality, ✕ takes it out of the selection */
+.bulk-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: .45rem; max-height: 13.5rem; overflow-y: auto; padding: .35rem .35rem .35rem 0; }
+.bulk-thumb { position: relative; }
+.bulk-thumb-view { display: block; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--ink); cursor: zoom-in; }
+.bulk-thumb-view img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; object-position: top; transition: transform .2s; }
+.bulk-thumb-view:hover img, .bulk-thumb-view:focus-visible img { transform: scale(1.05); }
+.bulk-thumb-view:focus-visible { outline: 2px solid var(--gold-dim); outline-offset: 2px; }
+.bulk-thumb-x { position: absolute; top: -.3rem; right: -.3rem; width: 1.45rem; height: 1.45rem; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: rgba(10, 10, 12, .85); color: var(--bone); font-size: .72rem; line-height: 1; cursor: pointer; }
+.bulk-thumb-x:hover, .bulk-thumb-x:focus-visible { background: #a33; border-color: #c44; color: #fff; }
+.bulk-thumbs-hint { margin: -.2rem 0 0; }
 .bulk-modal label.is-mixed { color: #c8a24a; }
 .bulk-modal select.is-mixed { font-style: italic; border-style: dashed; border-color: #c8a24a; }
 .bulk-toggles { align-items: stretch; }

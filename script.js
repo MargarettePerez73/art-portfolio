@@ -106,17 +106,11 @@ function picOf(a, p) {
       client_name: cat === "commission" && p.client_type === "named" ? p.client_name || "" : "",
     };
   }
-  const cat = p.category || a.cat; // older albums: only the details that were set differ from the post
-  const same = cat === a.cat; // a picture of another type doesn't inherit the post's sub-category or client
   return {
-    url: p.url, description: p.description || "", cat, title: a.title, year: a.year, tone: a.tone, tone_label: a.tone_label || "",
+    url: p.url, description: p.description || "", cat: a.cat, title: a.title, year: a.year, tone: a.tone, tone_label: a.tone_label || "",
     month: DATA.site.artwork_dates?.[a.id]?.month || null, day: DATA.site.artwork_dates?.[a.id]?.day || null,
-    show: a.show_in_gallery, service_id: a.service_id, cta: a.cta,
-    subcategory_id: p.subcategory_id !== undefined ? p.subcategory_id : same ? a.subcategory_id : null,
-    framing: p.framing || a.framing,
-    has_background: p.has_background ?? a.has_background,
-    client_type: p.client_type || (same ? a.client_type : null),
-    client_name: p.client_type ? p.client_name || "" : same ? a.client_name : "",
+    show: a.show_in_gallery, service_id: a.service_id, cta: a.cta, subcategory_id: a.subcategory_id, framing: a.framing,
+    has_background: a.has_background, client_type: a.client_type, client_name: a.client_name,
   };
 }
 /** Fills a.pics, leaving out pictures that sit in a hidden sub-category (the editor keeps them). */
@@ -1301,7 +1295,7 @@ function renderServiceDetail(id) {
     form.scrollIntoView({ behavior: "smooth", block: "start" });
     setTimeout(() => form.querySelector("input[name=name]").focus({ preventScroll: true }), 400);
   });
-  setupInquiry(s);
+  setupInquiry();
   setupPesoPrice(s);
   rendered();
   return true;
@@ -1326,7 +1320,7 @@ function setupPesoPrice(s) {
 }
 
 /* ---------------- inquiry form (FormSubmit → Gmail) ---------------- */
-function setupInquiry(service) {
+function setupInquiry() {
   const form = $("#inq-form");
   const picker = $("#file-picker");
   const slots = $$('input[name^="attachment"]', form);
@@ -1638,7 +1632,7 @@ const picText = (p) => [p.title, picDate(p), p.tone === "light" ? "light" : p.to
  */
 function entryFor(a, cat, filtered = true, here = null, place = galleryFolder) {
   const hideTabs = filtered && cat === "all" && !routeCharacter; // a character's own page keeps all of its artworks
-  const ok = a.pics.map((p, j) => j).filter((j) => (cat === "all" ? !(hideTabs && folderHide.tabs.has(a.pics[j].cat)) : a.pics[j].cat === cat) && (!here || here(a.pics[j])) && (!filtered || passesRefine(a.pics[j], a, place)));
+  const ok = a.pics.map((_, j) => j).filter((j) => (cat === "all" ? !(hideTabs && folderHide.tabs.has(a.pics[j].cat)) : a.pics[j].cat === cat) && (!here || here(a.pics[j])) && (!filtered || passesRefine(a.pics[j], a, place)));
   if (!ok.length) return null;
   const words = filtered && searchQ ? searchQ.split(/\s+/) : [];
   const base = postText(a);

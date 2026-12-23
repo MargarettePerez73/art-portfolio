@@ -451,7 +451,8 @@
   <dialog class="modal ed-modal bulk-modal" id="bulk-modal" aria-labelledby="bulk-title">
     <form class="inq-form ed-form" id="bulk-form">
       <div class="modal-head"><h2 id="bulk-title">Edit selected artworks</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
-      <div class="how-thumbs" id="bulk-thumbs"></div>
+      <div class="bulk-thumbs" id="bulk-thumbs"></div>
+      <p class="muted small bulk-thumbs-hint">Click a picture to see it in full quality, or its ✕ to take it out of the selection.</p>
       <p class="muted small" id="bulk-note" hidden></p>
       <div class="bulk-place">
         <span class="muted small">Folder: <b id="bulk-place"></b></span>
@@ -2579,7 +2580,6 @@
   }
   /* A picture's own details: either "same as the post" (o.same), or a full set of its own
      (title, year, category, sub-category, framing, color style, background, client). */
-  const OWN_KEYS = ["own", "title", "year", "month", "day", "category", "subcategory_id", "framing", "tone", "has_background", "client_type"];
   let postV = null; // the post's own details while its window is open
   let postDesc = ""; // the post's description: every picture that follows the post shows it
   /** A post's optional month and day (kept beside the site text, so the artworks table needs no new columns). */
@@ -2833,22 +2833,15 @@
     if (!e.target.checked) $("#f-title").select();
   });
   ["input", "change"].forEach((type) => $("#art-form").addEventListener(type, (e) => { if (isDetailField(e.target)) { readFields(); if (type === "change") renderStrip(); } }));
-  /** A saved picture → its details (older albums saved only some fields: the rest come from the post). */
+  /** A saved picture → its details: the post's ("same"), or its own full set (saved with own: true). */
   function ownDetails(p = {}, post = null) {
-    if (!post || !OWN_KEYS.some((k) => p[k] !== undefined)) return { same: true };
-    const otherCat = p.category && p.category !== post.category;
+    if (!post || !p.own) return { same: true };
     return {
-      same: false,
-      title: p.title ?? post.title ?? "", year: String(p.year ?? post.year ?? ""),
-      month: String((p.own ? p.month : postDay(post.id).month) || ""), day: String((p.own ? p.day : postDay(post.id).day) || ""),
-      cat: p.category || post.category,
-      sub: p.subcategory_id !== undefined ? p.subcategory_id || "" : otherCat ? "" : post.subcategory_id || "",
-      framing: p.framing !== undefined ? p.framing || "" : post.framing || "", tone: p.tone || postTone(post),
-      toneLabel: p.tone ? String(p.tone_label || "") : postToneLabel(post),
-      bg: p.has_background ?? !!post.has_background,
-      ct: p.client_type || (otherCat ? "named" : post.client_type || "named"), cn: p.client_type ? p.client_name || "" : otherCat ? "" : post.client_name || "",
-      svc: p.service_id !== undefined ? p.service_id || "" : post.service_id || "", show: (p.show_in_gallery ?? post.show_in_gallery) !== false,
-      cta: p.cta_service || post.cta_service || "auto",
+      same: false, title: p.title ?? post.title ?? "", year: String(p.year ?? post.year ?? ""),
+      month: String(p.month || ""), day: String(p.day || ""), cat: p.category || post.category,
+      sub: p.subcategory_id || "", framing: p.framing || "", tone: p.tone || postTone(post), toneLabel: String(p.tone_label || ""),
+      bg: !!p.has_background, ct: p.client_type || "named", cn: p.client_name || "",
+      svc: p.service_id || "", show: p.show_in_gallery !== false, cta: p.cta_service || "auto",
     };
   }
   /** The month and day to keep: { month, day }, either one null when not selected (no day without a month). */
@@ -3721,13 +3714,56 @@
     await deletePicked();
     if (!bulkRows.some((r) => E.arts.includes(r))) bulkModal.close(); // deleted: nothing left to edit
   });
+  /**
+   * What you've changed in the window so far, to put back after the selection shrinks
+   * (taking an artwork out refills every field for the ones left, but keeps your changes).
+   */
+  function bulkEdits() {
+    const sels = ["#b-framing", "#b-tone", "#b-service", "#b-client-type"].map((q) => [q, $(q).value]).filter(([q, v]) => v !== $(q).dataset.start);
+    const tris = ["#b-bg", "#b-quality"].map((q) => [q, bulkCheck($(q))]).filter(([, v]) => v !== null);
+    const texts = ["#b-client-name", "#b-tone-other"].map((q) => [q, $(q).value]).filter(([q, v]) => v !== $(q).dataset.start);
+    const tags = tagsKey(bulkTags) !== bulkTagsStart ? bulkTags : null;
+    return () => {
+      sels.forEach(([q, v]) => { const s = $(q); if ([...s.options].some((o) => o.value === v)) s.value = v; });
+      tris.forEach(([q, v]) => { const b = $(q); b.indeterminate = false; b.checked = v; if (b.dataset.start === "mixed") b.dataset.was = v ? "on" : "off"; });
+      texts.forEach(([q, v]) => { $(q).value = v; });
+      if (tags) {
+        const fresh = readBulkTags(bulkRows), all = new Map(tags.all), some = new Map();
+        // a name left "on some" stays only if one of the artworks still selected has it (on all of them now: it's simply on all)
+        tags.some.forEach((name, key) => { if (fresh.all.has(key)) all.set(key, name); else if (fresh.some.has(key)) some.set(key, name); });
+        bulkTags = { all, some };
+      }
+    };
+  }
+  /* the pictures at the top: click one to check it in full quality, its ✕ takes it out of the selection */
+  $("#bulk-thumbs").addEventListener("click", (e) => {
+    const x = e.target.closest("[data-unpick]"), view = e.target.closest("[data-view]");
+    if (x) {
+      picked.delete(x.dataset.unpick);
+      if (lastPicked === x.dataset.unpick) lastPicked = null;
+      syncSelect();
+      if (!picked.size) { bulkModal.close(); return say("Nothing selected any more."); }
+      return openBulk();
+    }
+    const r = view && E.arts.find((a) => a.id === view.dataset.view);
+    if (!r) return;
+    const clean = (s) => String(s).replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+    const ext = (src(r.image_path).split("?")[0].match(/\.(\w{3,4})$/) || [, "png"])[1];
+    zoom.classList.remove("is-edit-view", "is-artwork"); // just to look: no low-quality switch here
+    openZoom(src(r.image_path), r.title || "", `${clean(r.title || "") || "artwork"}.${ext}`);
+  });
   function openBulk() {
+    const restore = bulkModal.open ? bulkEdits() : null; // already open: an artwork was taken out
     bulkRows = E.arts.filter((a) => picked.has(a.id));
     if (!bulkRows.length) return say("Select some artworks first.");
     const units = bulkUnits(bulkRows), ownPics = units.length - bulkRows.length;
     $("#bulk-title").textContent = `Edit ${plural(bulkRows.length, "artwork")}`;
-    $("#bulk-thumbs").innerHTML = bulkRows.slice(0, 6).map((r) => `<img src="${esc(src(r.image_path))}" alt="" title="${esc(r.title)}" />`).join("") +
-      (bulkRows.length > 6 ? `<b>+${bulkRows.length - 6} more</b>` : "");
+    $("#bulk-thumbs").innerHTML = bulkRows.map((r) => {
+      const name = esc(r.title || "this artwork");
+      return `<div class="bulk-thumb"><button type="button" class="bulk-thumb-view" data-view="${esc(r.id)}" title="${name}: see it in full quality">` +
+        `<img src="${esc(src(r.image_path))}" alt="${name}" loading="lazy" /></button>` +
+        `<button type="button" class="bulk-thumb-x" data-unpick="${esc(r.id)}" title="Take it out of the selection" aria-label="Take ${name} out of the selection">✕</button></div>`;
+    }).join("");
     $("#bulk-note").textContent = ownPics ? `${plural(ownPics, "album picture")} with ${ownPics === 1 ? "its" : "their"} own details change${ownPics === 1 ? "s" : ""} too.` : "";
     $("#bulk-note").hidden = !ownPics;
     showBulkPlace();
@@ -3753,9 +3789,10 @@
     $("#tone-other-options").innerHTML = savedToneLabels().map((l) => `<option value="${esc(l)}"></option>`).join("");
     bulkTags = readBulkTags(bulkRows);
     bulkTagsStart = tagsKey(bulkTags);
+    restore?.();
     syncBulkTags();
     syncBulkTone();
-    bulkModal.showModal();
+    if (!bulkModal.open) bulkModal.showModal();
   }
 
   $("#bulk-form").addEventListener("submit", (e) => {
@@ -3789,21 +3826,18 @@
         if (tags.length) E.site.artwork_characters[r.id] = tags;
         else delete E.site.artwork_characters[r.id];
       }
-      const pics = albumPics(r), own = pics.filter((p) => p.own), older = pics.filter((p) => !p.own);
+      const own = albumPics(r).filter((p) => p.own);
       if (framing !== null) {
         r.framing = framing || null;
         own.forEach((p) => (p.framing = framing || null));
-        older.forEach((p) => delete p.framing); // older albums: these follow the post again
       }
       if (bg !== null) {
         r.has_background = bg === "yes";
         own.forEach((p) => (p.has_background = bg === "yes"));
-        older.forEach((p) => delete p.has_background);
       }
       if (client) {
         Object.assign(r, client);
         own.forEach((p) => { if (p.category === "commission") Object.assign(p, client); });
-        older.forEach((p) => { delete p.client_type; delete p.client_name; });
       }
       if (svc !== null) {
         if (svc && svc !== r.service_id) r.service_position = photosOf(svc).length + 1; // joins the end of that service's examples
