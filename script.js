@@ -1528,9 +1528,9 @@ const picDate = (p, a) => Rette.formatArtDate(p.year || a?.year, p.month, p.day)
 const FOLDER_HIDE_KEY = "rette-folder-hide";
 const folderHide = (() => {
   const saved = JSON.parse(sessionStorage.getItem(FOLDER_HIDE_KEY) || "{}");
-  return { content: new Set(saved.content || []), characters: new Set(saved.characters || []), tabs: new Set(saved.tabs || []) };
+  return { content: new Set(saved.content || []), characters: new Set(saved.characters || []), tabs: new Set(saved.tabs || []), chars: new Set(saved.chars || []) };
 })();
-const saveFolderHide = () => sessionStorage.setItem(FOLDER_HIDE_KEY, JSON.stringify({ content: [...folderHide.content], characters: [...folderHide.characters], tabs: [...folderHide.tabs] }));
+const saveFolderHide = () => sessionStorage.setItem(FOLDER_HIDE_KEY, JSON.stringify({ content: [...folderHide.content], characters: [...folderHide.characters], tabs: [...folderHide.tabs], chars: [...folderHide.chars] }));
 /** Every folder that can be hidden, in the order they're listed: { f, cat, depth }. */
 function hideableFolders() {
   const out = [];
@@ -1540,10 +1540,13 @@ function hideableFolders() {
 }
 const allFoldersHidden = (kind) => { const all = hideableFolders(); return all.length > 0 && all.every(({ f }) => folderHide[kind].has(f.id)); };
 /** A whole column counts as one filter. */
-const folderHideCount = () => ["content", "characters"].reduce((n, kind) => n + (allFoldersHidden(kind) ? 1 : folderHide[kind].size), folderHide.tabs.size);
+const folderHideCount = () => ["content", "characters"].reduce((n, kind) => n + (allFoldersHidden(kind) ? 1 : folderHide[kind].size), folderHide.tabs.size + folderHide.chars.size);
 /** Is folder `id` (or a folder it's inside) in this hidden set, seen from `place` (the folder you're in)? */
 const hiddenBy = (set, id, place = galleryFolder) => !!id && [...set].some((h) => folderOf(h) && inFolder(id, h) && !(place && inFolder(place, h)));
-function clearFolderHide() { folderHide.content.clear(); folderHide.characters.clear(); folderHide.tabs.clear(); saveFolderHide(); }
+function clearFolderHide() { folderHide.content.clear(); folderHide.characters.clear(); folderHide.tabs.clear(); folderHide.chars.clear(); saveFolderHide(); }
+/* chars: characters hidden with their ⋯ menu (by characterFolderKey): every artwork they're tagged on leaves the gallery,
+   except on that character's own page */
+const hiddenCharsHere = () => [...folderHide.chars].filter((k) => !(routeCharacter && characterFolderKey(routeCharacter) === k));
 /* The character circles start open on the Characters tab and closed on All, Commission and Fanart. Opening or
    closing them holds only until you go somewhere else (a character's page and back keeps it). */
 let charactersFlippedAt = "";
@@ -1576,6 +1579,10 @@ const lookingFor = () => (searchQ || refineCount() > folderHideCount() ? JSON.st
 /** place: the folder the list is seen from (a folder's own card counts what's inside it, even if hidden). */
 function passesRefine(p, a, place = galleryFolder) {
   if (folderHide.content.size && hiddenBy(folderHide.content, p.subcategory_id, place)) return false;
+  if (folderHide.chars.size) {
+    const hid = hiddenCharsHere();
+    if (hid.length && charactersOf(a).some((n) => hid.includes(characterFolderKey(n)))) return false;
+  }
   if (refine.framing.size && !refine.framing.has(p.framing)) return false;
   if (refine.tone.size && !refine.tone.has(toneOf(p))) return false;
   if (refine.bg && !!p.has_background !== (refine.bg === "with")) return false;
@@ -1910,10 +1917,12 @@ function charactersHere(arts, cat) {
     .map((c) => ({ ...c, ...characterThumb(c.name, arts) }));
 }
 function characterCard({ name, url, crop, profile, category, folder, side }) {
+  const hid = folderHide.chars.has(characterFolderKey(name));
   const credit = side ? "Side character · no circle for visitors" : profile?.creator_type === "me" ? "Original Character"
     : profile?.creator_type === "other" ? String(profile.creator_name || "").trim() : "";
   const avatar = url ? `<img src="${esc(url)}" alt="" loading="lazy" />` : `<span class="character-avatar-empty" aria-hidden="true">${esc(name.slice(0, 1).toLocaleUpperCase())}</span>`;
-  return `<div class="character-card ${side ? "is-side" : ""}" data-character-card="${esc(characterFolderKey(name))}" data-character-name="${esc(name)}"><button type="button" class="character-main" data-character="${esc(name)}" data-character-category="${esc(category)}" data-character-folder="${esc(folder || "")}" aria-label="Show artwork tagged ${esc(name)}"><span class="character-avatar" ${cropAttrs(crop)}>${avatar}</span><span class="character-name">${esc(name)}</span>${credit ? `<small>${esc(credit)}</small>` : ""}</button></div>`;
+  return `<div class="character-card ${side ? "is-side" : ""} ${hid ? "is-muted" : ""}" data-character-card="${esc(characterFolderKey(name))}" data-character-name="${esc(name)}"><button type="button" class="character-main" data-character="${esc(name)}" data-character-category="${esc(category)}" data-character-folder="${esc(folder || "")}" aria-label="Show artwork tagged ${esc(name)}"><span class="character-avatar" ${cropAttrs(crop)}>${avatar}</span><span class="character-name">${esc(name)}</span>${credit ? `<small>${esc(credit)}</small>` : ""}${hid ? `<small class="character-hidden-tag">${EYE_OFF}Artworks hidden</small>` : ""}</button>` +
+    `<button type="button" class="character-more" data-char-menu="${esc(name)}" aria-haspopup="menu" aria-expanded="false" aria-label="Options for ${esc(name)}" title="Character options">${DOTS}</button></div>`;
 }
 
 /** The posts the Artwork page can show: the editor still shows year-only ones (dimmed), to add a month. */
@@ -1935,6 +1944,10 @@ function syncFacetCounts() {
   $$("[data-tone], [data-framing], [data-bg]").forEach((input) => {
     const kind = "tone" in input.dataset ? "tone" : "framing" in input.dataset ? "framing" : "bg";
     input.disabled = !input.checked && !anyWith(refine, kind, kind === "bg" ? input.value : new Set([input.value]));
+    input.parentElement.classList.toggle("is-empty", input.disabled);
+  });
+  if (EDITING) $$("[data-ed-quality]").forEach((input) => {
+    input.disabled = !input.checked && input.value !== "" && !anyWith(advancedFilters, "quality", input.value);
     input.parentElement.classList.toggle("is-empty", input.disabled);
   });
   $$("#refine-advanced select[data-advanced-filter]").forEach((sel) => {
@@ -2097,6 +2110,7 @@ function renderGallery() {
   if (EDITING) edRefine.missing.forEach((key) => addActive(activeFilters, "missing", key, key, MISSING_LABEL[key]));
   $("#refine-ed").hidden = !EDITING;
   $$("[data-missing]").forEach((input) => { input.checked = edRefine.missing.has(input.value); });
+  $$("[data-ed-quality]").forEach((input) => { input.checked = input.value === (advancedFilters.quality || ""); });
   syncSortControls();
   $("#refine-advanced-done").textContent = flat.length ? `Show ${plural(flat.length, "artwork")}` : "No artworks match"; // it closes the window
   const detailNames = { year: "Date", cat: "Category", character: "Character", subcategory_id: "Folder", client: "Client", service_id: "Service", source: "Commission source", description: "Description" };
@@ -2135,6 +2149,7 @@ function renderGallery() {
     else folderHide[kind].forEach((id) => { if (folderOf(id)) addActive(advancedActiveFilters, "folderhide", kind, id, `${what}: ${subName(id)}`); });
   });
   folderHide.tabs.forEach((tab) => addActive(advancedActiveFilters, "folderhide", "tabs", tab, `Hidden tab: ${TAB_LABEL[tab]}`));
+  if (folderHide.chars.size) { const names = characterNameMap(); folderHide.chars.forEach((k) => addActive(advancedActiveFilters, "folderhide", "chars", k, `Hidden: art with ${names.get(k) || k}`)); }
   $$("[data-hide-tab]").forEach((box) => { box.checked = folderHide.tabs.has(box.value); });
   renderFolderHideList();
   showChips("#refine-active", activeFilters);
@@ -2302,6 +2317,51 @@ folderMenu.addEventListener("keydown", (e) => {
   const items = $$("[data-hide-kind]", folderMenu), k = items.indexOf(document.activeElement);
   if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(k + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus(); }
 });
+/* a character's ⋯ menu: hide every artwork it's tagged on from the gallery (a filter, for anyone; kept while browsing) */
+document.body.insertAdjacentHTML("beforeend", `<div class="folder-menu" id="char-menu" role="menu" hidden>
+  <p class="folder-menu-title" id="char-menu-title"></p>
+  <button type="button" role="menuitemcheckbox" id="char-menu-hide"></button>
+</div>`);
+const charMenu = $("#char-menu");
+let charMenuFor = "", charMenuBtn = null;
+function closeCharMenu(focusBack = false) {
+  if (charMenu.hidden) return;
+  charMenu.hidden = true;
+  charMenuBtn?.setAttribute("aria-expanded", "false");
+  if (focusBack) charMenuBtn?.focus();
+  charMenuFor = ""; charMenuBtn = null;
+}
+function openCharMenu(btn) {
+  const name = btn.dataset.charMenu;
+  if (charMenuFor === name && !charMenu.hidden) return closeCharMenu();
+  closeCharMenu(); closeFolderMenu();
+  charMenuFor = name; charMenuBtn = btn;
+  const on = folderHide.chars.has(characterFolderKey(name)), b = $("#char-menu-hide");
+  $("#char-menu-title").textContent = name;
+  b.setAttribute("aria-checked", on);
+  b.innerHTML = `${on ? EYE_OFF : `<span class="folder-menu-box" aria-hidden="true"></span>`}<span>${on ? "Show artworks with this character" : "Hide artworks with this character"}</span>`;
+  charMenu.hidden = false;
+  btn.setAttribute("aria-expanded", "true");
+  const r = btn.getBoundingClientRect(), w = charMenu.offsetWidth, h = charMenu.offsetHeight;
+  charMenu.style.left = `${Math.min(Math.max(8, r.right - w), innerWidth - w - 8)}px`;
+  charMenu.style.top = `${r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6}px`;
+  b.focus({ preventScroll: true });
+}
+$("#char-menu-hide").addEventListener("click", () => {
+  const name = charMenuFor, key = characterFolderKey(name);
+  if (!name) return;
+  closeCharMenu();
+  folderHide.chars.has(key) ? folderHide.chars.delete(key) : folderHide.chars.add(key);
+  saveFolderHide();
+  renderGallery();
+  toast(folderHide.chars.has(key)
+    ? `Artworks with ${name} are hidden. Undo it from ${name}’s ⋯ menu or in Filter › More filters.`
+    : `Artworks with ${name} are shown again.`);
+});
+document.addEventListener("click", (e) => { if (!e.target.closest("#char-menu, [data-char-menu]")) closeCharMenu(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !charMenu.hidden) closeCharMenu(true); });
+addEventListener("resize", () => closeCharMenu());
+addEventListener("scroll", () => closeCharMenu(), { passive: true });
 document.addEventListener("click", (e) => { if (!e.target.closest("#folder-menu, [data-folder-menu]")) closeFolderMenu(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !folderMenu.hidden) closeFolderMenu(true); });
 addEventListener("resize", () => closeFolderMenu());
@@ -2320,6 +2380,8 @@ $("#gallery").addEventListener("click", (e) => {
     openFolderMenu(menuBtn);
     return;
   }
+  const charDots = e.target.closest("[data-char-menu]");
+  if (charDots) { e.preventDefault(); e.stopPropagation(); openCharMenu(charDots); return; }
   const characterToggle = e.target.closest("[data-characters]");
   if (characterToggle) {
     const key = characterToggle.dataset.characters;
@@ -2378,6 +2440,7 @@ document.addEventListener("click", (e) => { if (!e.target.closest(".refine")) se
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") setPop(false); });
 $("#refine-pop").addEventListener("change", (e) => {
   if (e.target.matches("select")) return; // sorting and grouping: below
+  if (e.target.matches("[data-ed-quality]")) { advancedFilters.quality = e.target.value; return renderGallery(); } // the same choice as More filters › Quality
   refine.framing = new Set($$("[data-framing]:checked").map((c) => c.value));
   refine.tone = new Set($$("[data-tone]:checked").map((c) => c.value));
   refine.bg = $("[data-bg]:checked")?.value || "";

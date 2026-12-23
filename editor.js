@@ -665,10 +665,16 @@
       <div class="modal-head"><h2 id="character-tags-title">Tag characters</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
       <p class="muted small">Select as many characters as you like. Search the list or add a new name.</p>
       <input type="search" id="character-tag-search" placeholder="Search characters" aria-label="Search characters" autocomplete="off" />
-      <div class="character-tag-add"><input type="text" id="character-tag-new-name" maxlength="120" placeholder="Add a character name" aria-label="New character name" /><button type="button" class="btn btn-ghost gloss" id="character-tag-add-name">Add</button></div>
+      <div class="character-tag-add"><input type="text" id="character-tag-new-name" maxlength="120" placeholder="Add a character name" aria-label="New character name" autocomplete="off" /><button type="button" class="btn btn-ghost gloss" id="character-tag-add-name">Add</button></div>
+      <div class="character-tag-suggest" id="character-tag-suggest" hidden></div>
       <p class="muted small" id="character-tag-selected-count"></p>
       <div class="character-tag-list" id="character-tag-list"></div>
-      <div class="ed-float"><div class="modal-actions ed-actions"><button type="button" class="btn btn-ghost gloss" id="character-tag-clear">Clear characters</button><span class="spacer"></span><button type="button" class="btn btn-ghost gloss" data-close>Cancel</button><button type="button" class="btn btn-primary gloss" id="character-tag-apply">Apply selection</button></div></div>
+      <div class="ed-float">
+        <div class="character-tag-unfinished" id="character-tag-unfinished" role="alert" hidden>
+          <p>You have an unfinished character name: “<b id="character-tag-unfinished-name"></b>” is typed in the box but wasn't added yet.</p>
+          <div class="character-tag-unfinished-actions"><button type="button" class="btn btn-primary gloss" id="character-tag-unfinished-add">Add it and apply</button><button type="button" class="btn btn-ghost gloss" id="character-tag-unfinished-skip">Apply without it</button></div>
+        </div>
+        <div class="modal-actions ed-actions"><button type="button" class="btn btn-ghost gloss" id="character-tag-clear">Clear characters</button><span class="spacer"></span><button type="button" class="btn btn-ghost gloss" data-close>Cancel</button><button type="button" class="btn btn-primary gloss" id="character-tag-apply">Apply selection</button></div></div>
     </div>
   </dialog>
 
@@ -2401,11 +2407,42 @@
     characterTagSome.delete(key);
     $("#character-tag-new-name").value = "";
     $("#character-tag-search").value = "";
+    renderTagSuggest();
     renderCharacterTagChoices();
     $("#character-tag-new-name").focus();
   }
   $("#character-tag-add-name").addEventListener("click", addCharacterTagName);
   $("#character-tag-new-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addCharacterTagName(); } });
+  /* while typing a new name: the characters that already exist with it, to pick instead of adding a duplicate */
+  function renderTagSuggest() {
+    const box = $("#character-tag-suggest"), typed = $("#character-tag-new-name").value.trim(), q = typed.toLocaleLowerCase();
+    $("#character-tag-unfinished").hidden = true;
+    if (!q) { box.hidden = true; box.innerHTML = ""; return; }
+    const names = knownCharacterNames();
+    const rank = (n) => { const l = n.toLocaleLowerCase(); return l === q ? 0 : l.startsWith(q) ? 1 : 2; };
+    const hits = [...names].filter(([, n]) => n.toLocaleLowerCase().includes(q)).sort((a, b) => rank(a[1]) - rank(b[1]) || a[1].localeCompare(b[1])).slice(0, 6);
+    if (!hits.length) { box.hidden = true; box.innerHTML = ""; return; }
+    const exact = names.get(characterFolderKey(typed));
+    box.innerHTML = `<p class="character-tag-suggest-note ${exact ? "is-exact" : ""}">${exact ? `“${esc(exact)}” already exists. Pick it here instead of adding it again:` : "Already exists:"}</p>` +
+      hits.map(([key, n]) => `<button type="button" class="character-tag-suggestion ${characterTagDraft.has(key) ? "is-on" : ""}" data-suggest-key="${esc(key)}" data-suggest-name="${esc(n)}">` +
+        `<span>${esc(n)}</span><small>${characterTagDraft.has(key) ? "✓ selected" : "select"}</small></button>`).join("");
+    box.hidden = false;
+  }
+  $("#character-tag-new-name").addEventListener("input", renderTagSuggest);
+  $("#character-tag-suggest").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-suggest-key]");
+    if (!b) return;
+    characterTagDraft.set(b.dataset.suggestKey, b.dataset.suggestName);
+    characterTagSome.delete(b.dataset.suggestKey);
+    $("#character-tag-new-name").value = "";
+    $("#character-tag-search").value = "";
+    renderTagSuggest();
+    renderCharacterTagChoices();
+    $("#character-tag-new-name").focus();
+  });
+  characterTagsModal.addEventListener("close", () => {
+    $("#character-tag-suggest").hidden = $("#character-tag-unfinished").hidden = true;
+  });
   $("#character-tag-clear").addEventListener("click", () => {
     characterTagDraft.clear();
     characterTagSome.clear();
@@ -2413,7 +2450,16 @@
     applyCharacterTags();
     say(bulk ? "Characters will be removed from the selected artworks when you press Apply." : "Character tags cleared. Press Done, then Save page to publish it.");
   });
-  $("#character-tag-apply").addEventListener("click", applyCharacterTags);
+  // a name still typed in the Add box (Add not pressed): say so instead of silently leaving it out
+  $("#character-tag-apply").addEventListener("click", () => {
+    const typed = $("#character-tag-new-name").value.trim();
+    if (!typed) return applyCharacterTags();
+    $("#character-tag-unfinished-name").textContent = typed;
+    $("#character-tag-unfinished").hidden = false;
+    $("#character-tag-unfinished-add").focus();
+  });
+  $("#character-tag-unfinished-add").addEventListener("click", () => { addCharacterTagName(); applyCharacterTags(); });
+  $("#character-tag-unfinished-skip").addEventListener("click", () => { $("#character-tag-new-name").value = ""; renderTagSuggest(); applyCharacterTags(); });
   let characterPhotoTarget = "";
   function tagCharacterOnArtwork(art, name) {
     const key = characterFolderKey(name);
@@ -3857,9 +3903,11 @@
     if (label) rememberToneLabels([label]);
     const what = [framing !== null && "framing", (tone !== null || label !== null) && "color tone", svc !== null && "service", bg !== null && "background", client && "client", quality !== null && "picture quality", tagsChanged && "characters"].filter(Boolean);
     bulkModal.close();
+    picked.clear(); lastPicked = null; // done with these: start the next selection fresh
     redraw();
+    syncSelect();
     if (svcModal.open) refreshSvcPhotos();
-    say(`Changed the ${what.join(", ").replace(/, ([^,]*)$/, " and $1")} of ${plural(bulkRows.length, "artwork")}. Visitors see it after you press Save page.`);
+    say(`Changed the ${what.join(", ").replace(/, ([^,]*)$/, " and $1")} of ${plural(bulkRows.length, "artwork")}. They're unselected now. Visitors see the changes after you press Save page.`);
   });
 
   /* =========================================================

@@ -233,6 +233,12 @@
                 <label class="refine-pill"><input type="checkbox" value="character" data-missing />Character</label>
                 <label class="refine-pill"><input type="checkbox" value="client" data-missing />Client name</label>
               </div>
+              <p class="refine-label" id="refine-quality-label">Quality <small>editor only</small></p>
+              <div class="refine-pills" role="radiogroup" aria-labelledby="refine-quality-label">
+                <label class="refine-pill"><input type="radio" name="refine-quality" value="" data-ed-quality checked />Any</label>
+                <label class="refine-pill"><input type="radio" name="refine-quality" value="hide" data-ed-quality />High quality</label>
+                <label class="refine-pill"><input type="radio" name="refine-quality" value="only" data-ed-quality />Low quality</label>
+              </div>
             </div>
             <button type="button" class="refine-advanced-toggle" id="refine-advanced-toggle" aria-haspopup="dialog" aria-expanded="false" aria-controls="refine-advanced-dialog">More filters <span class="refine-count" id="refine-advanced-count" hidden></span><span class="advanced-arrow" aria-hidden="true">↗</span></button>
             <div class="refine-active" id="refine-active" hidden aria-label="Active filters"></div>

@@ -88,6 +88,22 @@
 .character-tags-modal { width: min(620px, 94vw); }
 .character-tag-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
 .character-tag-add .btn { align-self: stretch; }
+/* names that already exist, shown while typing a new one */
+.character-tag-suggest { display: grid; gap: .3rem; margin-top: -.2rem; padding: .5rem; border: 1px solid var(--line); border-radius: 10px; background: var(--ink); }
+.character-tag-suggest[hidden] { display: none; }
+.character-tag-suggest-note { margin: 0 .2rem .1rem; color: var(--bone-dim); font-size: .78rem; }
+.character-tag-suggest-note.is-exact { color: var(--gold); font-weight: 700; }
+.character-tag-suggestion { display: flex; align-items: center; justify-content: space-between; gap: .6rem; width: 100%; padding: .5rem .6rem; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--bone); font: 600 .9rem/1.2 var(--body); text-align: left; cursor: pointer; }
+.character-tag-suggestion:hover, .character-tag-suggestion:focus-visible { border-color: var(--gold-dim); background: rgba(200, 162, 74, .08); outline: none; }
+.character-tag-suggestion small { flex: none; color: var(--bone-dim); font-size: .74rem; }
+.character-tag-suggestion.is-on small { color: var(--gold); font-weight: 700; }
+/* "You have an unfinished character name" above Apply selection */
+.character-tag-unfinished { display: grid; gap: .5rem; padding: .6rem .75rem; border: 1px dashed #c8a24a; border-radius: 10px; background: rgba(200, 162, 74, .08); }
+.character-tag-unfinished[hidden] { display: none; }
+.character-tag-unfinished p { margin: 0; color: var(--bone); font-size: .88rem; }
+.character-tag-unfinished b { color: var(--gold); overflow-wrap: anywhere; }
+.character-tag-unfinished-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.character-tag-unfinished-actions .btn { padding: .5rem .8rem; font-size: .85rem; }
 .character-tag-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .35rem; max-height: min(44vh, 360px); overflow: auto; padding: .35rem; border: 1px solid var(--line); border-radius: 12px; background: rgba(0, 0, 0, .14); }
 .character-tag-option { display: flex !important; align-items: center; gap: .6rem; min-width: 0; padding: .55rem .65rem; border: 1px solid transparent; border-radius: 9px; background: rgba(255,255,255,.025); cursor: pointer; font-size: .86rem !important; letter-spacing: 0 !important; text-transform: none !important; }
 .character-tag-option:has(input:checked) { border-color: var(--gold-dim); background: rgba(200, 162, 74, .1); }
@@ -97,7 +113,7 @@
 .character-tag-option .tag-text { display: grid; gap: .1rem; min-width: 0; }
 .tag-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bone-dim); font-size: .72rem; }
 .character-tag-option.is-side .tag-meta { color: var(--gold-dim); }
-.character-edit-btn { position: absolute; top: .25rem; right: .25rem; z-index: 4; min-width: 28px; height: 28px; opacity: .9; }
+.character-edit-btn { position: absolute; top: .25rem; left: .25rem; z-index: 4; min-width: 28px; height: 28px; opacity: .9; } /* left: the ⋯ menu is on the right */
 .character-edit-modal { width: min(520px, 94vw); }
 .character-edit-thumb { display: grid; justify-items: start; gap: .3rem; }
 .oc-credit-box { display: grid; gap: .7rem; }

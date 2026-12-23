@@ -702,7 +702,20 @@ html[data-theme="light"] .link-card:hover { box-shadow: 0 10px 22px rgba(70,50,4
   .home-projects-head .section-title { font-size: 1.6rem; }
   .home-projects-head .btn { min-height: 0; padding: .55rem .7rem; font-size: .85rem; }
   .home-project-grid { grid-template-columns: minmax(0, 1fr); }
-  .project-card-title { font-size: 1.3rem; }
+  /* on a phone each project is a row, cover on the left and details on the right (not the picture-over-text service cards) */
+  .project-grid { gap: .7rem; }
+  .project-card { border-radius: 12px; }
+  .project-card-link { display: grid; grid-template-columns: 44% minmax(0, 1fr); align-items: stretch; }
+  .project-card-cover { aspect-ratio: auto; min-height: 6.6rem; height: 100%; border-bottom: 0; border-right: 1px solid var(--line); }
+  .project-kind-badge { left: .4rem; top: .4rem; gap: .25rem; padding: .22rem .42rem; font-size: .56rem; letter-spacing: .1em; }
+  .project-kind-badge span { font-size: .52rem; }
+  .project-cover-empty { font-size: 1.8rem; }
+  .project-card-copy { gap: .3rem; padding: .6rem .7rem .55rem; }
+  .project-card-title { font-size: 1rem; line-height: 1.12; letter-spacing: .03em; }
+  .project-card-text { font-size: .76rem; line-height: 1.4; }
+  .project-card-foot { gap: .4rem; padding-top: .4rem; font-size: .7rem; }
+  .project-card-foot .project-card-year { margin-right: .3rem; padding: .08rem .35rem; }
+  .project-card-cta { display: none; } /* the whole row is the link */
   .project-side .panel { padding: 1.1rem; }
   .project-media-go { bottom: .7rem; padding: .6rem .95rem; font-size: .88rem; }
   .credit-rows > div, .project-about .credit-rows > div { grid-template-columns: minmax(5rem, 38%) minmax(0, 1fr); gap: .75rem; }
@@ -926,8 +939,17 @@ html[data-theme="light"] .lightbox .lb-detail dt { color: #766b62; }
   .home-recent-head .section-title { font-size: 1.6rem; }
   .home-recent-head .btn { padding: .55rem .7rem; font-size: .85rem; }
   .svc-previews { grid-template-columns: repeat(2, 1fr); gap: .7rem; }
-  .sp-name { font-size: 1.2rem; }
-  .sp-row .price { font-size: 1.4rem; }
+  /* on a phone the card is too small for text on top of the picture: the picture stays clear, the details sit under it */
+  .svc-preview { display: flex; flex-direction: column; aspect-ratio: auto; border-radius: 12px; }
+  .svc-preview > img, .sp-empty { position: relative; inset: auto; height: auto; aspect-ratio: 1; flex: none; }
+  .sp-empty { font-size: 4rem; }
+  .sp-top { top: .45rem; left: .45rem; right: .45rem; gap: .3rem; }
+  .sp-group { padding: .25rem .45rem; font-size: .56rem; letter-spacing: .1em; }
+  .sp-top .badge { font-size: .62rem; padding: .22rem .45rem; }
+  .sp-info { position: static; flex: 1; align-content: start; gap: .3rem; padding: .6rem .65rem .7rem; background: var(--coal); border-top: 1px solid var(--line); }
+  .sp-name { font-size: 1.05rem; line-height: 1.05; text-shadow: none; overflow-wrap: anywhere; }
+  .sp-row .price { font-size: 1.25rem; }
+  .sp-info .price-local { margin-top: 0; font-size: .7rem; }
   .sp-stack, .sp-go { display: none; }
 }
 
@@ -2032,7 +2054,16 @@ html[data-theme="light"] .folder-menu { box-shadow: 0 6px 14px rgba(70, 50, 40, 
 .character-card.is-side { opacity: .55; }
 .character-card.is-side .character-avatar { border-style: dashed; }
 .character-card.is-side:hover, .character-card.is-side:focus-within { opacity: 1; }
-@media (max-width: 640px) { .character-list { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: .5rem; } .character-avatar { width: 68px; height: 68px; } }
+/* a character's ⋯ menu (hide the artworks it's on), and how a hidden one looks */
+.character-more {
+  position: absolute; top: .15rem; right: .15rem; z-index: 3; display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
+  border-radius: 50%; border: 1px solid transparent; background: transparent; color: var(--bone-dim); cursor: pointer; transition: border-color .2s, color .2s, background .2s;
+}
+.character-more:hover, .character-more:focus-visible, .character-more[aria-expanded="true"] { border-color: var(--gold); color: var(--gold); background: var(--coal); outline: none; }
+.character-card.is-muted .character-avatar { filter: grayscale(.85) brightness(.6); border-style: dashed; }
+.character-card.is-muted .character-name { color: var(--bone-dim); }
+.character-card small.character-hidden-tag { display: inline-flex; align-items: center; gap: .3rem; color: var(--gold); font-weight: 700; }
+@media (max-width: 640px) { .character-list { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: .5rem; } .character-avatar { width: 68px; height: 68px; } .character-more { width: 26px; height: 26px; top: 0; right: 0; } }
 .folder-info { position: relative; padding: .7rem .8rem .5rem; }
 .folder-ico { flex: none; color: var(--gold); }
 .folder-info b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font: 800 1.15rem/1.1 var(--display); letter-spacing: .05em; text-transform: uppercase; overflow-wrap: anywhere; }
@@ -2462,3 +2493,27 @@ html[data-theme="light"] .work-modal-text .desc-link { color: #8a6516; }
   .art-group + .art-group { margin-top: 1.8rem; }
   .art-group.is-light { margin-top: 2rem; padding-top: 1.4rem; }
 }
+
+/* light mode on a phone: the service cards' details sit under the picture, so that strip turns light like the page
+   (the labels on the picture keep the dark look so they stay readable over the art) */
+@media (max-width: 560px) {
+  html[data-theme="light"] .svc-previews .svc-preview { /* beats the "keep it dark" rule above (its :is() counts as .art figcaption) */
+    --ink: #f3eee6; --coal: #ebe4d9; --slate: #fbf8f3; --slate-2: #f1ebe1; --line: #d8cec0;
+    --bone: #2b2522; --bone-dim: #6b625a; --rose: #9b5753; --gold: #946f22; --gold-dim: #8a6b33; --tan: #8a6f4a;
+    box-shadow: 0 2px 6px rgba(70, 50, 40, .10), 0 8px 20px rgba(70, 50, 40, .12);
+  }
+  html[data-theme="light"] .sp-top {
+    --ink: #0b0b0c; --coal: #121214; --slate: #1a1b1e; --line: #2c2d33;
+    --bone: #cfc7bc; --bone-dim: #948d85; --gold: #c8a24a; --gold-dim: #9c8146; --tan: #a89272;
+    color: var(--bone);
+  }
+  html[data-theme="light"] .sp-info { background: linear-gradient(180deg, var(--slate), var(--slate-2)); }
+  html[data-theme="light"] .svc-preview .price {
+    background: linear-gradient(180deg, #b88b2c 10%, #946f22 60%, #7a5a1a);
+    -webkit-background-clip: text; background-clip: text;
+    filter: drop-shadow(0 0 6px rgba(180, 140, 50, .25));
+  }
+  html[data-theme="light"] .sp-empty { color: rgba(43, 37, 34, .08); }
+}
+/* the Closed badge sits on a dark pill over the picture: keep its light red there in light mode too */
+html[data-theme="light"] .sp-top .badge.closed { color: #c98585; border-color: rgba(201, 133, 133, .4); }
