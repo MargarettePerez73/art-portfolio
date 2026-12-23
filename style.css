@@ -950,28 +950,34 @@ html[data-theme="light"] .lightbox .lb-detail dt { color: #766b62; }
 }
 .refine-label { margin: .2rem 0 .4rem; font: 700 .68rem/1 var(--body); letter-spacing: .18em; text-transform: uppercase; color: var(--rose); }
 .refine-label:not(:first-child) { margin-top: .9rem; }
-.refine-opt {
-  display: flex; align-items: center; gap: .6rem; padding: .5rem .55rem; border-radius: 9px; cursor: pointer;
-  font-size: .92rem; color: var(--bone); transition: background .2s;
+/* choices as pills: tap to turn on (the box itself is hidden, the pill lights up) */
+.refine-pills { display: flex; flex-wrap: wrap; gap: .35rem; }
+.refine-pill {
+  position: relative; display: inline-flex; align-items: center; padding: .42rem .8rem; border: 1px solid var(--line); border-radius: 999px;
+  cursor: pointer; color: var(--bone-dim); font: 600 .82rem var(--body); transition: border-color .2s, background .2s, color .2s;
 }
-.refine-opt:hover { background: rgba(255,255,255,.04); }
-.refine-opt input { width: 17px; height: 17px; accent-color: var(--red); }
-.refine-inline { display: flex; justify-content: space-between; gap: .2rem; } /* three short choices on one line */
-.refine-inline .refine-opt { gap: .4rem; padding: .5rem .3rem; font-size: .88rem; }
-.refine-inline .refine-opt input { margin: 0; }
-.refine-row { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); align-items: center; gap: .5rem; margin-bottom: .4rem; color: var(--bone-dim); font-size: .82rem; }
-.refine-row .refine-select { color: var(--bone); }
-.refine-sort-flip { text-align: left; }
-.refine-sort-flip:hover { border-color: var(--gold); }
+.refine-pill input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.refine-pill:hover { border-color: var(--bone-dim); color: var(--bone); }
+.refine-pill:has(input:checked) { border-color: var(--gold); background: rgba(200,162,74,.14); color: var(--bone); }
+.refine-pill:has(input:focus-visible) { outline: 2px solid var(--gold); outline-offset: 2px; }
+/* Hide from All: a hidden tab is crossed out, not lit up (it takes artworks away) */
+#refine-tabs .refine-pill:has(input:checked) {
+  border-color: var(--line); background: transparent; color: var(--bone-dim);
+  text-decoration: line-through 2px var(--rose); opacity: .75;
+}
+/* a choice that would show no artworks */
+.refine-pill.is-empty { opacity: .4; cursor: not-allowed; }
+.refine-pill.is-empty input { cursor: not-allowed; }
+.refine-pill.is-empty:hover { border-color: var(--line); color: var(--bone-dim); }
+/* More filters › Characters: the box, Any of them / All together, and the picked names as chips */
+.refine-char-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+.refine-char-row .refine-select { width: auto; }
+#refine-char-chips:empty { display: none; }
+#refine-char-chips { margin-top: .15rem; }
 /* editor only: "not set yet" filters */
 .refine-ed { margin-top: .9rem; padding-top: .2rem; border-top: 1px dashed var(--line); }
 .refine-ed .refine-label:first-child { margin-top: .7rem; }
 .refine-label small { margin-left: .35rem; font-size: .6rem; letter-spacing: .1em; color: var(--bone-dim); }
-.refine-sort {
-  width: 100%; padding: .55rem .65rem; border-radius: 9px; border: 1px solid var(--line); cursor: pointer;
-  background: var(--ink); color: var(--bone); font: 500 .9rem var(--body);
-}
-.refine-sort:focus-visible { outline: none; border-color: var(--gold); box-shadow: 0 0 0 2px rgba(200,162,74,.16); }
 .refine-advanced-toggle {
   width: 100%; display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-top: .8rem; padding: .65rem .55rem;
   border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,.035); color: var(--bone); cursor: pointer; font: 700 .82rem var(--body);
@@ -1020,11 +1026,17 @@ html[data-theme="light"] .lightbox .lb-detail dt { color: #766b62; }
 .advanced-filter-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .advanced-filter-head .eyebrow { margin: 0 0 .25rem; }
 .advanced-filter-head h2 { margin: 0; font: 900 1.8rem/1 var(--display); text-transform: uppercase; }
-.advanced-filter-actions { display: flex; justify-content: flex-end; align-items: center; gap: .65rem; }
-.advanced-filter-actions .refine-clear { width: auto; margin: 0; }
+/* Clear and Show float at the bottom of the window while the filters scroll under them */
+.advanced-filter-actions {
+  position: sticky; bottom: calc(-1 * var(--dlg-pad, 1.35rem)); z-index: 2; display: flex; justify-content: flex-end; align-items: center; gap: .65rem;
+  margin: 0 calc(-1 * var(--dlg-pad, 1.35rem)) calc(-1 * var(--dlg-pad, 1.35rem)); padding: .85rem var(--dlg-pad, 1.35rem) var(--dlg-pad, 1.35rem);
+  border-top: 1px solid var(--line); background: color-mix(in srgb, var(--coal) 88%, transparent); backdrop-filter: blur(10px);
+  box-shadow: 0 -14px 28px color-mix(in srgb, var(--coal) 70%, transparent);
+}
+.advanced-filter-actions .refine-clear { width: auto; margin: 0; background: var(--coal); }
 @media (max-width: 520px) {
   /* phones: the same fields, packed closer together */
-  .advanced-filter-dialog { padding: .9rem; }
+  .advanced-filter-dialog { --dlg-pad: .9rem; padding: .9rem; }
   .advanced-filter-dialog[open] { gap: .75rem; }
   .advanced-filter-head .eyebrow { display: none; }
   .advanced-filter-head h2 { font-size: 1.35rem; }
@@ -1035,8 +1047,9 @@ html[data-theme="light"] .lightbox .lb-detail dt { color: #766b62; }
   .refine-field input { padding-inline: .55rem; text-overflow: ellipsis; }
   .refine-date-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
   .refine-sorting { gap: .5rem .4rem; }
-  .advanced-filter-actions { flex-wrap: wrap; }
-  .advanced-filter-actions .btn { padding: .6rem 1.1rem; }
+  .advanced-filter-actions { gap: .5rem; }
+  .advanced-filter-actions > * { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+  .advanced-filter-actions .btn { padding: .6rem .7rem; letter-spacing: .06em; }
 }
 
 /* ---------- sub-category headings ---------- */
@@ -1058,7 +1071,6 @@ html[data-theme="light"] .lightbox .lb-detail dt { color: #766b62; }
 
 /* ---------- v5: white filter button, search, brand icons, support ---------- */
 .refine-btn .refine-count { background: var(--red); color: #fff; }
-.refine-opt small { margin-left: auto; color: var(--bone-dim); font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; }
 
 .art-search {
   position: relative; display: flex; align-items: center; max-width: 560px; margin: -1rem auto 2rem;
@@ -1934,12 +1946,11 @@ html[data-theme="light"] .folder-menu { box-shadow: 0 6px 14px rgba(70, 50, 40, 
   .folder-hidden-tag { left: .35rem; bottom: .35rem; max-width: calc(100% - .7rem); font-size: .62rem; }
 }
 
-/* Advanced filters › Hide by tab */
+/* More filters › Hide from All */
 .refine-tabs { display: grid; gap: .35rem; }
 .refine-tabs .refine-label { margin: 0; }
-.refine-tab-list { display: flex; flex-wrap: wrap; gap: .2rem .6rem; }
 
-/* Advanced filters › Hide by folder */
+/* More filters › Hide by folder */
 .refine-folders { display: grid; gap: .35rem; }
 .refine-folders .refine-label { margin: 0; }
 .refine-folders-toggle {
@@ -1970,9 +1981,6 @@ html[data-theme="light"] .folder-menu { box-shadow: 0 6px 14px rgba(70, 50, 40, 
 .refine-folder-opt { display: grid; place-items: center; min-height: 32px; cursor: pointer; } /* the whole cell can be tapped */
 .refine-folder-opt input { width: 15px; height: 15px; accent-color: var(--red); }
 @media (max-width: 520px) {
-  .refine-tab-list { gap: .2rem; justify-content: space-between; } /* the three fit on one line */
-  .refine-tab-list .refine-opt { gap: .4rem; padding: .5rem .15rem; font-size: .82rem; }
-  .refine-tab-list input { margin: 0; }
   .refine-folder-list { --cols: minmax(0, 1fr) 4.3rem 4.3rem; gap: .15rem; max-height: 11rem; }
   .refine-folder-name { font-size: .8rem; }
   .refine-folder-opt { min-height: 30px; }
@@ -2020,6 +2028,10 @@ html[data-theme="light"] .folder-menu { box-shadow: 0 6px 14px rgba(70, 50, 40, 
 .character-main:hover .character-avatar, .character-main:focus-visible .character-avatar, .character-card.is-active .character-avatar { border-color: var(--rose); box-shadow: 0 0 0 3px rgba(140,91,91,.2); }
 .character-name { max-width: 100%; overflow: hidden; color: var(--bone); font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
 .character-card small { color: var(--bone-dim); font-size: .72rem; }
+/* editor only: a side character (too few artworks for a circle) shows dimmed, with a dashed ring */
+.character-card.is-side { opacity: .55; }
+.character-card.is-side .character-avatar { border-style: dashed; }
+.character-card.is-side:hover, .character-card.is-side:focus-within { opacity: 1; }
 @media (max-width: 640px) { .character-list { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: .5rem; } .character-avatar { width: 68px; height: 68px; } }
 .folder-info { position: relative; padding: .7rem .8rem .5rem; }
 .folder-ico { flex: none; color: var(--gold); }

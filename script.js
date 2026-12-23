@@ -366,6 +366,7 @@ function showRoute() {
   else window.scrollTo({ top: inGallery ? Math.min(scrollY, bar) : 0 });
   requestAnimationFrame(refreshImageLoaders);
   requestAnimationFrame(syncGuideTabs);
+  syncFilterUrl(); // the filters are in the address only on the Artwork page
   rendered();
 }
 window.addEventListener("hashchange", showRoute);
@@ -670,14 +671,21 @@ function linkInfo(href) {
   if (/bandcamp\.com$/.test(host)) return { ...base, type: "music" };
   return { ...base, oembed: `https://api.microlink.io/?url=${encodeURIComponent(url.href)}` }; // any other page: its preview picture and title
 }
-/* titles and pictures fetched for links, kept for a week so each visit doesn't ask again */
-const LINK_META_KEY = "rette-link-meta-v1";
-const linkMetaCache = (() => { try { return JSON.parse(localStorage.getItem(LINK_META_KEY) || "{}"); } catch { return {}; } })();
+/* titles and pictures fetched for links, kept for a week so each visit doesn't ask again.
+   Older ones are dropped, and only the newest 150 are kept, so the browser's storage stays small. */
+const LINK_META_KEY = "rette-link-meta-v1", LINK_META_DAYS = 7 * 864e5;
+const linkMetaCache = (() => {
+  try {
+    const fresh = Object.entries(JSON.parse(localStorage.getItem(LINK_META_KEY) || "{}"))
+      .filter(([, m]) => Date.now() - m?.t < LINK_META_DAYS).sort((x, y) => y[1].t - x[1].t).slice(0, 150);
+    return Object.fromEntries(fresh);
+  } catch { return {}; }
+})();
 const linkMetaPending = new Map();
 function fetchLinkMeta(info) {
   if (!info?.oembed) return Promise.resolve(null);
   const hit = linkMetaCache[info.href];
-  if (hit && Date.now() - hit.t < 7 * 864e5) return Promise.resolve(hit);
+  if (hit && Date.now() - hit.t < LINK_META_DAYS) return Promise.resolve(hit);
   if (linkMetaPending.has(info.href)) return linkMetaPending.get(info.href);
   const job = fetch(info.oembed).then((r) => (r.ok ? r.json() : null)).then((j) => {
     const d = j?.data || j || {};
@@ -1475,9 +1483,22 @@ function cropOf(t) {
 const cropAttrs = (c) => `data-thumb-crop data-crop-x="${c.x}" data-crop-y="${c.y}" data-crop-zoom="${c.zoom}"`; // read by applyThumbnailCrop
 const refine = { framing: new Set(), tone: new Set(), bg: "", details: new Map() }; // bg: "" (any), "with" or "without"
 const BG_LABEL = { with: "With background", without: "Without background" };
-const advancedFilters = { title: "", character: "", client: "", service: "", cast: "", year: "", yearTo: "", month: "", day: "" };
-/** "Characters in the artwork": how many are tagged on it. */
-const CAST_LABEL = { solo: "One character", group: "Two or more characters" };
+/* More filters. service: a service id; source: "vgen" | "other"; project: "any" or a project id;
+   cast: "solo" | "group"; pics: "album" | "single"; quality: "hide" | "only" */
+const advancedFilters = { client: "", service: "", source: "", project: "", cast: "", pics: "", quality: "", year: "", yearTo: "", month: "", day: "" };
+/* More filters › Characters: artworks with any of these characters tagged, or (all) with every one of them together */
+const charFilter = { names: [], all: false };
+const sameName = (x, y) => characterFolderKey(x) === characterFolderKey(y);
+function toggleCharFilter(name, on = !charFilter.names.some((n) => sameName(n, name))) {
+  charFilter.names = charFilter.names.filter((n) => !sameName(n, name));
+  if (on) charFilter.names.push(name);
+}
+/** A More filters chip: a menu's chosen words, or "Client: Ann" for a typed one. */
+function advancedLabel(key, value) {
+  const el = $(`[data-advanced-filter="${key}"]`), label = el?.dataset.label;
+  const text = el?.tagName === "SELECT" ? [...el.options].find((o) => o.value === value)?.textContent || value : value;
+  return label ? `${label}: ${text}` : text;
+}
 /** Month, day and year are one filter (any part can be left out): "March 5, 2026", "March 2026", "March" or "2026".
     With a second year it's a range: "2020–2022". */
 const DATE_KEYS = ["month", "day", "year", "yearTo"];
@@ -1487,7 +1508,7 @@ function dateFilterText() {
   if (!month) return years;
   return `${Rette.MONTHS[month - 1]}${day ? ` ${day}` : ""}${years ? `${day ? "," : ""} ${years}` : ""}`;
 }
-const advancedCount = () => Object.entries(advancedFilters).filter(([key, value]) => value && !DATE_KEYS.includes(key)).length + (dateFilterText() ? 1 : 0);
+const advancedCount = () => Object.entries(advancedFilters).filter(([key, value]) => value && !DATE_KEYS.includes(key)).length + (dateFilterText() ? 1 : 0) + charFilter.names.length;
 /* artworks with details not set yet (editor only) */
 const edRefine = { missing: new Set() };
 /* The gallery's order, and its headings. Each way to sort remembers its own "Group by": by date there's a heading for
@@ -1495,43 +1516,21 @@ const edRefine = { missing: new Set() };
 const GROUP_KEY = "rette-grouping";
 const DEFAULT_GROUPS = { date: "tone", title: "none", uploaded: "none" };
 const galleryView = { sort: "date", dir: "desc", groups: { ...DEFAULT_GROUPS, ...JSON.parse(sessionStorage.getItem(GROUP_KEY) || "{}") } };
-const SORT_INFO = { // first: the direction it starts in. For each direction: its short name, and how Advanced filters explains it
-  date: { first: "desc", desc: ["Newest first", "Newest to oldest, by year, month and day."], asc: ["Oldest first", "Oldest to newest, by year, month and day."] },
-  title: { first: "asc", desc: ["Z–A", "By title, from Z to A."], asc: ["A–Z", "By title, from A to Z."] },
-  uploaded: { first: "desc", desc: ["Newest upload first", "Last uploaded to first uploaded."], asc: ["Oldest upload first", "First uploaded to last uploaded."] },
-};
-const GROUP_INFO = {
-  year: "A heading for each year, with all color tones mixed. The first year starts open; tap another one to open it.",
-  tone: "A heading for each color tone: Dull, Light and Other.",
-  none: "One list, no headings.",
-};
 const groupBy = () => galleryView.groups[galleryView.sort];
-function setSort(sort, dir = SORT_INFO[sort].first) { galleryView.sort = sort; galleryView.dir = dir; }
-/** Shows the current order in the Filter pop-up and in Advanced filters. */
+function setSort(sort = "date", dir = "desc") { galleryView.sort = sort; galleryView.dir = dir; }
+/** Shows the current order in the Filter pop-up: one menu, "Newest first", "Title A–Z"… */
 function syncSortControls() {
-  const { sort, dir } = galleryView, info = SORT_INFO[sort];
-  $$("[data-sort-by]").forEach((sel) => {
-    if (EDITING && !$('[value="uploaded"]', sel)) sel.insertAdjacentHTML("beforeend", '<option value="uploaded">Upload time (editor only)</option>');
-    sel.value = sort;
-  });
-  $$("[data-group-by]").forEach((sel) => { sel.value = groupBy(); });
-  $$("[data-sort-dir]").forEach((sel) => {
-    $('[value="desc"]', sel).textContent = `Descending: ${info.desc[0]}`;
-    $('[value="asc"]', sel).textContent = `Ascending: ${info.asc[0]}`;
-    sel.value = dir;
-  });
-  const flip = $("#refine-sort-flip"), other = dir === "asc" ? "desc" : "asc";
-  flip.textContent = `${dir === "asc" ? "↑" : "↓"} ${info[dir][0]}`;
-  flip.title = `Switch to ${info[other][0]}`;
-  flip.setAttribute("aria-label", `Order: ${info[dir][0]}. Switch to ${info[other][0]}`);
-  $("#refine-sort-note").textContent = `${info[dir][1]} ${GROUP_INFO[groupBy()]}`;
+  const sel = $("[data-sort]");
+  if (EDITING && !$('[value^="uploaded"]', sel)) sel.insertAdjacentHTML("beforeend", '<option value="uploaded-desc">Newest upload (editor)</option><option value="uploaded-asc">Oldest upload (editor)</option>');
+  sel.value = `${galleryView.sort}-${galleryView.dir}`;
+  $("[data-group-by]").value = groupBy();
 }
 const MISSING_LABEL = { framing: "No framing", folder: "No folder", month: "No month", day: "No day", character: "No character tagged", client: "No client name" };
 /** "March 5, 2026" (or "March 2026", or "2026"): a picture's date with what was filled in. */
 const picDate = (p, a) => Rette.formatArtDate(p.year || a?.year, p.month, p.day);
-/* folders a visitor chose to hide from the gallery (their ⋯ menu, or Advanced filters): the artworks in them,
+/* folders a visitor chose to hide from the gallery (their ⋯ menu, or More filters): the artworks in them,
    and/or the characters that belong to them. Kept while browsing. Not applied while you're inside that folder.
-   tabs: whole categories hidden from the All tab (Advanced filters › Hide by tab); their own tab still shows them. */
+   tabs: whole categories hidden from the All tab (More filters › Hide from All); their own tab still shows them. */
 const FOLDER_HIDE_KEY = "rette-folder-hide";
 const folderHide = (() => {
   const saved = JSON.parse(sessionStorage.getItem(FOLDER_HIDE_KEY) || "{}");
@@ -1551,8 +1550,10 @@ const folderHideCount = () => ["content", "characters"].reduce((n, kind) => n + 
 /** Is folder `id` (or a folder it's inside) in this hidden set, seen from `place` (the folder you're in)? */
 const hiddenBy = (set, id, place = galleryFolder) => !!id && [...set].some((h) => folderOf(h) && inFolder(id, h) && !(place && inFolder(place, h)));
 function clearFolderHide() { folderHide.content.clear(); folderHide.characters.clear(); folderHide.tabs.clear(); saveFolderHide(); }
-const CHARACTER_STATE_KEY = "rette-characters-v2";
-const charactersShut = JSON.parse(sessionStorage.getItem(CHARACTER_STATE_KEY) || "{}");
+/* The character circles start open on the Characters tab and closed on All, Commission and Fanart. Opening or
+   closing them holds only until you go somewhere else (a character's page and back keeps it). */
+let charactersFlippedAt = "";
+sessionStorage.removeItem("rette-characters-v2"); // the old open/closed-per-tab memory
 let searchQ = "";
 function resetRefineState() {
   $$(".refine-pop input").forEach((input) => { input.checked = false; });
@@ -1562,12 +1563,13 @@ function resetRefineState() {
   refine.details.clear();
   clearAdvanced();
   edRefine.missing.clear();
-  setSort("date");
+  setSort();
   syncChoices();
   searchQ = $("#art-search").value = "";
 }
 function clearAdvanced() {
   for (const key in advancedFilters) advancedFilters[key] = "";
+  charFilter.names = []; charFilter.all = false;
   $$("#refine-advanced [data-advanced-filter]").forEach((input) => { input.value = ""; });
 }
 /** "Minecraft › Season 2" */
@@ -1576,7 +1578,7 @@ const refineCount = () => refine.framing.size + refine.tone.size + (refine.bg ? 
 const refineActive = () => refineCount() > 0;
 /** What was searched and filtered for, as text ("" = nothing). Hiding tabs or folders doesn't count: that isn't looking for something. */
 const lookingFor = () => (searchQ || refineCount() > folderHideCount() ? JSON.stringify([searchQ, [...refine.framing], [...refine.tone], refine.bg,
-  [...refine.details].map(([kind, values]) => [kind, [...values]]), advancedFilters, [...edRefine.missing]]) : "");
+  [...refine.details].map(([kind, values]) => [kind, [...values]]), advancedFilters, charFilter, [...edRefine.missing]]) : "");
 /** place: the folder the list is seen from (a folder's own card counts what's inside it, even if hidden). */
 function passesRefine(p, a, place = galleryFolder) {
   if (folderHide.content.size && hiddenBy(folderHide.content, p.subcategory_id, place)) return false;
@@ -1591,13 +1593,21 @@ function passesRefine(p, a, place = galleryFolder) {
     if (![...edRefine.missing].some((key) => unset[key])) return false;
   }
   const includes = (value, query) => !query || String(value || "").toLocaleLowerCase().includes(query.toLocaleLowerCase());
-  if (!includes(p.title || a?.title, advancedFilters.title)) return false;
+  const { cast, pics, quality, source, service, project } = advancedFilters;
   const taggedCharacters = charactersOf(a);
   if (routeCharacter && !taggedCharacters.includes(routeCharacter)) return false;
-  if (!includes(taggedCharacters.join(" "), advancedFilters.character)) return false;
+  if (charFilter.names.length) {
+    const tagged = taggedCharacters.map(characterFolderKey), want = charFilter.names.map(characterFolderKey);
+    if (!(charFilter.all ? want.every((k) => tagged.includes(k)) : want.some((k) => tagged.includes(k)))) return false;
+  }
+  const inProject = DATA.site.artwork_projects?.[a?.id];
+  if (project && (project === "any" ? !inProject : inProject !== project)) return false;
   if (!includes(p.client_name || (p.client_type === "anonymous" ? "Anonymous" : ""), advancedFilters.client)) return false;
-  if (!includes(serviceById(p.service_id)?.name, advancedFilters.service)) return false;
-  if (advancedFilters.cast && (advancedFilters.cast === "solo" ? taggedCharacters.length !== 1 : taggedCharacters.length < 2)) return false;
+  if (service && p.service_id !== service) return false;
+  if (source && (p.cat !== "commission" || (DATA.site.artwork_sources?.[a?.id] || "vgen") !== source)) return false;
+  if (cast && (cast === "solo" ? taggedCharacters.length !== 1 : taggedCharacters.length < 2)) return false;
+  if (pics && (a?.pics.length > 1) !== (pics === "album")) return false;
+  if (quality && isLowQuality(a?.id) !== (quality === "only")) return false;
   if (advancedFilters.year) {
     const year = Number(p.year || a?.year) || 0, from = Number(advancedFilters.year);
     if (year < from || year > (Number(advancedFilters.yearTo) || from)) return false;
@@ -1606,10 +1616,6 @@ function passesRefine(p, a, place = galleryFolder) {
   if (advancedFilters.day && String(p.day || "") !== advancedFilters.day) return false;
   for (const [kind, values] of refine.details) {
     if (!values.size) continue;
-    if (kind === "character") {
-      if (![...values].some((name) => taggedCharacters.includes(name))) return false;
-      continue;
-    }
     const value = kind === "client" ? `${p.client_type || ""}|${p.client_name || ""}` :
       kind === "source" ? (p.cat === "commission" ? DATA.site.artwork_sources?.[a?.id] || "vgen" : "") :
       kind === "description" ? (p.own ? p.description || "" : p.description || a?.description || "") : String(p[kind] ?? "");
@@ -1811,7 +1817,7 @@ $("#gallery").addEventListener("input", (e) => {
   if (!e.target.matches("#folder-search")) return;
   folderQ = e.target.value.trim();
   const row = $("#gallery .folders"); // only the cards are redrawn: you keep typing in the same box
-  row.innerHTML = folderRow(EDITING ? shownArts() : datedOnly(shownArts()), galleryFilter);
+  row.innerHTML = folderRow(galleryPool(), galleryFilter);
   row.classList.toggle("is-searching", !!folderQ);
   row.scrollLeft = 0;
   $$("[data-thumb-crop]", row).forEach(applyThumbnailCrop);
@@ -1877,8 +1883,18 @@ const YEARS_KEY = "rette-years";
 const yearsOpen = JSON.parse(sessionStorage.getItem(YEARS_KEY) || "{}");
 let foundYears = {}, foundFor = "";
 
+/* Side characters: drawn on only a few artworks, so they're tagged (artwork details, search, filters, mentions)
+   but get no circle in "See characters". Automatic at SIDE_MAX artworks or fewer; Edit character can set
+   "Always" (circle: "show") or "Never" (circle: "hide"). The editor still shows them, dimmed, so they can be edited. */
+const SIDE_MAX = 3;
+/** How many artworks visitors can see this character tagged on. */
+const characterArtCount = (name) => datedOnly(galleryArts()).filter((a) => charactersOf(a).some((tag) => sameName(tag, name))).length;
+function isSideCharacter(name, count = characterArtCount(name)) {
+  const circle = DATA.site.character_registry?.[characterFolderKey(name)]?.circle;
+  return circle === "hide" || (circle !== "show" && count <= SIDE_MAX);
+}
 /** The characters listed in a place, by name: the ones tagged on its artworks, and the ones just created.
-    Each with its picture for the current mode (see characterThumb). */
+    Each with its picture for the current mode (see characterThumb). Side characters only in the editor. */
 function charactersHere(arts, cat) {
   const registry = DATA.site.character_registry || {}, found = new Map();
   entriesFor(arts, cat, false).flatMap(({ a }) => charactersOf(a)).forEach((name) => {
@@ -1889,33 +1905,103 @@ function charactersHere(arts, cat) {
     const name = String(profile?.name || key).trim();
     if (name) found.set(characterFolderKey(name), { name, profile });
   });
+  const counts = new Map(); // artworks visitors see, per character
+  datedOnly(galleryArts()).forEach((a) => new Set(charactersOf(a).map(characterFolderKey)).forEach((k) => counts.set(k, (counts.get(k) || 0) + 1)));
   return [...found.values()].filter((c) => characterBelongsHere(c.name, cat, galleryFolder))
+    .map((c) => ({ ...c, side: isSideCharacter(c.name, counts.get(characterFolderKey(c.name)) || 0) }))
+    .filter((c) => EDITING || !c.side)
     .map((c) => ({ ...c, ...characterPlacement(c.name) }))
     .filter((c) => !hiddenBy(folderHide.characters, c.folder)) // "Hide characters from this folder"
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((c) => ({ ...c, ...characterThumb(c.name, arts) }));
 }
-function characterCard({ name, url, crop, profile, category, folder }) {
-  const credit = profile?.creator_type === "me" ? "Original Character"
+function characterCard({ name, url, crop, profile, category, folder, side }) {
+  const credit = side ? "Side character · no circle for visitors" : profile?.creator_type === "me" ? "Original Character"
     : profile?.creator_type === "other" ? String(profile.creator_name || "").trim() : "";
   const avatar = url ? `<img src="${esc(url)}" alt="" loading="lazy" />` : `<span class="character-avatar-empty" aria-hidden="true">${esc(name.slice(0, 1).toLocaleUpperCase())}</span>`;
-  return `<div class="character-card" data-character-card="${esc(characterFolderKey(name))}" data-character-name="${esc(name)}"><button type="button" class="character-main" data-character="${esc(name)}" data-character-category="${esc(category)}" data-character-folder="${esc(folder || "")}" aria-label="Show artwork tagged ${esc(name)}"><span class="character-avatar" ${cropAttrs(crop)}>${avatar}</span><span class="character-name">${esc(name)}</span>${credit ? `<small>${esc(credit)}</small>` : ""}</button></div>`;
+  return `<div class="character-card ${side ? "is-side" : ""}" data-character-card="${esc(characterFolderKey(name))}" data-character-name="${esc(name)}"><button type="button" class="character-main" data-character="${esc(name)}" data-character-category="${esc(category)}" data-character-folder="${esc(folder || "")}" aria-label="Show artwork tagged ${esc(name)}"><span class="character-avatar" ${cropAttrs(crop)}>${avatar}</span><span class="character-name">${esc(name)}</span>${credit ? `<small>${esc(credit)}</small>` : ""}</button></div>`;
+}
+
+/** The posts the Artwork page can show: the editor still shows year-only ones (dimmed), to add a month. */
+const galleryPool = () => (EDITING ? shownArts() : datedOnly(shownArts()));
+/** What the gallery lists right now, with every filter and the search: a category shows all of its artworks;
+ *  a folder shows everything in it, folders inside it included (folders only sort); a character page, its artworks. */
+function galleryEntries(arts) {
+  const cat = galleryFilter;
+  return routeCharacter
+    ? entriesFor(arts, "all", true).filter(({ a }) => charactersOf(a).some((name) => sameName(name, routeCharacter)))
+    : entriesFor(arts, cat, true, galleryFolder ? (p) => inFolder(homeOf(p, cat), galleryFolder) : null);
+}
+/* A choice that would show no artworks, with everything else as it is, is greyed out.
+   Checked only while the Filter pop-up or More filters is open. */
+function syncFacetCounts() {
+  if ($("#refine-pop").hidden && !$("#refine-advanced-dialog").open) return;
+  const arts = galleryPool();
+  const anyWith = (obj, key, value) => { const old = obj[key]; obj[key] = value; const n = galleryEntries(arts).length; obj[key] = old; return n > 0; };
+  $$("[data-tone], [data-framing], [data-bg]").forEach((input) => {
+    const kind = "tone" in input.dataset ? "tone" : "framing" in input.dataset ? "framing" : "bg";
+    input.disabled = !input.checked && !anyWith(refine, kind, kind === "bg" ? input.value : new Set([input.value]));
+    input.parentElement.classList.toggle("is-empty", input.disabled);
+  });
+  $$("#refine-advanced select[data-advanced-filter]").forEach((sel) => {
+    const key = sel.dataset.advancedFilter;
+    if (DATE_KEYS.includes(key)) return;
+    [...sel.options].forEach((o) => { o.disabled = o.value !== "" && o.value !== advancedFilters[key] && !anyWith(advancedFilters, key, o.value); });
+  });
+}
+/* The filters are kept in the address (?tone=dull&char=Ann…), so a filtered gallery can be shared and survives a reload.
+   Only on the Artwork page; hidden folders and the editor's own filters stay out of it. */
+const FILTER_PARAMS = ["search", "sort", "group", "tone", "framing", "bg", "char", "match", "d", ...Object.keys(advancedFilters)];
+function syncFilterUrl() {
+  const params = new URLSearchParams(location.search);
+  FILTER_PARAMS.forEach((k) => params.delete(k));
+  if (currentRoute().route === "artwork") {
+    const set = (k, v) => v && params.set(k, v);
+    set("search", searchQ);
+    if (`${galleryView.sort}-${galleryView.dir}` !== "date-desc") set("sort", `${galleryView.sort}-${galleryView.dir}`);
+    if (groupBy() !== DEFAULT_GROUPS[galleryView.sort]) set("group", groupBy());
+    set("tone", [...refine.tone].join(","));
+    set("framing", [...refine.framing].join(","));
+    set("bg", refine.bg);
+    charFilter.names.forEach((name) => params.append("char", name));
+    if (charFilter.all && charFilter.names.length > 1) set("match", "all");
+    Object.entries(advancedFilters).forEach(([k, v]) => set(k, v));
+    refine.details.forEach((values, kind) => values.forEach((v) => params.append("d", `${kind}:${v}`)));
+  }
+  const query = params.toString(), url = `${location.pathname}${query ? `?${query}` : ""}${location.hash}`;
+  if (url !== location.pathname + location.search + location.hash) history.replaceState(history.state, "", url);
+}
+/** On page load: the filters from the address. */
+function readFilterUrl() {
+  const params = new URLSearchParams(location.search), list = (k) => (params.get(k) || "").split(",").filter(Boolean);
+  const search = (params.get("search") || "").trim();
+  if (search) { $("#art-search").value = search; searchQ = search.toLowerCase(); }
+  const [sort, dir] = (params.get("sort") || "").split("-");
+  if (["date", "title"].includes(sort) && ["asc", "desc"].includes(dir)) setSort(sort, dir);
+  if (["tone", "year", "none"].includes(params.get("group"))) galleryView.groups[galleryView.sort] = params.get("group");
+  refine.tone = new Set(list("tone").filter((v) => ART_TONES.includes(v)));
+  refine.framing = new Set(list("framing").filter((v) => FRAMING_LABEL[v]));
+  if (["with", "without"].includes(params.get("bg"))) refine.bg = params.get("bg");
+  charFilter.names = params.getAll("char").map((n) => n.trim()).filter(Boolean);
+  charFilter.all = params.get("match") === "all";
+  Object.keys(advancedFilters).forEach((k) => { advancedFilters[k] = (params.get(k) || "").trim(); });
+  params.getAll("d").forEach((d) => {
+    const at = d.indexOf(":"), kind = d.slice(0, at);
+    if (at > 0) (refine.details.get(kind) || refine.details.set(kind, new Set()).get(kind)).add(d.slice(at + 1));
+  });
+  syncChoices();
 }
 
 function renderGallery() {
-  const arts = EDITING ? shownArts() : datedOnly(shownArts()); // the editor still shows year-only ones (dimmed), to add a month
+  const arts = galleryPool();
   const cat = galleryFilter, byFolder = cat !== "all" && !routeCharacter;
   const open = folderOf(galleryFolder);
   if (galleryFolder && (!open || open.category !== cat || (!EDITING && hiddenSub(galleryFolder)))) galleryFolder = null; // gone or hidden
-  // a category shows all of its artworks; a folder shows everything in it, folders inside it included (folders only sort)
-  const visible = routeCharacter
-    ? entriesFor(arts, "all", true)
-      .filter(({ a }) => charactersOf(a).some((name) => characterFolderKey(name) === characterFolderKey(routeCharacter)))
-    : entriesFor(arts, cat, true, galleryFolder ? (p) => inFolder(homeOf(p, cat), galleryFolder) : null);
+  const visible = galleryEntries(arts);
   const kids = routeCharacter ? [] : foldersHere(cat);
   const place = `${cat}|${galleryFolder || ""}`; // what's folded away is remembered for each place
   const characters = routeCharacter ? [] : charactersHere(arts, cat);
-  const cShut = charactersShut[place] ?? true;
+  const cShut = (cat !== "oc") !== (charactersFlippedAt === place); // open at first only on the Characters tab
   const canCreateCharacter = !routeCharacter && EDITING && (cat === "all" || cat === "oc");
   const characterBrowse = characters.length || canCreateCharacter ? `
     <section class="folder-block character-block ${cShut ? "is-collapsed" : ""}">
@@ -2029,7 +2115,26 @@ function renderGallery() {
     const list = ["year", "character", "client", "service_id", "description"].includes(kind) ? advancedActiveFilters : activeFilters;
     addActive(list, "detail", kind, value, `${detailNames[kind] || kind}: ${label}`);
   }));
-  Object.entries(advancedFilters).forEach(([key, value]) => { if (value && !DATE_KEYS.includes(key)) addActive(advancedActiveFilters, "advanced", key, value, key === "cast" ? CAST_LABEL[value] : `${({ title: "Title", character: "Character", client: "Client", service: "Service" })[key]}: ${value}`); });
+  const allPics = arts.flatMap((a) => a.pics.map((p) => ({ p, a })));
+  const options = (values) => [...new Set(values.filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
+  Object.entries({
+    client: allPics.filter(({ p }) => p.client_type === "named").map(({ p }) => p.client_name),
+    character: [...characterNameMap().values()].filter((name) => !charFilter.names.some((n) => sameName(n, name))), // the ones not picked yet
+  }).forEach(([key, names]) => { $(`#refine-${key}-options`).innerHTML = options(names).map((name) => `<option value="${esc(name)}"></option>`).join(""); });
+  // menus filled from the content: only redrawn when they change (one may be open)
+  const fill = (key, list) => {
+    const sel = $(`[data-advanced-filter="${key}"]`), html = list.map(([v, text]) => `<option value="${esc(v)}">${esc(text)}</option>`).join("");
+    if (sel._html !== html) sel.innerHTML = sel._html = html;
+  };
+  fill("service", [["", "Any service"], ...DATA.services.map((s) => [s.id, s.name])]);
+  const linked = new Set(Object.values(DATA.site.artwork_projects || {}));
+  const projects = (DATA.site.projects?.items || []).filter((pr) => linked.has(pr.id));
+  fill("project", [["", "Any"], ["any", "In a project"], ...projects.map((pr) => [pr.id, pr.title || "Untitled project"])]);
+  $("#refine-project-field").hidden = !projects.length && !advancedFilters.project;
+  $("#refine-char-chips").innerHTML = charFilter.names.map((name) => `<button type="button" class="refine-chip" data-remove-filter="chars" data-filter-value="${esc(name)}" aria-label="Remove ${esc(name)}"><span>${esc(name)}</span><b aria-hidden="true">×</b></button>`).join("");
+  $("#refine-char-mode").hidden = charFilter.names.length < 2;
+  $("#refine-char-mode").value = charFilter.all ? "all" : "any";
+  Object.entries(advancedFilters).forEach(([key, value]) => { if (value && !DATE_KEYS.includes(key)) addActive(advancedActiveFilters, "advanced", key, value, advancedLabel(key, value)); });
   if (dateFilterText()) addActive(advancedActiveFilters, "advanced", "date", dateFilterText(), `Date: ${dateFilterText()}`);
   [["content", "Hidden artworks"], ["characters", "Hidden characters"]].forEach(([kind, what]) => {
     if (allFoldersHidden(kind)) addActive(advancedActiveFilters, "folderhide", kind, "*", `${what}: all folders`);
@@ -2040,21 +2145,20 @@ function renderGallery() {
   renderFolderHideList();
   showChips("#refine-active", activeFilters);
   showChips("#refine-advanced-active", advancedActiveFilters);
-  $("#refine-advanced-count").textContent = advancedActiveFilters.length;
-  $("#refine-advanced-count").hidden = !advancedActiveFilters.length;
-  $("#refine-advanced-toggle").classList.toggle("is-on", advancedActiveFilters.length > 0);
-  const allPics = arts.flatMap((a) => a.pics.map((p) => ({ p, a })));
-  const options = (values) => [...new Set(values.filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
-  Object.entries({
-    client: allPics.filter(({ p }) => p.client_type === "named").map(({ p }) => p.client_name),
-    character: Object.values(DATA.site.artwork_characters || {}).flat(),
-    service: DATA.services.map((s) => s.name),
-  }).forEach(([key, names]) => { $(`#refine-${key}-options`).innerHTML = options(names).map((name) => `<option value="${esc(name)}"></option>`).join(""); });
+  const advancedN = advancedActiveFilters.length + charFilter.names.length; // the characters show as chips by their box
+  $("#refine-advanced-count").textContent = advancedN;
+  $("#refine-advanced-count").hidden = !advancedN;
+  $("#refine-advanced-toggle").classList.toggle("is-on", advancedN > 0);
   renderDateFilter(options(allPics.map(({ p, a }) => p.year || a.year).filter(Boolean).map(String)).reverse());
-  $$("#refine-advanced [data-advanced-filter]").forEach((input) => { if (input !== document.activeElement) input.value = advancedFilters[input.dataset.advancedFilter] || ""; });
-  $('[data-advanced-filter="cast"]').classList.toggle("is-set", !!advancedFilters.cast);
+  $$("#refine-advanced [data-advanced-filter]").forEach((input) => {
+    const value = advancedFilters[input.dataset.advancedFilter] || "";
+    if (input !== document.activeElement) input.value = value;
+    if (input.tagName === "SELECT") input.classList.toggle("is-set", !!value);
+  });
   $("#art-search-count").hidden = !searchQ;
   $("#art-search-count").textContent = plural(flat.length, "result");
+  syncFacetCounts();
+  syncFilterUrl();
 
   renderBanner(Rette.pickFeatured(galleryArts(), DATA.site.featured, firstTone()));
   try { renderCommissionWorks(); }
@@ -2197,8 +2301,8 @@ folderMenu.addEventListener("click", (e) => {
   toggleFolderHide(kind, id);
   const on = folderHide[kind].has(id);
   toast(kind === "content"
-    ? (on ? `Artworks in “${name}” are hidden. Undo it here or in Filter › Advanced filters.` : `Artworks in “${name}” are shown again.`)
-    : (on ? `Characters from “${name}” are hidden. Undo it here or in Filter › Advanced filters.` : `Characters from “${name}” are shown again.`));
+    ? (on ? `Artworks in “${name}” are hidden. Undo it here or in Filter › More filters.` : `Artworks in “${name}” are shown again.`)
+    : (on ? `Characters from “${name}” are hidden. Undo it here or in Filter › More filters.` : `Characters from “${name}” are shown again.`));
 });
 folderMenu.addEventListener("keydown", (e) => {
   const items = $$("[data-hide-kind]", folderMenu), k = items.indexOf(document.activeElement);
@@ -2225,8 +2329,7 @@ $("#gallery").addEventListener("click", (e) => {
   const characterToggle = e.target.closest("[data-characters]");
   if (characterToggle) {
     const key = characterToggle.dataset.characters;
-    charactersShut[key] = !characterToggle.closest(".character-block").classList.contains("is-collapsed");
-    sessionStorage.setItem(CHARACTER_STATE_KEY, JSON.stringify(charactersShut));
+    charactersFlippedAt = charactersFlippedAt === key ? "" : key;
     renderGallery();
     return;
   }
@@ -2274,6 +2377,7 @@ $("#gallery").addEventListener("click", (e) => {
 function setPop(open) {
   $("#refine-pop").hidden = !open;
   $("#refine-btn").setAttribute("aria-expanded", open);
+  if (open) syncFacetCounts();
 }
 $("#refine-btn").addEventListener("click", (e) => { e.stopPropagation(); setPop($("#refine-pop").hidden); });
 document.addEventListener("click", (e) => { if (!e.target.closest(".refine")) setPop(false); });
@@ -2286,19 +2390,11 @@ $("#refine-pop").addEventListener("change", (e) => {
   edRefine.missing = new Set($$("[data-missing]:checked").map((c) => c.value));
   renderGallery();
 });
-/* sorting and grouping: the same choices in the Filter pop-up and in Advanced filters */
-document.addEventListener("change", (e) => {
-  const { sortBy, sortDir, groupBy: grouping } = e.target.dataset;
-  if (sortBy !== undefined) setSort(e.target.value);
-  else if (sortDir !== undefined) galleryView.dir = e.target.value;
-  else if (grouping !== undefined) {
-    galleryView.groups[galleryView.sort] = e.target.value;
-    sessionStorage.setItem(GROUP_KEY, JSON.stringify(galleryView.groups));
-  } else return;
-  renderGallery();
-});
-$("#refine-sort-flip").addEventListener("click", () => {
-  galleryView.dir = galleryView.dir === "asc" ? "desc" : "asc";
+/* sorting ("date-desc", "title-asc"…) and grouping */
+$("[data-sort]").addEventListener("change", (e) => { setSort(...e.target.value.split("-")); renderGallery(); });
+$("[data-group-by]").addEventListener("change", (e) => {
+  galleryView.groups[galleryView.sort] = e.target.value;
+  sessionStorage.setItem(GROUP_KEY, JSON.stringify(galleryView.groups));
   renderGallery();
 });
 function clearRefine() {
@@ -2311,7 +2407,29 @@ $("#refine-advanced-toggle").addEventListener("click", () => {
   setPop(false);
   $("#refine-advanced-dialog").showModal();
   $("#refine-advanced-toggle").setAttribute("aria-expanded", "true");
+  syncFacetCounts();
 });
+/* More filters › Characters: pick a name from the suggestions (or type it and press Enter) to add it as a chip */
+const charInput = $("#refine-char-input");
+function addTypedCharacter() {
+  const typed = charInput.value.trim(), name = typed && [...characterNameMap().values()].find((n) => sameName(n, typed));
+  if (!name) return false;
+  toggleCharFilter(name, true);
+  charInput.value = "";
+  renderGallery();
+  return true;
+}
+charInput.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || !charInput.value.trim()) return;
+  e.preventDefault();
+  if (!addTypedCharacter()) { charInput.setCustomValidity("No character has that name. Pick one from the list."); charInput.reportValidity(); }
+});
+charInput.addEventListener("input", (e) => {
+  charInput.setCustomValidity("");
+  if (e.inputType !== "insertText" && !e.inputType?.startsWith("delete")) addTypedCharacter(); // picked from the suggestions
+});
+$("#refine-char-mode").addEventListener("change", (e) => { charFilter.all = e.target.value === "all"; renderGallery(); });
+$("#refine-char-chips").addEventListener("click", removeFilterChip);
 closable("#refine-advanced-dialog", "#refine-advanced-close, #refine-advanced-done");
 $("#refine-advanced-dialog").addEventListener("close", () => $("#refine-advanced-toggle").setAttribute("aria-expanded", "false"));
 $("#refine-advanced").addEventListener("input", (e) => {
@@ -2330,7 +2448,7 @@ $("#refine-advanced-clear").addEventListener("click", () => {
 });
 /** The year picked under Date, when it's a single one (a range may have leap years in it). */
 const oneYear = () => (advancedFilters.yearTo ? "" : advancedFilters.year);
-/** Advanced filters › Date: the choices in Month, Day, Year and To year (the years there are artworks from, newest first). */
+/** More filters › Date: the choices in Month, Day, Year and To year (the years there are artworks from, newest first). */
 function renderDateFilter(years) {
   const { year, yearTo, month, day } = advancedFilters;
   if (year && !years.includes(year)) years.unshift(year);
@@ -2353,7 +2471,7 @@ function renderDateFilter(years) {
   days.disabled = !month;
   days.title = month ? "" : "Pick a month first";
 }
-/** Advanced filters › Hide by folder: every folder visitors can see, by tab, with its two switches; "All folders" ticks a whole column. */
+/** More filters › Hide by folder: every folder visitors can see, by tab, with its two switches; "All folders" ticks a whole column. */
 function renderFolderHideList() {
   const list = $("#refine-folder-list");
   const all = hideableFolders();
@@ -2415,6 +2533,7 @@ function removeFilterChip(e) {
   else if (type === "tone") refine.tone.delete(value);
   else if (type === "background") refine.bg = "";
   else if (type === "missing") edRefine.missing.delete(key);
+  else if (type === "chars") toggleCharFilter(value, false);
   else if (type === "detail") {
     const values = refine.details.get(key);
     values?.delete(value);
@@ -2444,7 +2563,8 @@ document.addEventListener("click", (e) => {
   const kind = button.dataset.artFilter, value = button.dataset.filterValue;
   routeCharacter = "";
   if (kind === "cat" && folderHide.tabs.delete(value)) saveFolderHide(); // asking for a hidden tab's artworks shows them again
-  if (kind === "framing" || kind === "tone") {
+  if (kind === "character") toggleCharFilter(value);
+  else if (kind === "framing" || kind === "tone") {
     refine[kind].has(value) ? refine[kind].delete(value) : refine[kind].add(value);
   } else if (kind === "has_background") {
     const bg = value === "true" ? "with" : "without";
@@ -2973,6 +3093,7 @@ Rette.listenForSecret(loadEditor);
   DATA = await Rette.loadContent();
   DATA.artworks = Rette.byYear(DATA.artworks);
   preparePics();
+  readFilterUrl();
   renderSite();
   renderServices();
   try { renderGallery(); }

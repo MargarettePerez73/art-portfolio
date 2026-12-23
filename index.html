@@ -188,48 +188,53 @@
             Filter <span class="refine-count" id="refine-count" hidden></span>
           </button>
           <div class="refine-pop" id="refine-pop" hidden>
-            <label class="refine-row"><span>Group by</span>
-              <select class="refine-select" data-group-by>
-                <option value="tone">Color tone</option>
-                <option value="year">Year</option>
-                <option value="none">No groups</option>
-              </select>
-            </label>
-            <label class="refine-row"><span>Sort by</span>
-              <select class="refine-select" data-sort-by>
-                <option value="date">Date</option>
-                <option value="title">Title</option>
-              </select>
-            </label>
-            <div class="refine-row"><span aria-hidden="true">Order</span>
-              <button type="button" class="refine-sort refine-sort-flip" id="refine-sort-flip"></button>
+            <div class="refine-sorting">
+              <label class="refine-field">Sort
+                <select class="refine-select" data-sort>
+                  <option value="date-desc">Newest first</option>
+                  <option value="date-asc">Oldest first</option>
+                  <option value="title-asc">Title A–Z</option>
+                  <option value="title-desc">Title Z–A</option>
+                </select>
+              </label>
+              <label class="refine-field">Group by
+                <select class="refine-select" data-group-by>
+                  <option value="tone">Color tone</option>
+                  <option value="year">Year</option>
+                  <option value="none">No groups</option>
+                </select>
+              </label>
             </div>
             <p class="refine-label">Color tone</p>
-            <div class="refine-inline">
-              <label class="refine-opt"><input type="checkbox" value="dull" data-tone /> Dull</label>
-              <label class="refine-opt"><input type="checkbox" value="light" data-tone /> Light</label>
-              <label class="refine-opt"><input type="checkbox" value="other" data-tone /> Other</label>
+            <div class="refine-pills">
+              <label class="refine-pill"><input type="checkbox" value="dull" data-tone />Dull</label>
+              <label class="refine-pill"><input type="checkbox" value="light" data-tone />Light</label>
+              <label class="refine-pill"><input type="checkbox" value="other" data-tone />Other</label>
             </div>
             <p class="refine-label">Framing</p>
-            <label class="refine-opt"><input type="checkbox" value="headshot" data-framing /> Headshot</label>
-            <label class="refine-opt"><input type="checkbox" value="halfbody" data-framing /> Half body</label>
-            <label class="refine-opt"><input type="checkbox" value="fullbody" data-framing /> Full body</label>
+            <div class="refine-pills">
+              <label class="refine-pill"><input type="checkbox" value="headshot" data-framing />Headshot</label>
+              <label class="refine-pill"><input type="checkbox" value="halfbody" data-framing />Half body</label>
+              <label class="refine-pill"><input type="checkbox" value="fullbody" data-framing />Full body</label>
+            </div>
             <p class="refine-label" id="refine-bg-label">Background</p>
-            <div class="refine-inline" role="radiogroup" aria-labelledby="refine-bg-label">
-              <label class="refine-opt"><input type="radio" name="refine-bg" value="" data-bg checked /> Any</label>
-              <label class="refine-opt"><input type="radio" name="refine-bg" value="with" data-bg /> With</label>
-              <label class="refine-opt"><input type="radio" name="refine-bg" value="without" data-bg /> Without</label>
+            <div class="refine-pills" role="radiogroup" aria-labelledby="refine-bg-label">
+              <label class="refine-pill"><input type="radio" name="refine-bg" value="" data-bg checked />Any</label>
+              <label class="refine-pill"><input type="radio" name="refine-bg" value="with" data-bg />With</label>
+              <label class="refine-pill"><input type="radio" name="refine-bg" value="without" data-bg />Without</label>
             </div>
             <div class="refine-ed" id="refine-ed" hidden>
               <p class="refine-label">Not set yet <small>editor only</small></p>
-              <label class="refine-opt"><input type="checkbox" value="framing" data-missing /> No framing</label>
-              <label class="refine-opt"><input type="checkbox" value="folder" data-missing /> No folder (category)</label>
-              <label class="refine-opt"><input type="checkbox" value="month" data-missing /> No month</label>
-              <label class="refine-opt"><input type="checkbox" value="day" data-missing /> No day</label>
-              <label class="refine-opt"><input type="checkbox" value="character" data-missing /> No character tagged</label>
-              <label class="refine-opt"><input type="checkbox" value="client" data-missing /> No client name (commissions)</label>
+              <div class="refine-pills">
+                <label class="refine-pill"><input type="checkbox" value="framing" data-missing />Framing</label>
+                <label class="refine-pill"><input type="checkbox" value="folder" data-missing />Folder</label>
+                <label class="refine-pill"><input type="checkbox" value="month" data-missing />Month</label>
+                <label class="refine-pill"><input type="checkbox" value="day" data-missing />Day</label>
+                <label class="refine-pill"><input type="checkbox" value="character" data-missing />Character</label>
+                <label class="refine-pill"><input type="checkbox" value="client" data-missing />Client name</label>
+              </div>
             </div>
-            <button type="button" class="refine-advanced-toggle" id="refine-advanced-toggle" aria-haspopup="dialog" aria-expanded="false" aria-controls="refine-advanced-dialog">Advanced filters <span class="refine-count" id="refine-advanced-count" hidden></span><span class="advanced-arrow" aria-hidden="true">↗</span></button>
+            <button type="button" class="refine-advanced-toggle" id="refine-advanced-toggle" aria-haspopup="dialog" aria-expanded="false" aria-controls="refine-advanced-dialog">More filters <span class="refine-count" id="refine-advanced-count" hidden></span><span class="advanced-arrow" aria-hidden="true">↗</span></button>
             <div class="refine-active" id="refine-active" hidden aria-label="Active filters"></div>
             <button type="button" class="refine-clear" id="refine-clear">Clear filters</button>
           </div>
@@ -252,30 +257,58 @@
 
     <dialog class="advanced-filter-dialog" id="refine-advanced-dialog" aria-labelledby="refine-advanced-title">
       <header class="advanced-filter-head">
-        <div><p class="eyebrow">Refine results</p><h2 id="refine-advanced-title">Advanced filters</h2></div>
-        <button type="button" class="lb-btn" id="refine-advanced-close" aria-label="Close advanced filters">×</button>
+        <div><p class="eyebrow">Refine results</p><h2 id="refine-advanced-title">More filters</h2></div>
+        <button type="button" class="lb-btn" id="refine-advanced-close" aria-label="Close filters">×</button>
       </header>
       <div class="refine-advanced" id="refine-advanced">
-        <label class="refine-field">Artwork title
-          <input type="search" data-advanced-filter="title" placeholder="Type an artwork title" autocomplete="off" />
-        </label>
-        <label class="refine-field">Tagged character
-          <input type="search" data-advanced-filter="character" list="refine-character-options" placeholder="Search tagged characters" autocomplete="off" />
+        <div class="refine-field refine-wide">
+          <label for="refine-char-input">Characters</label>
+          <div class="refine-char-row">
+            <input type="search" id="refine-char-input" list="refine-character-options" placeholder="Add a character" autocomplete="off" />
+            <select class="refine-select is-set" id="refine-char-mode" aria-label="Match characters" hidden>
+              <option value="any">Any of them</option>
+              <option value="all">All together</option>
+            </select>
+          </div>
           <datalist id="refine-character-options"></datalist>
-        </label>
-        <label class="refine-field">Client name
-          <input type="search" data-advanced-filter="client" list="refine-client-options" placeholder="Type a client name" autocomplete="off" />
+          <div class="refine-pills" id="refine-char-chips"></div>
+        </div>
+        <label class="refine-field">Client
+          <input type="search" data-advanced-filter="client" data-label="Client" list="refine-client-options" placeholder="Any client" autocomplete="off" />
           <datalist id="refine-client-options"></datalist>
         </label>
         <label class="refine-field">Service
-          <input type="search" data-advanced-filter="service" list="refine-service-options" placeholder="Search services" autocomplete="off" />
-          <datalist id="refine-service-options"></datalist>
+          <select class="refine-select" data-advanced-filter="service" data-label="Service"></select>
         </label>
-        <label class="refine-field refine-wide">Characters in the artwork
+        <label class="refine-field">Commission source
+          <select class="refine-select" data-advanced-filter="source">
+            <option value="">Any source</option>
+            <option value="vgen">Commissioned on VGen</option>
+            <option value="other">Commissioned outside VGen</option>
+          </select>
+        </label>
+        <label class="refine-field">Characters in it
           <select class="refine-select" data-advanced-filter="cast">
             <option value="">Any number</option>
             <option value="solo">One character</option>
             <option value="group">Two or more characters</option>
+          </select>
+        </label>
+        <label class="refine-field">Pictures
+          <select class="refine-select" data-advanced-filter="pics">
+            <option value="">Any post</option>
+            <option value="album">Albums (2+ pictures)</option>
+            <option value="single">Single pictures</option>
+          </select>
+        </label>
+        <label class="refine-field" id="refine-project-field">Project
+          <select class="refine-select" data-advanced-filter="project" data-label="Project"></select>
+        </label>
+        <label class="refine-field">Quality
+          <select class="refine-select" data-advanced-filter="quality">
+            <option value="">Any quality</option>
+            <option value="hide">Hide low-quality copies</option>
+            <option value="only">Low-quality copies only</option>
           </select>
         </label>
         <div class="refine-field refine-date" role="group" aria-labelledby="refine-date-label">
@@ -288,38 +321,13 @@
           </div>
         </div>
       </div>
-      <section class="refine-tabs" role="group" aria-labelledby="refine-sorting-label">
-        <span class="refine-label" id="refine-sorting-label">Sorting</span>
-        <div class="refine-sorting">
-          <label class="refine-field">Group by
-            <select class="refine-select" data-group-by>
-              <option value="tone">Color tone</option>
-              <option value="year">Year</option>
-              <option value="none">No groups</option>
-            </select>
-          </label>
-          <label class="refine-field">Sort by
-            <select class="refine-select" data-sort-by>
-              <option value="date">Date</option>
-              <option value="title">Title</option>
-            </select>
-          </label>
-          <label class="refine-field refine-wide">Order
-            <select class="refine-select" data-sort-dir>
-              <option value="desc">Descending</option>
-              <option value="asc">Ascending</option>
-            </select>
-          </label>
-        </div>
-        <p class="refine-folders-note" id="refine-sort-note" aria-live="polite"></p>
-      </section>
       <section class="refine-tabs" id="refine-tabs" role="group" aria-labelledby="refine-tabs-label">
-        <span class="refine-label" id="refine-tabs-label">Hide by tab</span>
-        <p class="refine-folders-note">Tick to hide a tab's artworks from All. You still see them in their own tab.</p>
-        <div class="refine-tab-list">
-          <label class="refine-opt"><input type="checkbox" value="commission" data-hide-tab /> Commission</label>
-          <label class="refine-opt"><input type="checkbox" value="fanart" data-hide-tab /> Fanart</label>
-          <label class="refine-opt"><input type="checkbox" value="oc" data-hide-tab /> Characters</label>
+        <span class="refine-label" id="refine-tabs-label">Hide from All</span>
+        <p class="refine-folders-note">Their own tab still shows them.</p>
+        <div class="refine-pills">
+          <label class="refine-pill"><input type="checkbox" value="commission" data-hide-tab />Commission</label>
+          <label class="refine-pill"><input type="checkbox" value="fanart" data-hide-tab />Fanart</label>
+          <label class="refine-pill"><input type="checkbox" value="oc" data-hide-tab />Characters</label>
         </div>
       </section>
       <section class="refine-folders" id="refine-folders" hidden>
@@ -334,7 +342,7 @@
       </section>
       <div class="refine-active" id="refine-advanced-active" hidden aria-label="Active advanced filters"></div>
       <footer class="advanced-filter-actions">
-        <button type="button" class="refine-clear" id="refine-advanced-clear">Clear advanced filters</button>
+        <button type="button" class="refine-clear" id="refine-advanced-clear">Clear these filters</button>
         <button type="button" class="btn btn-primary gloss" id="refine-advanced-done">Done</button>
       </footer>
     </dialog>

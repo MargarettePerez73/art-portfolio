@@ -647,6 +647,8 @@
       <label>Character created by<select id="character-edit-creator"><option value="unknown">Rather not say</option><option value="me">Me</option><option value="other">Someone else</option></select></label>
       <label id="character-edit-credit-wrap" hidden>Creator name<input type="text" id="character-edit-credit" maxlength="120" placeholder="Name or handle" /></label>
       <label>Character folder<select id="character-edit-folder"></select></label>
+      <label>Circle in “See characters”<select id="character-edit-circle"><option value="auto">Automatic: once it has 4 or more artworks</option><option value="show">Always show</option><option value="hide">Never show (tag only)</option></select>
+        <small class="muted" id="character-edit-circle-note"></small></label>
       <div class="character-edit-thumbs">
         <div class="character-edit-thumb"><span class="character-edit-thumb-label">Dull colored thumbnail <small>dark mode</small></span><button type="button" class="btn btn-ghost gloss" id="character-edit-thumbnail" data-thumb-tone="dull">Choose thumbnail</button><small class="muted" id="character-edit-thumbnail-summary">Automatic thumbnail</small></div>
         <div class="character-edit-thumb"><span class="character-edit-thumb-label">Light colored thumbnail <small>light mode</small></span><button type="button" class="btn btn-ghost gloss" id="character-edit-thumbnail-light" data-thumb-tone="light">Choose thumbnail</button><small class="muted" id="character-edit-thumbnail-light-summary">Automatic thumbnail</small></div>
@@ -2011,6 +2013,29 @@
   // "art": tags of the artwork being edited; "bulk": tags of the selected artworks.
   // In bulk, characterTagSome holds names only some of them have (left as they are unless you tick or untick them).
   let characterTagMode = "art", characterTagSome = new Map();
+  let characterTagStart = new Set(); // "art": the characters the artwork had when the picker opened
+  /** Under each name: how many artworks visitors see it on, and whether it gets a circle in "See characters"
+   *  (side characters: SIDE_MAX artworks or fewer). Ticking it for this artwork counts this one too. */
+  function characterTagMeta(key, name) {
+    const circle = E.site.character_registry?.[key]?.circle;
+    let count = characterArtCount(name), note = "";
+    if (characterTagMode === "art") {
+      const was = characterTagStart.has(key), now = characterTagDraft.has(key);
+      if (now && !was) { count += 1; note = " with this one"; }
+      else if (!now && was) { count = Math.max(0, count - 1); note = " without this one"; }
+    }
+    const artworks = `${count} artwork${count === 1 ? "" : "s"}${note}`;
+    if (circle === "hide") return { text: `${artworks} · never gets a circle`, side: true };
+    if (circle === "show") return { text: `${artworks} · always gets a circle`, side: false };
+    if (count > SIDE_MAX) return { text: `${artworks}${note && count === SIDE_MAX + 1 ? " · gets a circle" : ""}`, side: false };
+    const more = SIDE_MAX + 1 - count;
+    return { text: `${artworks} · side character, ${more} more for a circle`, side: true };
+  }
+  function syncTagMeta(option) {
+    const input = option.querySelector("[data-character-tag-key]"), meta = characterTagMeta(input.dataset.characterTagKey, input.dataset.characterTagName);
+    option.querySelector(".tag-meta").textContent = meta.text;
+    option.classList.toggle("is-side", meta.side);
+  }
   function knownCharacterNames() {
     const names = new Map();
     [
@@ -2038,9 +2063,10 @@
     syncCharacterTagCount();
     $("#character-tag-list").innerHTML = visible.length ? visible.map(([key, name]) => {
       const some = !characterTagDraft.has(key) && characterTagSome.has(key);
-      return `<label class="character-tag-option ${some ? "is-some" : ""}" ${some ? `title="On some of the selected artworks"` : ""}><input type="checkbox" data-character-tag-key="${esc(key)}" data-character-tag-name="${esc(name)}" ${characterTagDraft.has(key) ? "checked" : ""} /><span>${esc(name)}${some ? ` <small>(some)</small>` : ""}</span></label>`;
+      return `<label class="character-tag-option ${some ? "is-some" : ""}" ${some ? `title="On some of the selected artworks"` : ""}><input type="checkbox" data-character-tag-key="${esc(key)}" data-character-tag-name="${esc(name)}" ${characterTagDraft.has(key) ? "checked" : ""} /><span class="tag-text"><span>${esc(name)}${some ? ` <small class="tag-some">(some)</small>` : ""}</span><small class="tag-meta"></small></span></label>`;
     }).join("") : `<p class="muted small">No character names found. Add a new name above.</p>`;
     $$("#character-tag-list .is-some input").forEach((input) => (input.indeterminate = true));
+    $$("#character-tag-list .character-tag-option").forEach(syncTagMeta);
   }
   function syncCharacterTagCount() {
     $("#character-tag-selected-count").textContent = characterTagMode === "bulk"
@@ -2056,6 +2082,7 @@
       const key = characterFolderKey(name);
       characterTagDraft.set(key, names.get(key) || name);
     });
+    characterTagStart = new Set(characterTagDraft.keys());
     $("#character-tag-search").value = "";
     $("#character-tag-new-name").value = "";
     renderCharacterTagChoices();
@@ -2131,6 +2158,16 @@
     $("#character-edit-credit").value = profile.creator_name || "";
     $("#character-edit-credit-wrap").hidden = profile.creator_type !== "other";
     $("#character-edit-creator").onchange = (e) => { $("#character-edit-credit-wrap").hidden = e.target.value !== "other"; };
+    // side characters (SIDE_MAX artworks or fewer) are tagged but get no circle, unless set otherwise
+    const circleSel = $("#character-edit-circle"), artCount = name ? characterArtCount(name) : 0;
+    const syncCircleNote = () => {
+      const shown = circleSel.value === "show" || (circleSel.value === "auto" && artCount > SIDE_MAX);
+      $("#character-edit-circle-note").textContent = `Tagged on ${artCount} artwork${artCount === 1 ? "" : "s"} visitors can see: ${shown
+        ? "visitors see its circle." : "a side character. It stays tagged and searchable, but visitors don't see its circle."}`;
+    };
+    circleSel.value = profile.circle || "auto";
+    circleSel.onchange = syncCircleNote;
+    syncCircleNote();
     const select = $("#character-edit-folder");
     const options = E.subcats.map((folder) => [folder.id, `${placeName(folder.category, folder.id)}${folder.hidden ? " (hidden)" : ""}`]);
     select.innerHTML = `<option value="">Not selected (root)</option>${options.map(([id, label]) => `<option value="${esc(id)}">${esc(label)}</option>`).join("")}`;
@@ -2180,6 +2217,8 @@
     }
     const creatorType = $("#character-edit-creator").value;
     registry[newKey] = { ...(registry[newKey] || {}), name, creator_type: creatorType, creator_name: creatorType === "other" ? $("#character-edit-credit").value.trim() : "" };
+    const circle = $("#character-edit-circle").value; // "auto" isn't saved: it's what a character without one does
+    if (circle === "auto") delete registry[newKey].circle; else registry[newKey].circle = circle;
     E.site.character_folders ??= {};
     E.site.character_folders[newKey] = $("#character-edit-folder").value || null;
     Object.entries(THUMB_MAP).forEach(([tone, map]) => {
@@ -2347,9 +2386,10 @@
     const key = input.dataset.characterTagKey;
     characterTagSome.delete(key); // you decided: now on all of them, or on none
     input.closest(".character-tag-option").classList.remove("is-some");
-    input.closest(".character-tag-option").querySelector("small")?.remove();
+    input.closest(".character-tag-option").querySelector(".tag-some")?.remove();
     if (input.checked) characterTagDraft.set(key, input.dataset.characterTagName);
     else characterTagDraft.delete(key);
+    syncTagMeta(input.closest(".character-tag-option"));
     syncCharacterTagCount();
   });
   function addCharacterTagName() {
