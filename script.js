@@ -2906,10 +2906,9 @@ closable("#vgen-modal", "#vgen-close");
 closable("#q-done-modal", "#q-done-close");
 
 /* ---------------- editor: loaded only when needed ---------------- */
-/** Loads the editor (editor.js) and opens it (quick: straight to Quick post). Visitors never download it. */
-function loadEditor(quick = false) {
-  quick = quick === true;
-  if (window.RetteEditor) return window.RetteEditor.start(quick);
+/** Loads the editor (editor.js) and opens it. Visitors never download it. */
+function loadEditor() {
+  if (window.RetteEditor) return window.RetteEditor.start();
   if (loadEditor.busy) return;
   loadEditor.busy = true;
   document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "editor.css" }));
@@ -2919,14 +2918,12 @@ function loadEditor(quick = false) {
     window.Sortable || add("https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"),
   ])
     .then(() => add("editor.js"))
-    .then(() => window.RetteEditor.start(quick))
+    .then(() => window.RetteEditor.start())
     .catch(() => toast("Couldn't load the editor. Check your internet connection and try again."))
     .finally(() => (loadEditor.busy = false));
 }
-/** The pencil button shows only when you're signed in. After a reload you go straight back to editing.
-    The installed tablet app (manifest.webmanifest) opens the site with ?post: straight to Quick post. */
+/** The pencil button shows only when you're signed in. After a reload you go straight back to editing. */
 function setupEditShortcut() {
-  if (new URLSearchParams(location.search).has("post")) return loadEditor(true);
   if (!Rette.hasSession()) return;
   const fab = $("#edit-fab");
   fab.hidden = false;

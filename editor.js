@@ -221,7 +221,6 @@
   <div class="ed-bar" id="ed-bar" role="region" aria-label="Editor" hidden>
     <span class="ed-bar-tag">${ICON.pencil}Editing</span>
     <button type="button" class="ed-bar-status" id="ed-status" aria-live="polite" aria-haspopup="dialog" aria-expanded="false" aria-controls="ed-changes" disabled></button>
-    <button class="btn btn-ghost gloss ed-finish" type="button" id="ed-finish" title="Posts from Quick post that are still hidden: add their details, then tick Show to visitors" hidden></button>
     <span class="ed-ui ed-bar-select" id="ed-select-bar" role="group" aria-label="Selected artworks" hidden>
       <span class="ed-select-count" id="sel-count" aria-live="polite"></span>
       <button class="btn btn-primary gloss" type="button" data-act="sel-edit" id="sel-edit">Edit selected</button>
@@ -229,7 +228,6 @@
       <button class="btn btn-ghost gloss" type="button" data-act="sel-clear" id="sel-clear">Clear</button>
       <button class="btn btn-ghost gloss" type="button" data-act="select-mode">Done</button>
     </span>
-    <button class="btn gloss ed-quick-btn" type="button" id="ed-quick" title="Post pictures fast (the tablet app opens here): they stay hidden until you finish them">＋ Quick post</button>
     <span class="ed-bar-actions">
       <button class="btn btn-ghost gloss" type="button" id="ed-cancel" disabled>Cancel</button>
       <button class="btn btn-primary gloss" type="button" id="ed-save" disabled>Save page</button>
@@ -283,9 +281,6 @@
           <input type="file" id="art-add" accept="${IMG_TYPES}" multiple hidden />
         </div>
         <div class="ed-fields" id="art-fields">
-          <div class="client-box finish-box" id="finish-box" hidden>
-            <label class="check"><input type="checkbox" id="f-publish" /><span><b>Show to visitors</b><small>Posted with Quick post, so it's hidden until it's finished. Tick this once the details are done.</small></span></label>
-          </div>
           <div class="pic-target" id="pic-target" hidden>
             <label class="check"><input type="checkbox" id="pic-same" /><span><b id="pic-same-label"></b><small id="pic-target-note"></small></span></label>
           </div>
@@ -451,50 +446,6 @@
       <button class="btn btn-ghost gloss" type="button" data-how="separate">Separate posts</button>
       <p class="muted small">In one post, the first picture is the cover. You can change the order and cover afterwards.</p>
     </div>
-  </dialog>
-
-  <dialog class="modal ed-modal quick-modal" id="quick-modal" aria-labelledby="quick-title">
-    <form class="inq-form ed-form" id="quick-form">
-      <div class="modal-head"><h2 id="quick-title">Quick post</h2><button class="lb-btn modal-close" type="button" data-close aria-label="Close">✕</button></div>
-      <p class="muted small ed-modal-note">Saved right away and hidden from visitors until you finish them with <b>To finish</b> in the editor bar.</p>
-      <label class="quick-pick">
-        <input type="file" id="quick-file" accept="${IMG_TYPES}" multiple hidden />
-        <span class="quick-pick-plus" aria-hidden="true">＋</span>
-        <b id="quick-pick-label">Choose pictures</b>
-        <small>Dates, category and client are read from the file names</small>
-      </label>
-      <details class="quick-codes">
-        <summary>How to name files</summary>
-        <div class="quick-codes-body">
-          <div class="quick-anatomy" role="img" aria-label="Example: aug-6-2022-v-azira-2, that is date, type, client or title, and a count that's ignored">
-            <span class="is-date"><code>aug-6-2022</code><small>date</small></span><i>-</i>
-            <span class="is-type"><code>v</code><small>type</small></span><i>-</i>
-            <span class="is-name"><code>azira</code><small>client or title</small></span><i>-</i>
-            <span class="is-count"><code>2</code><small>count, ignored</small></span>
-          </div>
-          <dl class="quick-code-list">
-            <div><dt>v</dt><dd>VGen commission</dd></div>
-            <div><dt>o</dt><dd>Non-VGen commission</dd></div>
-            <div><dt>f</dt><dd>Fanart</dd></div>
-            <div><dt>c</dt><dd>Character</dd></div>
-            <div><dt>anon</dt><dd>Anonymous client</dd></div>
-            <div><dt>secret</dt><dd>Client: rather not say</dd></div>
-          </dl>
-          <p>Hyphens or spaces both work. Names without a code are posted as usual, with the category chosen below.</p>
-        </div>
-      </details>
-      <ul class="quick-list" id="quick-list"></ul>
-      <label class="check toggle" id="quick-album-wrap" hidden><input type="checkbox" id="quick-album" /><span>Post them together as one album</span></label>
-      <div class="row">
-        <label>Category<select id="quick-cat"><option value="commission">Commission</option><option value="fanart">Fanart</option><option value="oc">Character</option></select></label>
-        <label>Color style<select id="quick-tone"><option value="dull">Dull / dark</option><option value="light">Light</option><option value="other">Other</option></select></label>
-      </div>
-      <label id="quick-other-wrap" hidden>What kind of artwork is it?<input type="text" id="quick-other" maxlength="40" list="tone-other-options" placeholder="e.g. Sketch, Line art, Unfinished" autocomplete="off" /></label>
-      <div class="ed-float">
-        <p class="form-error" id="quick-error" role="alert" hidden></p>
-        <div class="modal-actions"><span class="muted small quick-status" id="quick-status" aria-live="polite"></span><span class="spacer"></span><button class="btn btn-ghost gloss" type="button" data-close>Close</button><button class="btn btn-primary gloss" type="submit" id="quick-post" disabled>Post</button></div>
-      </div>
-    </form>
   </dialog>
 
   <dialog class="modal ed-modal bulk-modal" id="bulk-modal" aria-labelledby="bulk-title">
@@ -835,7 +786,7 @@
     } catch (err) { fail(err, "Couldn't open that picture: "); }
   }
   document.addEventListener("click", (e) => {
-    if (!e.target.matches?.("#ed-post-file, #quick-file, #svc-upload, #pick-character-files")) return;
+    if (!e.target.matches?.("#ed-post-file, #svc-upload, #pick-character-files")) return;
     pickedWith = "usual button";
     if (!ANDROID || plainPicker || !window.showOpenFilePicker) return;
     e.preventDefault();
@@ -869,9 +820,6 @@
 
   /* ---------------- draft → page ---------------- */
   function applyDraft() {
-    if (E.site.to_finish) { // a Quick post leaves "To finish" once it's shown to visitors (or deleted)
-      for (const id of Object.keys(E.site.to_finish)) if (!E.arts.some((a) => a.id === id && !a.show_in_gallery)) delete E.site.to_finish[id];
-    }
     E.arts.sort((a, b) => a.position - b.position);
     E.services.sort((a, b) => a.position - b.position);
     E.subcats.sort((a, b) => a.position - b.position);
@@ -902,7 +850,7 @@
   };
   /** site settings kept per artwork id: shown on that artwork's line */
   const SITE_PER_ART = { artwork_dates: "date", artwork_other_tones: "color tone", artwork_sources: "commission source", artwork_projects: "project",
-    artwork_characters: "characters", artwork_quality: "picture quality", oc_credits: "OC credit", banner_crops: "banner crop", to_finish: "“to finish” mark" };
+    artwork_characters: "characters", artwork_quality: "picture quality", oc_credits: "OC credit", banner_crops: "banner crop" };
   const SITE_LABEL = { texts: "Page wording", featured: "Featured on Home", projects: "Projects", proofs: "Progress proofs", payment: "Payment details",
     contact: "Contact details", profile: "Profile", rules: "Guidelines", character_registry: "Characters", character_folders: "Where characters are placed",
     character_thumbnails: "Character pictures (dark mode)", character_thumbnails_light: "Character pictures (light mode)", folder_thumbnails: "Folder thumbnails",
@@ -1012,9 +960,6 @@
     $("#ed-status").title = n && !saving ? "See what you changed" : "";
     $("#ed-save").disabled = $("#ed-cancel").disabled = !n || !!saving;
     $("#ed-bar").classList.toggle("is-dirty", n > 0 && !saving);
-    const fin = finishIds().length;
-    $("#ed-finish").hidden = !fin;
-    $("#ed-finish").textContent = `To finish · ${fin}`;
     if (!n || saving) toggleChanges(false);
     else if (!$("#ed-changes").hidden) { renderChanges(); placeChanges(); } // keeps up while it's open
   }
@@ -1056,16 +1001,13 @@
   });
 
   let starting = false;
-  /** quick: straight to Quick post (the tablet app), asking only for the password if you're signed out */
-  async function start(quick = false) {
-    if (E) return quick && openQuick();
-    if (starting) return;
+  async function start() {
+    if (E || starting) return;
     if (!sb) return say("The editor isn't connected yet: fill in config.js first.", true);
     starting = true;
-    const then = quick ? async () => { await enter(); if (E) openQuick(); } : enter;
     try {
       const { data } = await sb.auth.getSession();
-      if (data.session) await then(); else openGate(quick, then);
+      if (data.session) await enter(); else openGate();
     } finally { starting = false; }
   }
 
@@ -1093,7 +1035,6 @@
     EDITING = true;
     document.documentElement.classList.add("is-editing");
     sessionStorage.setItem("rette-editing", "1");
-    if (!$('link[rel="manifest"]')) document.head.append(Object.assign(document.createElement("link"), { rel: "manifest", href: "manifest.webmanifest" })); // Chrome on the tablet can install Quick post
     $("#edit-fab").hidden = true;
     $("#ed-bar").hidden = false;
     redraw();
@@ -1321,7 +1262,7 @@
         <span class="ed-btn" role="button" tabindex="0" data-act="art-hide" title="${row.show_in_gallery ? "Hide from visitors" : "Show to visitors again"}">${row.show_in_gallery ? ICON.eye : ICON.eyeOff}</span>
         <span class="ed-btn ed-x" role="button" tabindex="0" data-act="art-del" title="Delete this post">✕</span></span>
         ${inGallery ? `<span class="ed-pick-mark" aria-hidden="true"></span>` : ""}
-        ${fig.classList.contains("is-off") ? `<span class="ed-ui ed-off-badge">${fig.hasAttribute("data-undated") ? "Hidden: only a year. Add a month to show it" : row.show_in_gallery ? "Hidden with its folder" : E.site.to_finish?.[row.id] ? "To finish: hidden from visitors" : "Hidden from visitors"}</span>` : ""}`);
+        ${fig.classList.contains("is-off") ? `<span class="ed-ui ed-off-badge">${fig.hasAttribute("data-undated") ? "Hidden: only a year. Add a month to show it" : row.show_in_gallery ? "Hidden with its folder" : "Hidden from visitors"}</span>` : ""}`);
     });
   }
 
@@ -2589,8 +2530,6 @@
     $("#f-project").innerHTML = `<option value="">None</option>` + projects.map((p) => `<option value="${esc(p.id)}">${esc(p.title || "Untitled project")}</option>`).join("");
     $("#f-project").value = E.site.artwork_projects?.[item.id] || "";
     $("#f-quality").checked = !!qualityOf(item.id);
-    $("#finish-box").hidden = !E.site.to_finish?.[item.id];
-    $("#f-publish").checked = false;
     $("#art-error").hidden = true;
     renderPics(); // fills the main fields with the post's details
     syncArtNav();
@@ -3047,7 +2986,6 @@
       image_path: pics[0].path,
       photos: pics.length > 1 ? pics.map((p) => ({ path: p.path, description: p.o.same ? "" : p.description.trim(), ...detailsToSave(p.o) })) : [],
     });
-    if (!$("#finish-box").hidden && $("#f-publish").checked) row.show_in_gallery = true; // finished: leaves "To finish"
     E.site.artwork_dates ??= {};
     const md = monthDay(P);
     if (md.month) E.site.artwork_dates[row.id] = md;
@@ -4159,126 +4097,6 @@
     });
     delete site.payment.steps; delete site.payment.steps_title; // replaced by the process cards
   }
-  /* =========================================================
-     QUICK POST (what the tablet app opens): pick pictures, check their dates, choose category and color style, Post.
-     They're saved at once, hidden from visitors and marked in site.to_finish (id → true) until you finish them.
-     ========================================================= */
-  const quickModal = $("#quick-modal");
-  const QUICK_KEY = "rette-quick"; // the last category and color style, picked again next time
-  let quickItems = []; // { file, url, info (title, date, dateFrom), start: the date box's first value, date: what you set there }
-  const finishIds = () => E.arts.filter((a) => E.site.to_finish?.[a.id]).map((a) => a.id);
-  /* Codes in a file name, right after its date: "aug-6-2022-v-azira-2" → VGen commission for azira, titled "azira".
-     (The last lone number is only a copy count: dateFromName drops it.) A name without a code gets the usual title and the chosen category. */
-  const NAME_CODES = { v: ["commission", "vgen"], o: ["commission", "other"], f: ["fanart"], c: ["oc"] };
-  function nameCode(info) {
-    const m = info.dateFrom === "name" && /^([vofc])(?:\s+(.+))?$/i.exec(info.title);
-    if (!m) return null;
-    const [category, source] = NAME_CODES[m[1].toLowerCase()], name = (m[2] || "").trim();
-    if (!source) return { category, title: name || "Untitled", label: CAT_LABEL[category] };
-    const client_type = { anon: "anonymous", secret: "private" }[name.toLowerCase()] || "named";
-    const who = client_type === "anonymous" ? "Anonymous" : client_type === "private" ? "Rather not say" : name || "no client name";
-    return { category, source, client_type, client_name: client_type === "named" ? name : "", title: client_type === "named" && name ? name : "Commission",
-      label: `${source === "vgen" ? "VGen" : "Outside VGen"} commission · ${who}` };
-  }
-  const isoDate = (d) => [d.year, d.month, d.day || 1].map((n, k) => String(n).padStart(k ? 2 : 4, "0")).join("-");
-  function drawQuick() {
-    $("#quick-list").innerHTML = quickItems.map((q, i) => `<li>
-      <img src="${q.url}" alt="" />
-      <span class="quick-info"><b>${esc(q.code?.title ?? q.info.title)}</b>
-        <input type="date" data-quick-date="${i}" value="${q.date || q.start}" max="${todayISO()}" aria-label="Date" />
-        <small>${q.info.dateFrom ? "Dated " + DATED_FROM[q.info.dateFrom][0] + (q.info.date.day ? "" : " (it has no day)") : "No date found, so it's today"}${q.code ? ` · ${esc(q.code.label)}` : ""}</small></span>
-      <button type="button" class="lb-btn" data-quick-del="${i}" aria-label="Remove this picture">✕</button></li>`).join("");
-    $("#quick-album-wrap").hidden = quickItems.length < 2;
-    quickModal.classList.toggle("has-pics", quickItems.length > 0);
-    $("#quick-pick-label").textContent = quickItems.length ? "Add more pictures" : "Choose pictures";
-    $("#quick-post").disabled = !quickItems.length || !!saving;
-    $("#quick-post").textContent = quickItems.length > 1 && !$("#quick-album").checked ? `Post ${quickItems.length}` : "Post";
-  }
-  async function addQuick(list) {
-    const files = usableImages(list);
-    const infos = await Promise.all(files.map(newPostInfo));
-    files.forEach((file, k) => quickItems.push({ file, url: URL.createObjectURL(file), info: infos[k], code: nameCode(infos[k]), start: isoDate(infos[k].date || today()), date: "" }));
-    $("#quick-error").hidden = true;
-    drawQuick();
-  }
-  function clearQuick() { quickItems.forEach((q) => URL.revokeObjectURL(q.url)); quickItems = []; $("#quick-album").checked = false; drawQuick(); }
-  function syncQuickTone() {
-    const on = $("#quick-tone").value === "other";
-    $("#quick-other-wrap").hidden = !on;
-    if (on) $("#tone-other-options").innerHTML = savedToneLabels().map((l) => `<option value="${esc(l)}"></option>`).join("");
-  }
-  function openQuick() {
-    let last = {};
-    try { last = JSON.parse(localStorage.getItem(QUICK_KEY) || "{}"); } catch { /* none yet */ }
-    $("#quick-cat").value = CATEGORIES.includes(last.cat) ? last.cat : "oc";
-    $("#quick-tone").value = ["dull", "light", "other"].includes(last.tone) ? last.tone : "dull";
-    $("#quick-other").value = last.other || "";
-    $("#quick-error").hidden = true;
-    $("#quick-status").textContent = "";
-    syncQuickTone();
-    drawQuick();
-    if (!quickModal.open) quickModal.showModal();
-  }
-  async function tryCloseQuick() {
-    if (saving) return; // posting: stays open until it's done
-    if (quickItems.length && !await ask({ title: "Close without posting?", text: "The pictures you chose aren't posted yet.", yes: "Close", no: "Keep them", danger: false })) return;
-    clearQuick();
-    quickModal.close();
-  }
-  $("#ed-quick").addEventListener("click", openQuick);
-  $("#ed-finish").addEventListener("click", () => { // through all of them with the window's arrows
-    const ids = finishIds();
-    openArt(E.arts.find((a) => a.id === ids[0]), false, ids);
-  });
-  $("#quick-file").addEventListener("change", (e) => { addQuick(e.target.files); e.target.value = ""; });
-  $("#quick-tone").addEventListener("change", () => { syncQuickTone(); if ($("#quick-tone").value === "other") $("#quick-other").focus(); });
-  $("#quick-album").addEventListener("change", drawQuick);
-  $("#quick-list").addEventListener("input", (e) => { const i = e.target.dataset.quickDate; if (i != null) quickItems[i].date = e.target.value; });
-  $("#quick-list").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-quick-del]");
-    if (!b) return;
-    URL.revokeObjectURL(quickItems[b.dataset.quickDel].url);
-    quickItems.splice(b.dataset.quickDel, 1);
-    drawQuick();
-  });
-  $("#quick-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (!quickItems.length || saving) return;
-    const err = $("#quick-error"), cat = $("#quick-cat").value, tone = $("#quick-tone").value, other = $("#quick-other").value.trim();
-    const problem = (msg, el) => { err.textContent = msg; err.hidden = false; el?.focus(); };
-    if (tone === "other" && !other) return problem("Say what kind of artwork it is (e.g. Sketch), or pick another color style.", $("#quick-other"));
-    if (quickItems.some((q) => q.date > todayISO())) return problem("One of the dates is in the future. Pick today or earlier.");
-    const before = changeCount();
-    if (before && !await ask({ title: "Save your other changes too?", danger: false, yes: "Post and save all", no: "Cancel",
-      text: `Posting saves the whole page, including ${plural(before, "unsaved change")} you made before.` })) return;
-    err.hidden = true;
-    try { localStorage.setItem(QUICK_KEY, JSON.stringify({ cat, tone, other })); } catch { /* fine */ }
-    /** The date box as you left it, else what was found (a date from the name may have no day). */
-    const dateOf = (q) => (q.date && q.date !== q.start ? (([year, month, day]) => ({ year, month, day }))(q.date.split("-").map(Number)) : q.info.date);
-    const extra = { category: cat, show_in_gallery: false, tone: tone === "light" ? "light" : "dull" };
-    const album = quickItems.length > 1 && $("#quick-album").checked, n = quickItems.length;
-    const posts = album ? [quickItems] : quickItems.map((q) => [q]); // the first picture names and dates the post
-    E.site.to_finish ??= {};
-    posts.forEach((group) => {
-      const keys = group.map((q) => stage(q.file));
-      const code = group[0].code; // its file name's codes win over the chosen category
-      const client = code?.source ? { client_type: code.client_type, client_name: code.client_name } : {};
-      const row = newArtRow(keys[0], { ...extra, category: code?.category || cat, ...client, title: code?.title || group[0].info.title, date: dateOf(group[0]),
-        photos: keys.length > 1 ? keys.map((path) => ({ path, description: "" })) : [] });
-      E.arts.push(row);
-      if (code?.source) (E.site.artwork_sources ??= {})[row.id] = code.source;
-      E.site.to_finish[row.id] = true;
-      if (tone === "other") (E.site.artwork_other_tones ??= {})[row.id] = other;
-    });
-    if (tone === "other") rememberToneLabels([other]);
-    clearQuick(); // they're in the page now: if saving fails, Save page tries again
-    $("#quick-post").disabled = true;
-    if (!await savePage()) return quickModal.close(); // the message says what went wrong
-    drawQuick();
-    $("#quick-status").textContent = `Posted ${album ? `an album of ${n} pictures` : plural(n, "artwork")} ✓`;
-    say(`Posted, hidden from visitors. Finish ${posts.length > 1 ? "them" : "it"} with “To finish” in the editor bar.`);
-  });
-
   function filesIn(st) {
     const out = new Set();
     st.arts.forEach((a) => { if (a.image_path) out.add(a.image_path); photosIn(a).forEach((p) => p.path && out.add(p.path)); });
@@ -4326,7 +4144,7 @@
     const { error } = await sb.from(table).delete().in("id", ids);
     if (error) throw error;
   }
-  function setSaving(msg) { saving = msg; updateBar(); $("#quick-status").textContent = msg; }
+  function setSaving(msg) { saving = msg; updateBar(); }
 
   async function savePage() {
     if (saving || !changeCount()) return;
@@ -4393,7 +4211,6 @@
     setSaving("");
     redraw();
     say("Saved! Visitors now see your changes.");
-    return true;
   }
   async function cancelChanges() {
     const n = changeCount();
@@ -4470,8 +4287,8 @@
   $("#ed-usage").addEventListener("click", openUsage);
 
   /* ---------------- closing the editor's windows ---------------- */
-  [artModal, svcModal, $("#art-proof-modal"), $("#how-modal"), $("#feat-modal"), $("#folder-modal"), $("#queue-modal"), $("#qart-modal"), $("#item-modal"), $("#pick-modal"), $("#character-art-modal"), $("#character-crop-modal"), characterEditModal, characterTagsModal, $("#usage-modal"), bulkModal, quickModal].forEach((d) => {
-    const close = () => (d === artModal ? tryCloseArt() : d === svcModal ? tryCloseService() : d === quickModal ? tryCloseQuick() : d.close());
+  [artModal, svcModal, $("#art-proof-modal"), $("#how-modal"), $("#feat-modal"), $("#folder-modal"), $("#queue-modal"), $("#qart-modal"), $("#item-modal"), $("#pick-modal"), $("#character-art-modal"), $("#character-crop-modal"), characterEditModal, characterTagsModal, $("#usage-modal"), bulkModal].forEach((d) => {
+    const close = () => (d === artModal ? tryCloseArt() : d === svcModal ? tryCloseService() : d.close());
     $$("[data-close]", d).forEach((b) => (b.onclick = close));
     d.addEventListener("click", (e) => { if (e.target === d) close(); });
     d.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
